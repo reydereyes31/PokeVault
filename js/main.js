@@ -9,11 +9,22 @@ import { getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, gen
 import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
-import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInventoryData, gradeCard } from './inventory.js';
+import { updateWallet, addCardToInventory as invAddCard, getInventoryData, sellCard as invSellCard, saveInventoryData, gradeCard } from './inventory.js';
+import { initLogros, achEvent, achPack, achCheck, openLogros } from './logros.js';
+// Todo lo que entra y sale del álbum pasa por aquí para que cuente en el Libro de logros
+function addCardToInventory(cardId, price) {
+    invAddCard(cardId, price);
+    try { achEvent('card', { id: cardId }); } catch (_) {}
+}
+function sellCard(cardId, price, qty = 1) {
+    const ok = invSellCard(cardId, price, qty);
+    if (ok) { try { achEvent('sale', { id: cardId, price, qty, left: getInventoryData().owned_cards?.[cardId]?.quantity || 0 }); } catch (_) {} }
+    return ok;
+}
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.11';
+var APP_VERSION = '1.12';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1400,6 +1411,10 @@ async function doOpenPacksInner(cantidad) {
         }
         resumen.total = totalProfit;
         resumen.newCount = newIds.size;
+        try {
+            packsData.forEach((pd, i) => achPack(pd.map(x => ({ card: x.card, price: x.price })), currentPackPrice, { god: !!packs[i].isGodPack }));
+            if (cantidad >= 10) achEvent('x10');
+        } catch (_) {}
 
         packHistory.unshift({
             cantidad,
@@ -1765,6 +1780,7 @@ function showToast(msg, type = 'info', duration = 3500) {
 // --- UTILIDADES ---
 
 function refreshUI() {
+    try { achCheck(); } catch (_) {}
     const data = getInventoryData();
     // Actualizar dinero
     if (balanceDisplay) {
@@ -2171,6 +2187,7 @@ function renderPack(pack, opts = {}) {
 
         const best = items.reduce((a, b) => (b.price > a.price ? b : a), items[0]);
         const net  = currentPackProfit - packCost;
+        try { achPack(items.map(it => ({ card: it.card, price: it.price })), packCost, { god: isGod }); } catch (_) {}
 
         summary.textContent = '';
         const stats = el('div', 'pv-sum-stats');
@@ -3003,6 +3020,7 @@ function buyShopItem(itemKey) {
     inv.wallet -= fp;
     saveInventoryData(inv);
     addCardToInventory(item.card.id, item.basePrice);
+    try { achEvent('shop', { oferta: itemKey === 'oferta' }); } catch (_) {}
     item.stock -= 1;
     localStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(shopData));
     refreshUI();
@@ -3289,6 +3307,7 @@ function executeMultiAuction() {
         // Cobrar y eliminar slab
         data.wallet += finalBid;
         data.psa_cards.splice(idx, 1);
+        try { achEvent('auction', { amount: finalBid, jackpot: outcome === 'jackpot' }); } catch (_) {}
     });
 
     saveInventoryData(data);
@@ -3668,11 +3687,11 @@ function applyPassiveIncome() {
         if (minutosPasados > 180) minutosPasados = 180;
 
         const dineroGanado = minutosPasados * 1.00;
-        updateWallet(dineroGanado);
-        
-        // Actualizamos la marca de tiempo al momento actual
+        // Se suma sobre los datos ya leídos (antes se perdía al guardar encima)
+        data.wallet += dineroGanado;
         data.last_income_check = ahora;
         saveInventoryData(data);
+        try { achEvent('passive', { amount: dineroGanado }); } catch (_) {}
         
         console.log(`Ingreso pasivo: +$${dineroGanado} por ${minutosPasados} min.`);
         refreshUI();
@@ -3688,6 +3707,7 @@ function applyPassiveIncome() {
         const currentData = getInventoryData();
         currentData.last_income_check = Date.now();
         saveInventoryData(currentData);
+        try { achEvent('passive', { amount: 1 }); } catch (_) {}
         refreshUI();
         showToast('+$1.00 ingreso pasivo', 'gold', 2000);
     }, 60000);
@@ -3867,6 +3887,7 @@ window._legacyAuctionPSA = function(index) {
         const freshData = getInventoryData();
         freshData.wallet += finalBid;
         saveInventoryData(freshData);
+        try { achEvent('auction', { amount: finalBid, jackpot: typeof outcome !== 'undefined' && outcome === 'jackpot' }); } catch (_) {}
         refreshUI();
 
         // Transformar overlay en pantalla de resultado
@@ -5337,6 +5358,7 @@ async function openBoxPack(id, idx) {
                     b.packs[idx].value = value;
                     b.packs[idx].best = { name: best.card.name, price: best.price, id: best.card.id };
                     updateBox(b);
+                    if (b.packs.every(p => p.opened)) { try { achEvent('box'); } catch (_) {} }
                     bumpBoxHistory(id, value);
                 },
                 onNext: () => {
@@ -5386,11 +5408,13 @@ async function openAllBox(id) {
             p.opened = true;
             p.value = v;
             p.best = best;
+            try { achPack(pc.map(c => ({ card: c, price: getBestPrice(c) })), box.packCost || 0, { god: !!p.god }); } catch (_) {}
             p.tiers = [...new Set(pc.map(cardTier).filter(Boolean))];
             total += v;
         });
         updateBox(box);
         bumpBoxHistory(id, total);
+        try { achEvent('box'); } catch (_) {}
         refreshUI();
         if (rem.some(p => p.god)) { sfx.play('epic'); showToast('✦ ¡Ha salido un GOD PACK en la caja! ✦', 'gold', 5000); }
     } catch (e) {
@@ -5551,6 +5575,7 @@ function gradeOne(card) {
     const slab = list[idx];
     const subs = makeSubs(res.grade);
     if (slab) { slab.subs = subs; saveInventoryData(data); }
+    try { achEvent('grade', { grade: res.grade, value: (slab?.basePrice || 0) * psaMult(res.grade) }); } catch (_) {}
     return { ok: true, grade: res.grade, subs, idx, slab, price: slab?.basePrice ?? cardPriceOf(card) };
 }
 
@@ -5691,6 +5716,7 @@ function runGradeLab(card, opts = {}) {
 // ── Gradeo múltiple: cinta transportadora ─────────────────────────────
 function runGradeConveyor(cards) {
     const results = cards.map(c => ({ card: c, valueBefore: cardPriceOf(c), ...gradeOne(c) })).filter(r => r.ok);
+    try { achEvent('gradeBatch', { n: results.length }); } catch (_) {}
     refreshUI();
     if (albumScreen.style.display === 'block') renderAlbum();
     if (!results.length) { showToast('❌ No se pudo gradear ninguna carta', 'warning'); return; }
@@ -5852,6 +5878,7 @@ function doRegrade(index) {
     if (improved) { s.grade = rolled; s.subs = makeSubs(rolled); }
     else if (!s.subs) s.subs = makeSubs(oldGrade);
     saveInventoryData(d);
+    try { achEvent('regrade', { oldGrade, newGrade: s.grade, value: (s.basePrice || 0) * psaMult(s.grade) }); } catch (_) {}
     refreshUI();
     return { ok: true, slab: s, info: { oldGrade, newGrade: s.grade, improved, attemptsLeft: 3 - s.attempts, subs: s.subs, basePrice: s.basePrice } };
 }
@@ -6086,6 +6113,7 @@ function runAuction(index, lot) {
     data.psa_cards.splice(index, 1);
     data.wallet += finalBid;
     saveInventoryData(data);
+    try { achEvent('auction', { amount: finalBid, jackpot: outcome === 'jackpot' }); } catch (_) {}
     refreshUI();
     if (albumScreen.style.display === 'block') renderAlbum();
 
@@ -6264,7 +6292,7 @@ function runAuction(index, lot) {
 // ═══════════════════════════════════════════════════════════════
 // Solo se borra el progreso de PokeVault; las colecciones y precios
 // descargados se quedan para no tener que bajarlos otra vez.
-var GAME_KEYS = ['pokesim_data', 'pokesim_shop', 'pokesim_boxes', 'pokesim_last_set', 'pokesim_tour_done', 'pokesim_clients'];
+var GAME_KEYS = ['pokesim_data', 'pokesim_shop', 'pokesim_boxes', 'pokesim_last_set', 'pokesim_tour_done', 'pokesim_clients', 'pokesim_logros'];
 
 function openGameSheet() {
     document.querySelector('.ship-overlay')?.remove();
@@ -7213,6 +7241,7 @@ function clDeal(id) {
     if (c.kind === 'compra') {
         if (clOwned(c.card.id) <= 0) { showToast('No tienes esa carta en el álbum', 'warning'); return; }
         sellCard(c.card.id, price, 1);
+        try { achEvent('client', { kind: 'compra', name: c.name, haggled: !!c.haggled, long: (c.expiresAt - c.arrivedAt) > 61 * 60000 }); } catch (_) {}
         showToast(`${price >= 0 ? '+' : ''}$${price.toFixed(2)} — ${c.name} se lleva ${c.card.name}`, 'gold', 3500);
         clFinish(id, { xp: 10 + Math.round(c.pct * 20), served: true, text: '¡Genial, muchas gracias!', mood: 'happy' });
     } else {
@@ -7221,6 +7250,7 @@ function clDeal(id) {
         inv.wallet -= price;
         saveInventoryData(inv);
         addCardToInventory(c.card.id, c.market);
+        try { achEvent('client', { kind: 'venta', name: c.name, ratio: c.market > 0 ? price / c.market : null }); } catch (_) {}
         showToast(`«${c.card.name}» guardada en el álbum`, 'success', 3500);
         clFinish(id, { xp: 8, served: true, text: '¡Trato hecho! Que la disfrutes.', mood: 'happy' });
     }
@@ -7237,6 +7267,7 @@ function clHaggle(id) {
     if (ok) {
         if (c.kind === 'compra') c.pct += 0.10; else c.multi = Math.max(0.4, c.multi - 0.10);
         clSave(st);
+        try { achEvent('haggleWon'); } catch (_) {}
         clView.flash = { text: clPick(['Vaaale… trato.', 'Está bien, tú ganas.', 'Hmm… de acuerdo.']), mood: 'happy' };
         renderClients();
         const d = clientsScreen.querySelector('.cl-deal');
@@ -7244,6 +7275,7 @@ function clHaggle(id) {
         setTimeout(() => clientsScreen.querySelector('.cl-ok')?.remove(), 1100);
     } else {
         clSave(st);
+        try { achEvent('angry'); } catch (_) {}
         clFinish(id, { xp: -3, text: clPick(['¡Pues me voy a otra tienda!', '¿Tú estás de broma? Adiós.', 'Así no hay manera…']), mood: 'angry', lost: true });
     }
 }
@@ -7273,6 +7305,15 @@ function clFinish(id, { xp = 0, served = false, lost = false, text = '', mood = 
 
 clTick(true);
 setInterval(() => clTick(false), 30000);
+
+// Libro de logros
+initLogros({
+    getSets: getSetsList,
+    fameLevel: () => clLevel(clLoad().xp || 0),
+    refresh: () => refreshUI(),
+    sfxVol: () => sfxVol(),
+});
+document.getElementById('logros-btn')?.addEventListener('click', () => openLogros());
 
 // Partida en la nube (cuenta de Google)
 initCloud({ toast: showToast });

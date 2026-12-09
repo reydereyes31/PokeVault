@@ -19,7 +19,7 @@ const firebaseConfig = {
 };
 
 // Lo que forma la partida (el resto —colecciones descargadas, volumen…— es de cada dispositivo)
-export const SYNC_KEYS = ['pokesim_data', 'pokesim_shop', 'pokesim_boxes', 'pokesim_clients', 'pokesim_last_set', 'pokesim_tour_done'];
+export const SYNC_KEYS = ['pokesim_data', 'pokesim_shop', 'pokesim_boxes', 'pokesim_clients', 'pokesim_last_set', 'pokesim_tour_done', 'pokesim_logros'];
 const META_KEY = 'pokesim_cloud_meta';     // { uid, rev } de la última sincronización en este dispositivo
 const DIRTY_KEY = 'pokesim_cloud_dirty';   // hay cambios sin subir
 const DEVICE_KEY = 'pokesim_device';
