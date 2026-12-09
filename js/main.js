@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.01';
+var APP_VERSION = '1.02';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5374,6 +5374,7 @@ function runGradeLab(card, opts = {}) {
     if (!result.ok) { showToast(`❌ ${result.msg}`, 'warning'); return; }
     refreshUI();
     if (albumScreen.style.display === 'block') renderAlbum();
+    const cert = opts.cert || result.slab?.certNumber || null;
 
     const g = result.grade;
     const img = card.images?.large || card.images?.small || '';
@@ -5437,6 +5438,28 @@ function runGradeLab(card, opts = {}) {
             <div class="lab-actions"><button type="button" class="lab-again">${regrade ? 'Cerrar' : 'Gradear otra'}</button><button type="button" class="lab-vault">Ver en la Cámara</button></div>`;
         res.hidden = false;
         res.querySelector('.lab-again').onclick = () => ov.remove();
+
+        // ¿Se puede regradear aquí mismo? (quedan intentos y no es PSA 10)
+        const list = getInventoryData().psa_cards || [];
+        const sIdx = cert ? list.findIndex(x => x.certNumber === cert) : -1;
+        const slabNow = list[sIdx];
+        if (slabNow && slabNow.grade < 10 && (slabNow.attempts || 1) < 3) {
+            const left = 3 - (slabNow.attempts || 1);
+            const wallet = getInventoryData().wallet;
+            const rg = document.createElement('button');
+            rg.type = 'button';
+            rg.className = 'lab-regrade';
+            rg.innerHTML = `Regradear · $${GRADE_FEE.toFixed(2)} <small>${left === 1 ? 'último intento' : `quedan ${left}`}</small>`;
+            if (wallet < GRADE_FEE) { rg.disabled = true; rg.innerHTML = `Regradear · caja insuficiente`; }
+            rg.onclick = () => {
+                const r = doRegrade(sIdx);
+                if (!r.ok) { showToast(r.msg, 'warning'); return; }
+                ov.remove();
+                if (albumScreen.style.display === 'block') renderAlbum();
+                runGradeLab(r.slab.cardDetails, { regrade: r.info, cert });
+            };
+            res.querySelector('.lab-actions').before(rg);
+        }
         res.querySelector('.lab-vault').onclick = () => {
             ov.remove();
             activeAlbum = 'psa';
@@ -5592,28 +5615,40 @@ function openRegradeForm(index) {
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
     ov.querySelector('.ship-cancel').onclick = () => ov.remove();
     ov.querySelector('.ship-send').onclick = () => {
-        const d = getInventoryData();
-        const s = d.psa_cards[index];
-        if (d.wallet < GRADE_FEE) { showToast(`Saldo insuficiente — necesitas $${GRADE_FEE.toFixed(2)}`, 'warning'); return; }
-        d.wallet -= GRADE_FEE;
-        s.attempts = (s.attempts || 1) + 1;
-        // Mismas probabilidades que antes; solo se actualiza si mejora
-        const rand = Math.random() * 100;
-        let rolled;
-        if (rand > 90) rolled = 10;
-        else if (rand > 70) rolled = 9;
-        else if (rand > 40) rolled = 8;
-        else rolled = Math.floor(Math.random() * 7) + 1;
-        const oldGrade = s.grade;
-        const improved = rolled > oldGrade;
-        if (improved) { s.grade = rolled; s.subs = makeSubs(rolled); }
-        else if (!s.subs) s.subs = makeSubs(oldGrade);
-        saveInventoryData(d);
+        const r = doRegrade(index);
+        if (!r.ok) { showToast(r.msg, 'warning'); return; }
         ov.remove();
         modalOverlay.style.display = 'none';
         if (typeof removePSAParticles === 'function') removePSAParticles();
-        runGradeLab(s.cardDetails, { regrade: { oldGrade, newGrade: s.grade, improved, attemptsLeft: 3 - s.attempts, subs: s.subs, basePrice: s.basePrice } });
+        runGradeLab(r.slab.cardDetails, { regrade: r.info, cert: r.slab.certNumber });
     };
+}
+
+// Cobra la tarifa, gasta un intento y tira la nota nueva (solo sube si mejora).
+// Devuelve { ok, slab, info } o { ok:false, msg }.
+function doRegrade(index) {
+    const d = getInventoryData();
+    const s = d.psa_cards?.[index];
+    if (!s) return { ok: false, msg: 'No se encuentra el slab' };
+    if ((s.attempts || 1) >= 3) return { ok: false, msg: 'Este slab ya no tiene regradeos' };
+    if (s.grade >= 10) return { ok: false, msg: 'Este slab ya tiene la nota máxima (PSA 10)' };
+    if (d.wallet < GRADE_FEE) return { ok: false, msg: `Caja insuficiente: necesitas $${GRADE_FEE.toFixed(2)}` };
+    d.wallet -= GRADE_FEE;
+    s.attempts = (s.attempts || 1) + 1;
+    // Mismas probabilidades que antes; solo se actualiza si mejora
+    const rand = Math.random() * 100;
+    let rolled;
+    if (rand > 90) rolled = 10;
+    else if (rand > 70) rolled = 9;
+    else if (rand > 40) rolled = 8;
+    else rolled = Math.floor(Math.random() * 7) + 1;
+    const oldGrade = s.grade;
+    const improved = rolled > oldGrade;
+    if (improved) { s.grade = rolled; s.subs = makeSubs(rolled); }
+    else if (!s.subs) s.subs = makeSubs(oldGrade);
+    saveInventoryData(d);
+    refreshUI();
+    return { ok: true, slab: s, info: { oldGrade, newGrade: s.grade, improved, attemptsLeft: 3 - s.attempts, subs: s.subs, basePrice: s.basePrice } };
 }
 
 // ── Cámara PSA: vitrina con baldas iluminadas ─────────────────────────
