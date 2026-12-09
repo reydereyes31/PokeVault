@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.04';
+var APP_VERSION = '1.05';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1212,15 +1212,27 @@ async function renderTopValuableCards() {
 // Función central de apertura, recibe cuántos sobres abrir
 // Candado global: mientras se compra/comprueban precios no se puede lanzar otra apertura
 let packOpenInProgress = false;
+// Hay un sobre en el Mostrador sin terminar de revelar: no se puede cambiar de colección
+// ni comprar otro hasta acabarlo (cambiar de pestaña sí, el sobre se queda esperando)
+var packSessionActive = false;
+function blockIfPackPending() {
+    if (!packSessionActive && !packOpenInProgress) return false;
+    showToast('Termina primero el sobre que tienes en el Mostrador', 'warning', 3500);
+    showCounter();
+    return true;
+}
 
 async function doOpenPacks(cantidad) {
     if (packOpenInProgress) return;
+    if (packSessionActive) { blockIfPackPending(); return; }
     packOpenInProgress = true;
     try {
         await doOpenPacksInner(cantidad);
     } catch (err) {
         console.error('Error abriendo sobre:', err);
         if (typeof showToast === 'function') showToast('Error al abrir el sobre, inténtalo de nuevo');
+        packSessionActive = false;
+        if (packContainer.querySelector('.idle-preparing')) renderIdle(currentSetData ? 'ready' : 'choose');
         updateOpenButton();
         setSelector.disabled = false;
         orderSelector.disabled = false;
@@ -1267,6 +1279,7 @@ async function doOpenPacksInner(cantidad) {
     shopScreen.style.display  = 'none';
     packContainer.style.display = 'flex';
     setActiveNav('nav-counter');
+    renderIdle('preparing', { count: cantidad });
 
     if (cantidad === 1) {
         // Apertura normal con animación carta a carta
@@ -1721,6 +1734,7 @@ function renderPack(pack, opts = {}) {
     //  En móvil: escenario arriba, mazo debajo y bandeja en tira horizontal.
     // ═══════════════════════════════════════════════════════════════════
     if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+    packSessionActive = true;
 
     // Limpiar estilos que dejaba la versión anterior del tapete
     packContainer.innerHTML = '';
@@ -2078,6 +2092,7 @@ function renderPack(pack, opts = {}) {
         if (finished) return;
         for (let j = 0; j < TOTAL; j++) commitReveal(j);
         finished = true;
+        packSessionActive = false;
         if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
 
         // Historial y desbloqueo de controles
@@ -2164,12 +2179,15 @@ function renderPack(pack, opts = {}) {
     packEl.addEventListener('click', openPack);
     deck.addEventListener('click', () => revealNext(true));
     stageCard.addEventListener('click', () => {
-        if (!finished && revealed < TOTAL) revealNext(true);
-        else if (stageIndex >= 0) openZoom(items[stageIndex].card, items[stageIndex].price, false);
+        if (!finished && revealed < TOTAL) { revealNext(true); return; }
+        // La última carta aún «avisando» con el borde: un toque la gira, NO la amplía
+        if (teaseTimer) { clearTimeout(teaseTimer); flipNow && flipNow(); return; }
+        // Solo se amplía cuando ya ha terminado de girar
+        if (stageIndex >= 0 && committed.has(stageIndex)) openZoom(items[stageIndex].card, items[stageIndex].price, false);
     });
     stageCard.addEventListener('keydown', (e) => { if (e.key === 'Enter') stageCard.click(); });
     infoZoom.addEventListener('click', () => {
-        if (stageIndex >= 0) openZoom(items[stageIndex].card, items[stageIndex].price, false);
+        if (stageIndex >= 0 && committed.has(stageIndex)) openZoom(items[stageIndex].card, items[stageIndex].price, false);
     });
 
     // Barra espaciadora y botón Auto usan esta función
@@ -4011,6 +4029,19 @@ function renderIdle(state, info = {}) {
         return box;
     };
 
+    if (state === 'preparing') {
+        // Mientras se comprueban precios: sin botones para no confundir con «comprar otro»
+        slot.classList.add('is-preparing');
+        const n = info.count || 1;
+        const line = mk('div', 'idle-preparing-line');
+        line.append(mk('span', 'loader'), mk('span', null, n === 1 ? 'Comprobando el precio de las 11 cartas…' : `Comprobando precios de ${n} sobres…`));
+        note.append(mk('span', 'idle-kicker', n === 1 ? 'Preparando tu sobre' : `Preparando ${n} sobres`),
+            mk('h2', 'idle-title', currentSetInfo?.name || 'Tu sobre'), line);
+        wrap.append(slot, note);
+        packContainer.appendChild(wrap);
+        return;
+    }
+
     if (state === 'saved') {
         note.classList.add('idle-ticket');
         const check = mk('span', 'idle-check');
@@ -4909,6 +4940,15 @@ async function renderProduct(setId) {
 
     // Cargar las cartas de la colección (pasa a ser la colección actual)
     buyBtns.forEach(b => { b.disabled = true; });
+    if (packSessionActive || packOpenInProgress) {
+        status.textContent = 'Tienes un sobre a medio abrir en el Mostrador. Termínalo para poder comprar. ';
+        const go = mkEl('button', 'pr-link', 'Ir al Mostrador');
+        go.type = 'button';
+        go.onclick = () => showCounter();
+        status.appendChild(go);
+        status.classList.add('is-error');
+        return;
+    }
     if (setSelector.value !== setId || !currentSetData) {
         setSelector.value = setId;
         await initSet();
@@ -5008,6 +5048,7 @@ function bumpBoxHistory(boxId, value) {
 }
 
 async function buyBox() {
+    if (blockIfPackPending()) return;
     const cards = getCardsArr();
     const set = currentSetInfo;
     if (!cards || !set || !boxAvailable(set) || packOpenInProgress) return;
@@ -5055,6 +5096,7 @@ function boxLoading(text) {
 }
 
 async function showBoxView(id, opts = {}) {
+    if (blockIfPackPending()) return;
     const box = getBox(id);
     if (!box) { showStore(null); return; }
     setActiveNav('nav-counter');

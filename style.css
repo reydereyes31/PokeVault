@@ -3986,3 +3986,10 @@ header.shop-header .game-btn { display: inline-flex; align-items: center; justif
     .pv-toast.is-in { transform: translateY(0) rotate(var(--rot, 0deg)); }
     .pv-toast.is-out { transform: translateY(-40px) rotate(-2deg); }
 }
+
+/* ── Mostrador: «Preparando tu sobre» ─────────────────────────────── */
+.idle-preparing-line { display: flex; align-items: center; gap: 12px; margin-top: 6px; font-size: 15px; font-weight: 600; color: #6E5F47; }
+.idle-preparing-line .loader { width: 22px; height: 22px; border-width: 3px; flex: 0 0 auto; border-color: rgba(42,30,20,.18); border-top-color: #8A6D2E; }
+.idle-slot.is-preparing .idle-pack { animation: idlePrep 1.6s ease-in-out infinite; }
+@keyframes idlePrep { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-8px) rotate(1deg); } }
+@media (prefers-reduced-motion: reduce) { .idle-slot.is-preparing .idle-pack { animation: none; } }
