@@ -8,11 +8,12 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
 import { getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
 import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
+import { initCloud, renderCloudBlock } from './cloud.js';
 import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInventoryData, gradeCard } from './inventory.js';
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.10';
+var APP_VERSION = '1.11';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -6263,7 +6264,7 @@ function runAuction(index, lot) {
 // ═══════════════════════════════════════════════════════════════
 // Solo se borra el progreso de PokeVault; las colecciones y precios
 // descargados se quedan para no tener que bajarlos otra vez.
-var GAME_KEYS = ['pokesim_data', 'pokesim_shop', 'pokesim_boxes', 'pokesim_last_set', 'pokesim_tour_done'];
+var GAME_KEYS = ['pokesim_data', 'pokesim_shop', 'pokesim_boxes', 'pokesim_last_set', 'pokesim_tour_done', 'pokesim_clients'];
 
 function openGameSheet() {
     document.querySelector('.ship-overlay')?.remove();
@@ -6282,13 +6283,14 @@ function openGameSheet() {
         <div class="game-view" data-view="main">
           <span class="game-k">PokeVault · libro de caja</span>
           <h2 id="game-title">Tu partida</h2>
+          <div class="game-cloud"></div>
           <div class="game-rows">
             <div><span>Caja</span><b>$${(d.wallet || 0).toFixed(2)}</b></div>
             <div><span>Cartas en el álbum</span><b>${total} <small>(${distinct} distintas)</small></b></div>
             <div><span>Slabs PSA</span><b>${slabs}</b></div>
             ${boxes ? `<div><span>Sobres en cajas guardadas</span><b>${boxes}</b></div>` : ''}
           </div>
-          <p class="game-note">La partida se guarda en este navegador. Pronto podrás descargar una copia y cargarla en otro dispositivo.</p>
+          <p class="game-note">Sin cuenta, la partida se guarda solo en este navegador.</p>
           <button type="button" class="game-new">Nueva partida</button>
           <button type="button" class="game-close">Cerrar</button>
           <span class="game-version">PokeVault v${APP_VERSION}</span>
@@ -6304,6 +6306,7 @@ function openGameSheet() {
       </div>`;
     document.body.appendChild(ov);
     const sheet = ov.querySelector('.game-sheet');
+    renderCloudBlock(sheet.querySelector('.game-cloud'));
     const show = v => sheet.querySelectorAll('.game-view').forEach(x => x.hidden = x.dataset.view !== v);
     const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); document.getElementById('game-btn')?.focus(); };
     const onKey = e => { if (e.key === 'Escape') close(); };
@@ -7270,3 +7273,6 @@ function clFinish(id, { xp = 0, served = false, lost = false, text = '', mood = 
 
 clTick(true);
 setInterval(() => clTick(false), 30000);
+
+// Partida en la nube (cuenta de Google)
+initCloud({ toast: showToast });
