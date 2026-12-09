@@ -3898,3 +3898,14 @@ header.shop-header .game-btn { display: inline-flex; align-items: center; justif
     .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .brand-icon { width: 32px; height: 32px; }
 }
+
+/* ── Número de versión ────────────────────────────────────────────── */
+.app-version {
+    align-self: center; padding: 2px 7px; border: 1px solid rgba(201,162,39,.45); border-radius: 999px;
+    font-family: var(--shop-narrow); font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #A8957A; white-space: nowrap;
+}
+.app-version.is-stale { color: #F3E9D2; background: #A2402A; border-color: #A2402A; }
+.game-version { align-self: center; font-size: 11px; letter-spacing: 1px; color: #8A6D2E; }
+@media (max-width: 680px) {
+    .app-version { padding: 1px 5px; font-size: 10px; letter-spacing: .5px; }
+}

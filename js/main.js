@@ -10,6 +10,23 @@ import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, resolveCar
 import { openBooster } from './booster.js';
 import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInventoryData, gradeCard } from './inventory.js';
 
+// ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
+//    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
+var APP_VERSION = '1.01';
+(function showAppVersion() {
+    const el = document.getElementById('app-version');
+    if (!el) return;
+    el.textContent = 'v' + APP_VERSION;
+    // Si la página y el código no son de la misma versión, el navegador ha mezclado
+    // archivos viejos y nuevos: lo marcamos en rojo para saber que hay que recargar.
+    if (el.dataset.version && el.dataset.version !== APP_VERSION) {
+        el.classList.add('is-stale');
+        el.title = `Versión mezclada (página ${el.dataset.version}, código ${APP_VERSION}): recarga la página`;
+    } else {
+        el.title = `PokeVault versión ${APP_VERSION}`;
+    }
+})();
+
 const packContainer = document.getElementById('pack-container');
 const openBtn = document.getElementById('open-button');
 const setSelector = document.getElementById('set-selector');
@@ -6035,6 +6052,7 @@ function openGameSheet() {
           <p class="game-note">La partida se guarda en este navegador. Pronto podrás descargar una copia y cargarla en otro dispositivo.</p>
           <button type="button" class="game-new">Nueva partida</button>
           <button type="button" class="game-close">Cerrar</button>
+          <span class="game-version">PokeVault v${APP_VERSION}</span>
         </div>
         <div class="game-view" data-view="confirm" hidden>
           <span class="game-stamp" aria-hidden="true">Sin vuelta atrás</span>
