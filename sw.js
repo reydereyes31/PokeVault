@@ -1,7 +1,7 @@
 // Service worker de PokeVault: permite instalar la app y abrirla con mala conexión.
 // Estrategia "primero la red": siempre intenta la versión nueva y solo usa la copia
 // guardada si no hay conexión, así nunca se queda una versión vieja tras subir cambios.
-const CACHE = 'pokevault-1.06';   // misma versión que APP_VERSION en main.js
+const CACHE = 'pokevault-1.07';   // misma versión que APP_VERSION en main.js
 const CORE = ['./', './index.html', './style.css', './js/main.js', './js/api.js', './js/inventory.js', './js/booster.js', './js/data/pack-prices.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
     // un index.html nuevo con un main.js viejo guardado por el navegador)
     e.respondWith(
         fetch(req, { cache: 'no-cache' }).then(res => {
-            if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+            if (res.status === 200) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
             return res;
         }).catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
     );

@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.06';
+var APP_VERSION = '1.07';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -197,6 +197,16 @@ function renderGlobalResults(cards) {
     });
 }
 
+// ── Volumen (se guarda en el navegador) ──
+var AUDIO_KEY = 'pokesim_audio';
+var audioPrefs = (() => {
+    const d = { sfx: 0.7, music: 0.35, sfxMute: false, musicMute: false };
+    try { return Object.assign(d, JSON.parse(localStorage.getItem(AUDIO_KEY) || '{}')); } catch (_) { return d; }
+})();
+function saveAudioPrefs() { try { localStorage.setItem(AUDIO_KEY, JSON.stringify(audioPrefs)); } catch (_) {} }
+function sfxVol() { return audioPrefs.sfxMute ? 0 : audioPrefs.sfx; }
+function musicVol() { return audioPrefs.musicMute ? 0 : audioPrefs.music; }
+
 const sfx = {
     flip:  new Audio('assets/sounds/flip.mp3'),
     hit:   new Audio('assets/sounds/hit.mp3'),
@@ -223,6 +233,7 @@ const sfx = {
     // «Tilín» suave de dos notas para una carta NUEVA sin valor (se genera, no es un mp3)
     _ctx: null,
     playNew() {
+        if (!sfxVol()) return;
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
@@ -235,7 +246,7 @@ const sfx = {
                 o.type = 'sine';
                 o.frequency.value = f;
                 g.gain.setValueAtTime(0, t0 + d);
-                g.gain.linearRampToValueAtTime(0.07, t0 + d + 0.015);
+                g.gain.linearRampToValueAtTime(0.1 * sfxVol() + 0.0001, t0 + d + 0.015);
                 g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.45);
                 o.connect(g).connect(ctx.destination);
                 o.start(t0 + d);
@@ -245,16 +256,57 @@ const sfx = {
     },
 
     play(sound) {
-        if (this[sound]) {
+        const v = sfxVol();
+        if (this[sound] && v > 0) {
             const s = this[sound].cloneNode();
-            s.volume = 0.6;
+            s.volume = Math.min(1, 0.85 * v);
             s.play().catch(e => console.warn("Audio bloqueado:", e));
         }
     }
 };
 
+// ── Música de fondo ──
+// Pon tus canciones en assets/music/ con estos nombres: musica-1.mp3, musica-2.mp3, musica-3.mp3…
+// Suenan en orden y vuelven a empezar. Si no hay ninguna, no pasa nada.
+var music = {
+    el: null, n: 1, found: 0, missing: false, started: false,
+    src(n) { return `assets/music/musica-${n}.mp3`; },
+    load(n) {
+        this.n = n;
+        if (!this.el) {
+            this.el = new Audio();
+            this.el.preload = 'auto';
+            this.el.addEventListener('ended', () => this.load(this.n + 1));
+            this.el.addEventListener('error', () => {
+                // No existe esta pista: si era la 1 no hay música; si no, volvemos a la 1
+                if (this.n === 1) { this.missing = true; updateSoundUI(); return; }
+                this.load(1);
+            });
+            this.el.addEventListener('playing', () => { this.found = Math.max(this.found, this.n); this.missing = false; updateSoundUI(); });
+        }
+        this.el.src = this.src(n);
+        this.el.volume = musicVol();
+        if (musicVol() > 0 && !document.hidden) this.el.play().catch(() => {});
+    },
+    start() {
+        if (this.started || musicVol() <= 0) return;
+        this.started = true;
+        this.load(1);
+    },
+    apply() {
+        if (!this.el) { if (musicVol() > 0 && sfx._unlocked) this.start(); return; }
+        this.el.volume = musicVol();
+        if (musicVol() <= 0) this.el.pause();
+        else if (this.el.paused && !this.missing && !document.hidden) this.el.play().catch(() => {});
+    }
+};
+document.addEventListener('visibilitychange', () => {
+    if (!music.el) return;
+    if (document.hidden) music.el.pause(); else music.apply();
+});
+
 // Desbloquear audio con el primer click en cualquier parte de la página
-document.addEventListener('click', () => sfx.unlock(), { once: true });
+document.addEventListener('click', () => { sfx.unlock(); music.start(); }, { once: true });
 
 // --- NAVEGACIÓN ---
 
@@ -2029,8 +2081,9 @@ function renderPack(pack, opts = {}) {
             // Sonido de cartas colocándose
             for (let k = 0; k < 3; k++) {
                 setTimeout(() => {
+                    if (!sfxVol()) return;
                     const s = sfx.place.cloneNode();
-                    s.volume = 0.5;
+                    s.volume = Math.min(1, 0.7 * sfxVol());
                     s.play().catch(() => {});
                     setTimeout(() => { s.pause(); s.currentTime = 0; }, 350);
                 }, k * 120);
@@ -6616,3 +6669,93 @@ function renderMultiOpen(packs, ctx) {
     skip.onclick = summary;
     if (mode === 'mesa') runMesa(); else runBandejas();
 }
+
+// ═══════════════════════════════════════════════════════════════
+//  SONIDO — barras de volumen para efectos y música
+// ═══════════════════════════════════════════════════════════════
+function updateSoundUI() {
+    const btn = document.getElementById('sound-btn');
+    if (btn) {
+        const off = sfxVol() <= 0 && musicVol() <= 0;
+        btn.classList.toggle('is-muted', off);
+        btn.setAttribute('aria-label', off ? 'Sonido (silenciado)' : 'Sonido');
+    }
+    const panel = document.querySelector('.snd-panel');
+    if (!panel) return;
+    [['sfx', sfxVol()], ['music', musicVol()]].forEach(([k, v]) => {
+        const row = panel.querySelector(`[data-k="${k}"]`);
+        row.querySelector('input').value = Math.round(audioPrefs[k] * 100);
+        row.querySelector('.snd-val').textContent = audioPrefs[k + 'Mute'] ? 'Silencio' : `${Math.round(audioPrefs[k] * 100)} %`;
+        row.querySelector('.snd-mute').classList.toggle('is-on', !!audioPrefs[k + 'Mute'] || audioPrefs[k] === 0);
+        row.querySelector('.snd-mute').setAttribute('aria-pressed', String(!!audioPrefs[k + 'Mute']));
+        row.style.setProperty('--fill', `${Math.round(audioPrefs[k] * 100)}%`);
+        row.classList.toggle('is-off', v <= 0);
+    });
+    const hint = panel.querySelector('.snd-hint');
+    if (music.missing) {
+        hint.hidden = false;
+        hint.innerHTML = 'No hay música todavía. Añade tus canciones en <b>assets/music/</b> como <b>musica-1.mp3</b>, <b>musica-2.mp3</b>…';
+    } else if (music.el && !music.el.paused) {
+        hint.hidden = false;
+        hint.textContent = `Sonando: pista ${music.n}`;
+    } else hint.hidden = true;
+}
+
+function openSoundPanel() {
+    const existing = document.querySelector('.snd-panel');
+    if (existing) { existing.remove(); return; }
+    const btn = document.getElementById('sound-btn');
+    const p = document.createElement('div');
+    p.className = 'snd-panel';
+    p.setAttribute('role', 'dialog');
+    p.setAttribute('aria-label', 'Volumen');
+    const row = (k, label) => `
+        <div class="snd-row" data-k="${k}">
+          <div class="snd-top"><span>${label}</span><span class="snd-val"></span></div>
+          <div class="snd-ctrl">
+            <button type="button" class="snd-mute" aria-label="Silenciar ${label.toLowerCase()}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="w" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="x" d="m16 9 5 6m0-6-5 6"/></svg>
+            </button>
+            <input type="range" min="0" max="100" step="1" aria-label="Volumen de ${label.toLowerCase()}">
+          </div>
+        </div>`;
+    p.innerHTML = `<span class="snd-tape" aria-hidden="true"></span><span class="snd-k">Sonido</span>
+        ${row('sfx', 'Efectos')}${row('music', 'Música')}
+        <p class="snd-hint" hidden></p>`;
+    document.body.appendChild(p);
+    const r = btn.getBoundingClientRect();
+    p.style.top = `${Math.round(r.bottom + 10)}px`;
+    p.style.right = `${Math.max(10, Math.round(window.innerWidth - r.right - 8))}px`;
+
+    p.querySelectorAll('.snd-row').forEach(rw => {
+        const k = rw.dataset.k;
+        const input = rw.querySelector('input');
+        input.addEventListener('input', () => {
+            audioPrefs[k] = input.value / 100;
+            if (audioPrefs[k] > 0) audioPrefs[k + 'Mute'] = false;
+            saveAudioPrefs();
+            if (k === 'music') { music.apply(); if (!music.started) music.start(); }
+            updateSoundUI();
+        });
+        if (k === 'sfx') input.addEventListener('change', () => sfx.play('flip'));   // muestra de volumen
+        rw.querySelector('.snd-mute').onclick = () => {
+            audioPrefs[k + 'Mute'] = !audioPrefs[k + 'Mute'];
+            if (!audioPrefs[k + 'Mute'] && audioPrefs[k] === 0) audioPrefs[k] = 0.5;
+            saveAudioPrefs();
+            if (k === 'music') { music.apply(); if (!music.started) music.start(); }
+            updateSoundUI();
+        };
+    });
+    updateSoundUI();
+    const close = e => {
+        if (e.type === 'keydown' && e.key !== 'Escape') return;
+        if (e.type === 'pointerdown' && (p.contains(e.target) || btn.contains(e.target))) return;
+        p.remove();
+        document.removeEventListener('pointerdown', close, true);
+        document.removeEventListener('keydown', close);
+    };
+    setTimeout(() => { document.addEventListener('pointerdown', close, true); document.addEventListener('keydown', close); }, 0);
+}
+document.getElementById('sound-btn')?.addEventListener('click', openSoundPanel);
+updateSoundUI();
+

@@ -1,0 +1,13 @@
+MÚSICA DE POKEVAULT
+
+Pon aquí tus canciones en MP3 con estos nombres exactos:
+  musica-1.mp3
+  musica-2.mp3
+  musica-3.mp3
+  ...
+
+Suenan en orden y vuelven a empezar. Puedes poner las que quieras,
+pero sin saltarte números (si falta la 2, la 3 no sonará).
+
+Consejo: archivos de menos de 3-4 MB cada uno (128 kbps) para que
+carguen rápido en el móvil.
