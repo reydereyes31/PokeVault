@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.05';
+var APP_VERSION = '1.06';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -94,13 +94,16 @@ globalSearchBtn.addEventListener('click', async () => {
             headers: { 'X-Api-Key': '87c51e43d0ad030821add2c09bc0768628d9747e94c04ce419eea3d2a4741532' }
         });
         const data = await response.json();
-        renderGlobalResults(data.data);
+        renderGlobalResults(data.data || []);
     } catch (error) {
         console.error("Error en búsqueda global:", error);
+        albumGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center;">No se pudo buscar ahora mismo. Inténtalo de nuevo.</p>';
     }
 });
 
 function renderGlobalResults(cards) {
+    // Resultados «Mundial»: siempre en rejilla, también desde la Carpeta o la Cámara PSA
+    albumGrid.classList.add('is-global');
     const data = getInventoryData();
     const inventory = data.owned_cards;
     const psaCards  = data.psa_cards || [];
@@ -468,6 +471,7 @@ albumSearch.addEventListener('input', () => {
 
 
 function renderAlbum() {
+    albumGrid.classList.remove('is-global');
     // Sin colección cargada, la Carpeta no tiene nada que enseñar: vamos a la Estantería
     if (activeAlbum === 'normal' && !getAlbumCards()) activeAlbum = 'shelf';
     syncAlbumTabs();
@@ -1323,9 +1327,14 @@ async function doOpenPacksInner(cantidad) {
 
         const ownedBefore = getInventoryData().owned_cards || {};
         const newIds = new Set();
+        // Para la animación: cada carta con su precio y si es nueva (solo la 1.ª vez que sale)
+        const packsData = packs.map(pack => pack.map(card => {
+            const isNew = !((ownedBefore[card.id]?.quantity || 0) > 0) && !newIds.has(card.id);
+            if (isNew) newIds.add(card.id);
+            return { card, price: getBestPrice(card), isNew };
+        }));
         for (const pack of packs) {
             pack.forEach(card => {
-                if (!((ownedBefore[card.id]?.quantity || 0) > 0)) newIds.add(card.id);
                 const price = getBestPrice(card);
                 totalProfit += price;
                 addCardToInventory(card.id, price);
@@ -1351,7 +1360,7 @@ async function doOpenPacksInner(cantidad) {
         if (packHistory.length > 20) packHistory.pop();
 
         refreshUI();
-        renderMultiPackSummary(resumen, cantidad, totalCost);
+        renderMultiOpen(packsData, { cantidad, totalCost, godPacks: resumen.godPacks, setName: currentSetInfo?.name || packs[0]?.[0]?.set?.name || '' });
 
         // Desbloquear todo (los selectores también); x5/x10 solo si la colección sigue cargada
         updateOpenButton();
@@ -1367,7 +1376,7 @@ openBtn.addEventListener('click', () => doOpenPacks(1));
     const btn5 = document.createElement('button');
     btn5.className = 'multi-open-btn';
     btn5.id = 'open-5-btn';
-    btn5.innerText = 'Caja x5';
+    btn5.innerText = '5 sobres';
     btn5.disabled = true;
     btn5.type = 'button';
     btn5.addEventListener('click', () => doOpenPacks(5));
@@ -1375,7 +1384,7 @@ openBtn.addEventListener('click', () => doOpenPacks(1));
     const btn10 = document.createElement('button');
     btn10.className = 'multi-open-btn';
     btn10.id = 'open-10-btn';
-    btn10.innerText = 'Caja x10';
+    btn10.innerText = '10 sobres';
     btn10.disabled = true;
     btn10.type = 'button';
     btn10.addEventListener('click', () => doOpenPacks(10));
@@ -2316,8 +2325,8 @@ function updateOpenButton() {
     }
     const btn5  = document.getElementById('open-5-btn');
     const btn10 = document.getElementById('open-10-btn');
-    if (btn5)  { btn5.disabled  = false; btn5.innerText  = `Caja x5 · $${(currentPackPrice * 5).toFixed(2)}`; }
-    if (btn10) { btn10.disabled = false; btn10.innerText = `Caja x10 · $${(currentPackPrice * 10).toFixed(2)}`; }
+    if (btn5)  { btn5.disabled  = false; btn5.innerText  = `5 sobres · $${(currentPackPrice * 5).toFixed(2)}`; }
+    if (btn10) { btn10.disabled = false; btn10.innerText = `10 sobres · $${(currentPackPrice * 10).toFixed(2)}`; }
 }
 
 function openZoom(card, price, canSell) {
@@ -2385,7 +2394,8 @@ function openZoom(card, price, canSell) {
     sellBtn.id = 'sell-button';
     if (!sellBtn.parentNode) document.querySelector('.modal-content').appendChild(sellBtn);
 
-    let marketLink = document.getElementById('market-link-btn');
+    document.getElementById('market-link-btn')?.remove();
+    let marketLink = null;
 
     if (canSell) {
         sellBtn.style.display = 'block';
@@ -2401,21 +2411,7 @@ function openZoom(card, price, canSell) {
 
         // Botón de edición manual eliminado (opción D: precios automáticos)
 
-        // Link de CardMarket
-        if (card.cardmarket?.url) {
-            if (!marketLink) {
-                marketLink = document.createElement('a');
-                marketLink.id = 'market-link-btn';
-                marketLink.target = "_blank";
-                document.querySelector('.modal-content').appendChild(marketLink);
-            }
-            marketLink.href = card.cardmarket.url;
-            marketLink.innerText = "Ver en CardMarket ↗";
-            marketLink.style.display = 'block';
-            marketLink.style.marginTop = "15px"; // Lo alejamos de los botones de acción
-        } else if (marketLink) {
-            marketLink.style.display = 'none';
-        }
+        // (Enlace a CardMarket eliminado: no se ofrece esa opción)
         
     } else {
         sellBtn.style.display = 'none';
@@ -6256,4 +6252,367 @@ document.getElementById('game-btn')?.addEventListener('click', openGameSheet);
 if (sessionStorage.getItem('pokesim_new_game')) {
     sessionStorage.removeItem('pokesim_new_game');
     setTimeout(() => showToast('Partida nueva: ¡suerte con los sobres!', 'success', 4000), 1200);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  ABRIR x5 / x10 EN EL MOSTRADOR
+//  x5  → «Mesa de reparto»: una fila por sobre, se giran solo las buenas
+//  x10 → «Clasificador»: las cartas vuelan a 3 bandejas (comunes, buenas, joyas)
+// ═══════════════════════════════════════════════════════════════════
+var multiOpenTimers = [];
+function renderMultiOpen(packs, ctx) {
+    multiOpenTimers.forEach(clearTimeout);
+    multiOpenTimers = [];
+    if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+    flipNextCard = null;
+    packSessionActive = true;
+
+    const { cantidad, totalCost, setName } = ctx;
+    const mode = cantidad <= 5 ? 'mesa' : 'bandejas';
+    const JOYA = 20, BUENA = 1;
+    const tierOf = p => p >= JOYA ? 'joya' : p >= BUENA ? 'buena' : 'comun';
+    const money = v => `$${(Number(v) || 0).toFixed(2)}`;
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const at = (ms, fn) => { const t = setTimeout(fn, ms); multiOpenTimers.push(t); return t; };
+    const all = packs.flat();
+    const totalCards = all.length;
+    const packValue = packs.map(p => p.reduce((a, it) => a + it.price, 0));
+    const totalValue = packValue.reduce((a, b) => a + b, 0);
+    let done = false, running = 0, shownCards = 0;
+    const counts = { joya: 0, buena: 0, comun: 0, nuevas: 0 };
+    // Solo las 3 mejores joyas del lote hacen la pausa larga con sello y sonido;
+    // el resto pasa rápido (así 5 o 10 sobres no se eternizan si sale mucho bueno)
+    const star = new Set([...all].filter(x => x.price >= JOYA).sort((a, b) => b.price - a.price).slice(0, 3));
+
+    packContainer.innerHTML = '';
+    ['flexDirection', 'alignItems', 'justifyContent', 'padding', 'overflowY'].forEach(p => packContainer.style[p] = '');
+    packContainer.style.display = 'flex';
+    const root = el('div', `mo mo-${mode}`);
+    packContainer.appendChild(root);
+
+    // Cabecera
+    const head = el('div', 'mo-head');
+    const kicker = el('span', 'mo-kicker', `${mode === 'mesa' ? 'Abriendo' : 'Clasificando'} ${cantidad} sobres · ${setName || ''}`);
+    head.appendChild(kicker);
+    let icons = [], bar = null, barTxt = null;
+    if (mode === 'mesa') {
+        const ic = el('div', 'mo-packs');
+        icons = packs.map((_, i) => { const d = el('span', 'mo-pack'); d.appendChild(el('i')); d.appendChild(el('small', null, String(i + 1))); ic.appendChild(d); return d; });
+        head.appendChild(ic);
+    } else {
+        const b = el('div', 'mo-bar'); bar = el('i'); b.appendChild(bar);
+        barTxt = el('span', 'mo-bar-txt', `Sobre 0 / ${cantidad}`);
+        head.append(b, barTxt);
+    }
+    const valBox = el('span', 'mo-val');
+    const valNum = el('b', null, '$0.00');
+    valBox.append('Valor ', valNum, ` de ${money(totalCost)}`);
+    const skip = el('button', 'mo-skip', 'Saltar al resumen');
+    skip.type = 'button';
+    head.append(valBox, skip);
+    root.appendChild(head);
+
+    const stage = el('div', 'mo-stage');
+    root.appendChild(stage);
+    const addValue = v => { running += v; valNum.textContent = money(running); valBox.classList.toggle('is-profit', running >= totalCost); };
+
+    // Etiqueta de papel con nombre y precio (y «Nueva» si toca)
+    const paperTag = (it, extra = '') => {
+        const t = el('span', `mo-tag ${extra}`);
+        t.style.setProperty('--rot', `${(Math.random() * 6 - 3).toFixed(1)}deg`);
+        if (it.isNew) t.appendChild(el('em', 'mo-tag-new', 'Nueva'));
+        t.append(el('b', null, it.card.name), el('span', `mo-tag-p ${tierOf(it.price)}`, money(it.price)));
+        return t;
+    };
+    const cardImg = (it, cls = '') => {
+        const c = el('button', `mo-card ${cls} t-${tierOf(it.price)}`);
+        c.type = 'button';
+        c.style.backgroundImage = `url('${it.card.images?.small || ''}')`;
+        c.setAttribute('aria-label', `${it.card.name}, ${money(it.price)}`);
+        c.onclick = () => openZoom(it.card, it.price, false);
+        return c;
+    };
+    const joyaSound = p => sfx.play(p >= 100 ? 'epic' : 'rare');
+
+    // ── x5 · MESA DE REPARTO ────────────────────────────────────────
+    function runMesa() {
+        const rows = el('div', 'mo-rows');
+        const side = el('aside', 'mo-cuenta');
+        side.innerHTML = `<span class="mo-cuenta-k">La cuenta</span>
+            <div class="mo-line"><span>Pagado</span><b>${money(totalCost)}</b></div>
+            <div class="mo-line"><span>Llevas</span><b class="mo-big js-llevas">$0.00</b></div>
+            <div class="mo-meter"><i class="js-meter"></i></div>
+            <div class="mo-line"><span>Joyas (+$${JOYA})</span><b class="js-joya">0</b></div>
+            <div class="mo-line"><span>Buenas ($${BUENA}–${JOYA})</span><b class="js-buena">0</b></div>
+            <div class="mo-line"><span>Nuevas para el álbum</span><b class="js-new good">0</b></div>
+            <p class="mo-hand">las comunes se quedan boca abajo para ir rápido</p>`;
+        stage.append(rows, side);
+        const upd = () => {
+            side.querySelector('.js-llevas').textContent = money(running);
+            side.querySelector('.js-meter').style.width = `${Math.min(100, running / totalCost * 100)}%`;
+            side.querySelector('.js-joya').textContent = counts.joya;
+            side.querySelector('.js-buena').textContent = counts.buena;
+            side.querySelector('.js-new').textContent = counts.nuevas;
+        };
+        let t = 300;
+        packs.forEach((pack, pi) => {
+            const order = [...pack].sort((a, b) => a.price - b.price);
+            at(t, () => {
+                icons.forEach((ic, j) => { ic.classList.toggle('is-done', j < pi); ic.classList.toggle('is-now', j === pi); });
+                sfx.play('flip');
+                const row = el('div', 'mo-row is-now');
+                rows.querySelectorAll('.mo-row').forEach(r => r.classList.remove('is-now'));
+                row.appendChild(el('span', 'mo-row-k', `Sobre ${pi + 1}`));
+                const cells = el('div', 'mo-cells');
+                order.forEach(() => { const c = el('span', 'mo-cell'); c.appendChild(el('span', 'mo-back')); cells.appendChild(c); });
+                row.appendChild(cells);
+                rows.appendChild(row);
+                row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            });
+            t += 450;
+            order.forEach((it, ci) => {
+                const tier = tierOf(it.price);
+                const wait = star.has(it) ? 1100 : tier === 'joya' ? 320 : tier === 'buena' ? 220 : 40;
+                at(t, () => {
+                    const row = rows.lastElementChild;
+                    const cell = row?.querySelectorAll('.mo-cell')[ci];
+                    addValue(it.price);
+                    shownCards++;
+                    counts[tier]++;
+                    if (it.isNew) counts.nuevas++;
+                    if (cell && tier !== 'comun') {
+                        cell.innerHTML = '';
+                        cell.classList.add('is-hit', `t-${tier}`);
+                        cell.append(cardImg(it), paperTag(it, 'mo-tag-sm'));
+                        if (star.has(it)) {
+                            joyaSound(it.price);
+                            const st = el('span', 'mo-stamp', '¡Joya!');
+                            row.appendChild(st);
+                            at(1400, () => st.remove());
+                        } else if (it.isNew) sfx.playNew();
+                    } else if (cell) cell.classList.add('is-common');
+                    upd();
+                });
+                t += wait;
+            });
+            t += 350;
+        });
+        at(t + 300, summary);
+    }
+
+    // ── x10 · CLASIFICADOR EN BANDEJAS ───────────────────────────────
+    function runBandejas() {
+        const chute = el('div', 'mo-chute', 'Sobre 1');
+        const flyLayer = el('div', 'mo-fly');
+        const alertBox = el('div', 'mo-alert');
+        alertBox.hidden = true;
+        const trays = el('div', 'mo-trays');
+        const mkTray = (k, title, sub) => {
+            const t = el('div', `mo-tray mo-tray-${k}`);
+            const h = el('div', 'mo-tray-h');
+            h.append(el('span', null, title), el('small', null, sub));
+            const body = el('div', 'mo-tray-b');
+            t.append(h, body);
+            trays.appendChild(t);
+            return body;
+        };
+        const bComun = mkTray('comun', 'Comunes', `menos de $${BUENA}`);
+        const bBuena = mkTray('buena', 'Buenas', `$${BUENA} – $${JOYA}`);
+        const bJoya = mkTray('joya', 'Joyas', `más de $${JOYA}`);
+        const pile = el('div', 'mo-pile');
+        for (let i = 0; i < 5; i++) pile.appendChild(el('span', 'mo-back'));
+        const comunN = el('b', 'mo-pile-n', '0');
+        bComun.append(pile, comunN);
+        const buenaGrid = el('div', 'mo-mini');
+        const buenaMore = el('span', 'mo-more');
+        bBuena.append(buenaGrid, buenaMore);
+        const joyaRow = el('div', 'mo-gems');
+        bJoya.appendChild(joyaRow);
+        stage.append(chute, flyLayer, alertBox, trays);
+
+        const MAX_MINI = 18;
+        const fly = (it, target) => {
+            const s = stage.getBoundingClientRect();
+            const a = chute.getBoundingClientRect();
+            const b = target.getBoundingClientRect();
+            const f = el('span', `mo-flyer t-${tierOf(it.price)}`);
+            if (tierOf(it.price) !== 'comun') f.style.backgroundImage = `url('${it.card.images?.small || ''}')`;
+            const x0 = a.left - s.left + a.width / 2 - 18, y0 = a.bottom - s.top - 10;
+            const x1 = b.left - s.left + b.width / 2 - 18 + (Math.random() * 40 - 20), y1 = b.top - s.top + b.height / 2 - 25;
+            f.style.transform = `translate(${x0}px, ${y0}px) rotate(${Math.random() * 30 - 15}deg)`;
+            flyLayer.appendChild(f);
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                f.style.transform = `translate(${x1}px, ${y1}px) rotate(${Math.random() * 40 - 20}deg) scale(.8)`;
+                f.style.opacity = '0.2';
+            }));
+            setTimeout(() => f.remove(), 520);
+        };
+        let t = 250;
+        packs.forEach((pack, pi) => {
+            const order = [...pack].sort((a, b) => a.price - b.price);
+            at(t, () => {
+                chute.textContent = `Sobre ${pi + 1}`;
+                chute.classList.remove('is-pop'); void chute.offsetWidth; chute.classList.add('is-pop');
+                bar.style.width = `${(pi + 1) / cantidad * 100}%`;
+                barTxt.textContent = `Sobre ${pi + 1} / ${cantidad} · ${shownCards + pack.length} cartas`;
+                sfx.play('flip');
+            });
+            t += 250;
+            order.forEach(it => {
+                const tier = tierOf(it.price);
+                const wait = star.has(it) ? 1300 : tier === 'joya' ? 260 : tier === 'buena' ? 110 : 45;
+                at(t, () => {
+                    addValue(it.price);
+                    shownCards++;
+                    counts[tier]++;
+                    if (it.isNew) counts.nuevas++;
+                    if (tier === 'comun') {
+                        fly(it, bComun);
+                        at(420, () => { comunN.textContent = counts.comun; });
+                    } else if (tier === 'buena') {
+                        fly(it, bBuena);
+                        at(420, () => {
+                            if (buenaGrid.children.length < MAX_MINI) buenaGrid.appendChild(cardImg(it, 'mo-mini-c'));
+                            else buenaMore.textContent = `+ ${counts.buena - MAX_MINI} más`;
+                        });
+                    } else {
+                        fly(it, bJoya);
+                        if (star.has(it)) joyaSound(it.price);
+                        at(420, () => {
+                            const g = el('div', 'mo-gem');
+                            g.append(cardImg(it), paperTag(it));
+                            joyaRow.appendChild(g);
+                            while (joyaRow.children.length > 3) joyaRow.firstElementChild.remove();
+                        });
+                        if (!star.has(it)) return;
+                        alertBox.innerHTML = '';
+                        const st = el('span', 'mo-stamp mo-stamp-in', '¡Joya!');
+                        const txt = el('div');
+                        txt.append(el('b', null, it.card.name), el('span', 'mo-alert-p', money(it.price)));
+                        if (it.isNew) txt.appendChild(el('em', 'mo-tag-new', 'Nueva'));
+                        alertBox.append(st, txt);
+                        alertBox.hidden = false;
+                        alertBox.classList.remove('is-in'); void alertBox.offsetWidth; alertBox.classList.add('is-in');
+                        at(1200, () => { alertBox.hidden = true; });
+                    }
+                });
+                t += wait;
+            });
+            t += 200;
+        });
+        at(t + 600, summary);
+    }
+
+    // ── Resumen común (ticket + sello) ─────────────────────────────
+    function ticketHtml() {
+        const net = totalValue - totalCost;
+        const ratio = totalValue / totalCost;
+        const stamp = ratio >= 1.5 ? ['Gran mesa', 'good'] : ratio >= 1 ? ['Recuperado', 'good'] : ratio >= 0.6 ? ['Mesa normal', 'mid'] : ['Mala racha', 'bad'];
+        const newCount = all.filter(x => x.isNew).length;
+        return `
+            <div class="mo-ticket-h">Ticket</div>
+            <div class="mo-ticket-s">${cantidad} sobres · ${escapeHtml(setName || '')}</div>
+            <div class="mo-ticket-cut"></div>
+            ${mode === 'mesa' ? packValue.map((v, i) => `<div class="mo-tl"><span>Sobre ${i + 1}</span><span>${money(v)}</span></div>`).join('') + '<div class="mo-ticket-cut"></div>' : ''}
+            <div class="mo-tl"><span>Pagado</span><b>${money(totalCost)}</b></div>
+            <div class="mo-tl"><span>Valor</span><b>${money(totalValue)}</b></div>
+            <div class="mo-tl mo-tl-net"><span>Neto</span><b class="${net >= 0 ? 'good' : 'bad'}">${net >= 0 ? '+' : '−'}${money(Math.abs(net))}</b></div>
+            ${newCount ? `<div class="mo-tl-new">● ${newCount === 1 ? '1 carta nueva' : `${newCount} cartas nuevas`} para tu colección</div>` : ''}
+            ${ctx.godPacks ? `<div class="mo-tl-god">✦ ${ctx.godPacks > 1 ? ctx.godPacks + ' GOD PACKS' : 'GOD PACK'} ✦</div>` : ''}
+            <span class="mo-ticket-stamp ${stamp[1]}">${stamp[0]}</span>`;
+    }
+    function actionsEl() {
+        const box = el('div', 'mo-actions');
+        const save = el('button', 'mo-btn-ghost', 'Guardar en álbum');
+        save.type = 'button';
+        const again = el('button', 'mo-btn', `Abrir ${cantidad} más · ${money(currentPackPrice * cantidad)}`);
+        again.type = 'button';
+        const best = all.reduce((a, b) => (b.price > a.price ? b : a), all[0]);
+        save.onclick = () => renderIdle('saved', { count: totalCards, best, total: totalValue, net: totalValue - totalCost, god: !!ctx.godPacks });
+        again.onclick = () => { if (!packOpenInProgress) doOpenPacks(cantidad); };
+        box.append(save, again);
+        return box;
+    }
+
+    function summary() {
+        if (done) return;
+        done = true;
+        multiOpenTimers.forEach(clearTimeout);
+        multiOpenTimers = [];
+        packSessionActive = false;
+        valNum.textContent = money(totalValue);
+        valBox.classList.toggle('is-profit', totalValue >= totalCost);
+        skip.hidden = true;
+        icons.forEach(ic => { ic.classList.add('is-done'); ic.classList.remove('is-now'); });
+        if (bar) { bar.style.width = '100%'; barTxt.textContent = `${cantidad} sobres · ${totalCards} cartas`; }
+        kicker.textContent = mode === 'mesa' ? `${cantidad} sobres · ${totalCards} cartas · lo mejor de la mesa` : `${cantidad} sobres clasificados · ${totalCards} cartas`;
+        root.classList.add('is-done');
+        stage.innerHTML = '';
+        const sorted = [...all].sort((a, b) => b.price - a.price);
+
+        if (mode === 'mesa') {
+            const top = sorted.slice(0, 5);
+            const wall = el('div', 'mo-wall');
+            top.forEach((it, i) => {
+                const h = el('div', `mo-hang r${i}`);
+                h.append(cardImg(it), el('span', 'mo-string'), paperTag(it));
+                wall.appendChild(h);
+            });
+            const chips = el('div', 'mo-chips');
+            sorted.slice(5).filter(x => x.price >= BUENA).slice(0, 6).forEach(it => chips.appendChild(el('span', 'mo-chip', `${it.card.name} ${money(it.price)}${it.isNew ? ' · nueva' : ''}`)));
+            const rest = sorted.slice(5).filter(x => x.price < BUENA).length + Math.max(0, sorted.slice(5).filter(x => x.price >= BUENA).length - 6);
+            if (rest) chips.appendChild(el('span', 'mo-chip', `+ ${rest} más`));
+            const left = el('div', 'mo-sum-main');
+            left.append(wall, chips);
+            const right = el('div', 'mo-sum-side');
+            const ticket = el('div', 'mo-ticket');
+            ticket.innerHTML = ticketHtml();
+            right.append(ticket, actionsEl());
+            stage.append(left, right);
+        } else {
+            const grp = k => all.filter(x => tierOf(x.price) === k);
+            const sum = arr => arr.reduce((a, x) => a + x.price, 0);
+            const cols = el('div', 'mo-sum-trays');
+            const col = (k, title, arr, inner) => {
+                const c = el('div', `mo-tray mo-tray-${k} is-final`);
+                const h = el('div', 'mo-tray-h');
+                h.append(el('span', null, `${title} · ${arr.length}`), el('b', null, money(sum(arr))));
+                c.append(h, inner);
+                cols.appendChild(c);
+            };
+            const joyas = grp('joya').sort((a, b) => b.price - a.price);
+            const gemBox = el('div', 'mo-gems');
+            if (joyas.length) joyas.slice(0, 4).forEach(it => { const g = el('div', 'mo-gem'); g.append(cardImg(it), paperTag(it)); gemBox.appendChild(g); });
+            else gemBox.appendChild(el('span', 'mo-empty', 'Esta vez no ha salido ninguna joya'));
+            if (joyas.length > 4) gemBox.appendChild(el('span', 'mo-more', `+ ${joyas.length - 4} más`));
+            col('joya', 'Joyas', joyas, gemBox);
+            const buenas = grp('buena').sort((a, b) => b.price - a.price);
+            const mini = el('div', 'mo-mini');
+            buenas.slice(0, 18).forEach(it => mini.appendChild(cardImg(it, 'mo-mini-c')));
+            const bBox = el('div');
+            bBox.appendChild(mini);
+            if (buenas.length > 18) bBox.appendChild(el('span', 'mo-more', `+ ${buenas.length - 18} más`));
+            col('buena', 'Buenas', buenas, bBox);
+            const comunes = grp('comun');
+            const cBox = el('div', 'mo-comun-sum');
+            const pl = el('div', 'mo-pile');
+            for (let i = 0; i < 4; i++) pl.appendChild(el('span', 'mo-back'));
+            const cNew = comunes.filter(x => x.isNew).length;
+            const txt = el('div');
+            txt.append(el('b', 'mo-pile-n', String(comunes.length)), el('span', null, `comunes al álbum${cNew ? ` · ${cNew} nuevas` : ''}`));
+            cBox.append(pl, txt);
+            const side = el('div', 'mo-sum-side');
+            const ticket = el('div', 'mo-ticket');
+            ticket.innerHTML = ticketHtml();
+            side.append(ticket, actionsEl());
+            const cw = el('div', 'mo-sum-col');
+            col('comun', 'Comunes', comunes, cBox);
+            cols.appendChild(side);
+            stage.appendChild(cols);
+        }
+        sfx.play(totalValue >= totalCost ? 'hit' : 'place');
+    }
+
+    skip.onclick = summary;
+    if (mode === 'mesa') runMesa(); else runBandejas();
 }
