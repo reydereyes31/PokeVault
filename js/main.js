@@ -6000,3 +6000,70 @@ function runAuction(index, lot) {
         ov.querySelector('.install-ok').onclick = () => ov.remove();
     }
 })();
+
+
+// ═══════════════════════════════════════════════════════════════
+//  TU PARTIDA — resumen y «Nueva partida»
+// ═══════════════════════════════════════════════════════════════
+// Solo se borra el progreso de PokeVault; las colecciones y precios
+// descargados se quedan para no tener que bajarlos otra vez.
+var GAME_KEYS = ['pokesim_data', 'pokesim_shop', 'pokesim_boxes', 'pokesim_last_set', 'pokesim_tour_done'];
+
+function openGameSheet() {
+    document.querySelector('.ship-overlay')?.remove();
+    const d = getInventoryData() || {};
+    const owned = d.owned_cards || {};
+    const distinct = Object.keys(owned).filter(k => (owned[k]?.quantity || 0) > 0).length;
+    const total = Object.values(owned).reduce((a, c) => a + (c?.quantity || 0), 0);
+    const slabs = (d.psa_cards || []).length;
+    let boxes = 0;
+    try { boxes = loadBoxes().reduce((a, b) => a + (b.packs || []).filter(p => !p.opened).length, 0); } catch (_) {}
+    const ov = document.createElement('div');
+    ov.className = 'ship-overlay';
+    ov.innerHTML = `
+      <div class="game-sheet" role="dialog" aria-modal="true" aria-labelledby="game-title">
+        <span class="game-tape" aria-hidden="true"></span>
+        <div class="game-view" data-view="main">
+          <span class="game-k">PokeVault · libro de caja</span>
+          <h2 id="game-title">Tu partida</h2>
+          <div class="game-rows">
+            <div><span>Caja</span><b>$${(d.wallet || 0).toFixed(2)}</b></div>
+            <div><span>Cartas en el álbum</span><b>${total} <small>(${distinct} distintas)</small></b></div>
+            <div><span>Slabs PSA</span><b>${slabs}</b></div>
+            ${boxes ? `<div><span>Sobres en cajas guardadas</span><b>${boxes}</b></div>` : ''}
+          </div>
+          <p class="game-note">La partida se guarda en este navegador. Pronto podrás descargar una copia y cargarla en otro dispositivo.</p>
+          <button type="button" class="game-new">Nueva partida</button>
+          <button type="button" class="game-close">Cerrar</button>
+        </div>
+        <div class="game-view" data-view="confirm" hidden>
+          <span class="game-stamp" aria-hidden="true">Sin vuelta atrás</span>
+          <h2>¿Empezar de cero?</h2>
+          <p>Se borrarán tu caja, todas las cartas del álbum, los ${slabs} slabs PSA, las cajas guardadas y el historial de tickets. Volverás a empezar con el dinero inicial y la guía de bienvenida.</p>
+          <p class="game-note">Las colecciones ya descargadas se mantienen para que cargue rápido.</p>
+          <button type="button" class="game-yes">Sí, borrar y empezar de cero</button>
+          <button type="button" class="game-back">No, conservar mi partida</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    const sheet = ov.querySelector('.game-sheet');
+    const show = v => sheet.querySelectorAll('.game-view').forEach(x => x.hidden = x.dataset.view !== v);
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); document.getElementById('game-btn')?.focus(); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    sheet.querySelector('.game-close').onclick = close;
+    sheet.querySelector('.game-new').onclick = () => { show('confirm'); sheet.querySelector('.game-back').focus(); };
+    sheet.querySelector('.game-back').onclick = () => { show('main'); sheet.querySelector('.game-new').focus(); };
+    sheet.querySelector('.game-yes').onclick = () => {
+        GAME_KEYS.forEach(k => localStorage.removeItem(k));
+        sessionStorage.setItem('pokesim_new_game', '1');
+        location.reload();
+    };
+    sheet.querySelector('.game-close').focus();
+}
+document.getElementById('game-btn')?.addEventListener('click', openGameSheet);
+if (sessionStorage.getItem('pokesim_new_game')) {
+    sessionStorage.removeItem('pokesim_new_game');
+    setTimeout(() => showToast('Partida nueva: ¡suerte con los sobres!', 'success', 4000), 1200);
+}
