@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PokeVault — Abre Sobres, Construye Leyendas</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#221811">
+    <link rel="icon" type="image/png" href="icons/favicon-64.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PokeVault">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&family=Archivo+Narrow:wght@600;700&family=Playfair+Display:wght@700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header class="shop-header">
+        <div class="hdr-top">
+            <div class="brand">
+                <img class="brand-icon" src="icons/icon-192.png" alt="" width="34" height="34">
+                <span class="brand-name">PokeVault</span>
+                <span class="brand-sub">Tienda de cartas</span>
+            </div>
+            <nav class="hdr-nav" aria-label="Secciones">
+                <button type="button" id="nav-store" class="nav-link is-active">Tienda</button>
+                <button type="button" id="nav-counter" class="nav-link">Mostrador</button>
+                <button type="button" id="view-album-btn" class="nav-link">Álbum</button>
+            </nav>
+            <div class="economy-info">
+                <div id="wallet-display" class="cash-tag" title="Dinero disponible"><span class="tag-label">Caja</span><span class="tag-value">$<span id="balance">50.00</span></span></div>
+                <div id="pack-profit-display" hidden>Profit del Sobre: $<span id="current-profit">0.00</span></div>
+            </div>
+            <button type="button" id="install-btn" class="install-btn" hidden>Instalar app</button>
+            <button type="button" id="tour-btn" class="tour-btn" aria-label="Ver la guía" title="Ver la guía">?</button>
+        </div>
+        <div class="hdr-tools controls">
+            <button type="button" id="current-set-chip" class="set-chip" title="Cambiar de colección en la Tienda">
+                <span class="set-chip-logo"></span>
+                <span class="set-chip-text"><small>Colección</small><b>Elige en la Tienda</b></span>
+                <span class="set-chip-change">Cambiar</span>
+            </button>
+            <label class="tool-field tool-order" hidden>Orden
+                <select id="order-selector">
+                    <option value="alphabetical">Nombre (A-Z)</option>
+                    <option value="date-new">Novedades (Año)</option>
+                    <option value="date-old">Antiguos (Año)</option>
+                    <option value="price-asc">Precio: Menor a Mayor</option>
+                    <option value="price-desc">Precio: Mayor a Menor</option>
+                </select>
+            </label>
+            <label class="tool-field tool-set" hidden>Expositor
+                <select id="set-selector">
+                    <option value="">Cargando colecciones...</option>
+                </select>
+            </label>
+            <button type="button" id="open-button" disabled>Elige una colección</button>
+        </div>
+    </header>
+
+    <main id="pack-container">
+
+    </main>
+
+    <section id="store-screen" style="display: none;"></section>
+
+    <section id="album-screen" style="display: none;">
+        <div class="album-nav">
+            <div class="album-topline">
+                <button type="button" id="back-to-game" class="album-back">← Mostrador</button>
+                <div class="album-tabs" role="tablist" aria-label="Vistas del álbum">
+                    <button type="button" id="btn-view-shelf" class="album-tab">Estantería</button>
+                    <button type="button" id="btn-view-normal" class="album-tab is-active">Carpeta</button>
+                    <button type="button" id="btn-view-psa" class="album-tab">Cámara PSA</button>
+                </div>
+                <div class="album-modes" aria-label="Cómo ver la carpeta">
+                    <button type="button" id="btn-mode-binder" class="album-mode is-active">Páginas</button>
+                    <button type="button" id="btn-mode-grid" class="album-mode">Cuadrícula</button>
+                </div>
+            </div>
+            <div class="album-filters">
+                <button type="button" id="view-valuable-btn">⭐ Ver más valiosas</button>
+                <div class="search-container">
+                    <input type="text" id="album-search" placeholder="Buscar Pokémon...">
+                    <button type="button" id="global-search-btn" title="Buscar en todas las colecciones">Mundial</button>
+                </div>
+                <div id="collection-stats"><div id="collection-progress"></div></div>
+            </div>
+        </div>
+
+        <div id="album-grid"></div>
+    </section>
+
+
+
+    <section id="shop-screen" style="display:none;"></section>
+
+    <div id="modal-overlay">
+        <div class="modal-content">
+            <div id="zoomed-card"></div>
+        </div>
+    </div>
+
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>

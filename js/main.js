@@ -1,0 +1,6002 @@
+// js/main.js
+
+window.onerror = function(msg, url, lineNo, columnNo, error) {
+    console.error('ERROR GLOBAL:', msg, 'en línea:', lineNo);
+    return false;
+};
+
+import { getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
+import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
+import { openBooster } from './booster.js';
+import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInventoryData, gradeCard } from './inventory.js';
+
+const packContainer = document.getElementById('pack-container');
+const openBtn = document.getElementById('open-button');
+const setSelector = document.getElementById('set-selector');
+
+const balanceDisplay = document.getElementById('balance');
+const modalOverlay = document.getElementById('modal-overlay');
+const zoomedCard   = document.getElementById('zoomed-card');
+const shopScreen   = document.getElementById('shop-screen');
+
+let currentPackPrice = 5.00;
+let currentSetData = null;
+let currentSetInfo = null;   // datos del set elegido (nombre, logo) para la pantalla de espera
+// Álbum: puede enseñar una colección distinta de la del Expositor (elegida en la Estantería)
+let albumSetId = null;        // null = sigue a la colección del Expositor
+let albumSetCards = null;
+let albumMode = 'binder';     // 'binder' (carpeta por páginas) | 'grid' (cuadrícula con filtros)
+try { albumMode = localStorage.getItem('pokesim_album_mode') || 'binder'; } catch (e) {}
+let binderSpread = 0;         // página (o doble página) de la carpeta
+let shelfShowAll = false;     // Estantería: solo empezadas / todas
+let psaGradeFilter = 'all';   // Cámara PSA: filtro por nota
+const getAlbumCards = () => {
+    const src = albumSetId ? albumSetCards : currentSetData;
+    if (!src) return null;
+    return Array.isArray(src) ? src : (src.data || []);
+};
+let currentPackProfit = 0;
+let packHistory = []; // historial de los últimos sobres abiertos
+
+// --- AUTO-REVEAL & SPACEBAR ---
+let autoRevealActive = false;   // toggle del botón
+let autoRevealTimeout = null;   // referencia al timeout actual para cancelarlo
+let flipNextCard = null;        // función que expone renderPack al exterior
+
+// --- SELECCIÓN MÚLTIPLE ---
+let multiSelectMode   = null;  // 'grade' | 'auction' | null
+let selectedCardIds   = new Set(); // IDs de cartas normales seleccionadas para gradear
+let selectedPSAIdxs   = new Set(); // índices de slabs PSA seleccionadas para subasta
+let selectedRegradeIdxs = new Set(); // índices de slabs PSA para regrade múltiple
+
+// Elementos del Álbum
+const viewAlbumBtn = document.getElementById('view-album-btn');
+const backToGameBtn = document.getElementById('back-to-game');
+const albumScreen = document.getElementById('album-screen');
+const albumGrid = document.getElementById('album-grid');
+const collectionProgress = document.getElementById('collection-progress');
+const viewValuableBtn = document.getElementById('view-valuable-btn'); // Botón Top 50
+
+const orderSelector = document.getElementById('order-selector'); // Nuevo
+const albumSearch = document.getElementById('album-search');
+const globalSearchBtn = document.getElementById('global-search-btn');
+
+globalSearchBtn.addEventListener('click', async () => {
+    const term = albumSearch.value.trim();
+    if (term.length < 3) {
+        alert("Escribe al menos 3 letras para buscar en toda la base de datos.");
+        return;
+    }
+
+    document.getElementById('binder-wrap')?.remove();
+    albumGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center;">Buscando en todos los sets del mundo...</p>';
+
+    try {
+        // Llamada a la API buscando por nombre en todos los sets
+        const response = await fetch(`https://api.pokemontcg.io/v2/cards?q=name:"${term}"&orderBy=releaseDate`, {
+            headers: { 'X-Api-Key': '87c51e43d0ad030821add2c09bc0768628d9747e94c04ce419eea3d2a4741532' }
+        });
+        const data = await response.json();
+        renderGlobalResults(data.data);
+    } catch (error) {
+        console.error("Error en búsqueda global:", error);
+    }
+});
+
+function renderGlobalResults(cards) {
+    const data = getInventoryData();
+    const inventory = data.owned_cards;
+    const psaCards  = data.psa_cards || [];
+    albumGrid.innerHTML = '';
+
+    collectionProgress.innerText = `Resultados encontrados: ${cards.length}`;
+
+    cards.forEach(card => {
+        const isOwned = inventory[card.id];  // entrada normal (puede ser null)
+
+        // Buscar todas las slabs PSA de esta carta y quedarnos con la de mejor nota
+        const psaSlabs = psaCards.filter(s => s.cardId === card.id);
+        const bestPSA  = psaSlabs.length
+            ? psaSlabs.reduce((best, s) => s.grade > best.grade ? s : best)
+            : null;
+
+        const hasAny = isOwned || bestPSA;
+        const slot = document.createElement('div');
+        slot.className = `album-card-slot ${hasAny ? 'owned' : 'missing'}`;
+
+        // ── Imagen (gris si no la tienes de ninguna forma) ──
+        const imgDiv = document.createElement('div');
+        imgDiv.className = 'album-card-img';
+        imgDiv.style.backgroundImage = `url('${card.images.small}')`;
+        if (!hasAny) imgDiv.style.filter = 'brightness(0.2) grayscale(1)';
+
+        // Contador de copias normales (esquina inferior derecha)
+        if (isOwned && isOwned.quantity > 0) {
+            const countBadge = document.createElement('div');
+            countBadge.className = 'card-count';
+            countBadge.innerText = `x${isOwned.quantity}`;
+            imgDiv.appendChild(countBadge);
+        }
+
+        // Etiqueta PSA (esquina superior derecha, solo si tiene alguna en PSA)
+        if (bestPSA) {
+            const psaBadge = document.createElement('div');
+            const isGem = bestPSA.grade === 10;
+            psaBadge.innerText = `PSA ${bestPSA.grade}`;
+            psaBadge.style.cssText = `
+                position: absolute;
+                top: 4px;
+                right: 4px;
+                background: ${isGem
+                    ? 'linear-gradient(45deg,#bf953f,#fcf6ba,#b38728)'
+                    : '#d10000'};
+                color: ${isGem ? '#000' : '#fff'};
+                font-size: 9px;
+                font-weight: bold;
+                padding: 2px 5px;
+                border-radius: 4px;
+                box-shadow: 0 1px 4px rgba(0,0,0,0.6);
+                z-index: 10;
+                white-space: nowrap;
+                letter-spacing: 0.5px;
+            `;
+            imgDiv.appendChild(psaBadge);
+        }
+
+        slot.appendChild(imgDiv);
+
+        // ── Info inferior ──
+        const infoDiv = document.createElement('div');
+        infoDiv.style.cssText = 'padding:5px; text-align:center;';
+        infoDiv.innerHTML = `
+            <div style="color:var(--gold);font-size:0.6rem;font-weight:bold;text-transform:uppercase;">
+                ${card.set.name}
+            </div>
+            <div style="font-size:0.75rem;color:${hasAny ? '#fff' : '#888'};">
+                ${card.name}
+            </div>
+            ${isOwned ? `
+                <div style="color:var(--success);font-size:0.75rem;font-weight:bold;">
+                    $${isOwned.lastPrice.toFixed(2)}
+                </div>
+            ` : ''}
+            ${bestPSA && !isOwned ? `
+                <div style="color:#d10000;font-size:0.7rem;font-weight:bold;">
+                    solo en PSA
+                </div>
+            ` : ''}
+        `;
+        slot.appendChild(infoDiv);
+
+        // Click: abre zoom solo si tiene copias normales en inventario
+        if (isOwned && isOwned.quantity > 0) {
+            slot.onclick = () => openZoom(card, isOwned.lastPrice, true);
+        }
+
+        albumGrid.appendChild(slot);
+    });
+}
+
+const sfx = {
+    flip:  new Audio('assets/sounds/flip.mp3'),
+    hit:   new Audio('assets/sounds/hit.mp3'),
+    rare:  new Audio('assets/sounds/rare_hit.mp3'),
+    epic:  new Audio('assets/sounds/legendary_hit.mp3'),
+    place: new Audio('assets/sounds/place.mp3'),
+
+    // Desbloquea el contexto de audio con la primera interacción del usuario.
+    // Los navegadores modernos bloquean audio hasta que hay un gesto humano.
+    _unlocked: false,
+    unlock() {
+        if (this._unlocked) return;
+        // Reproducimos todos los audios en volumen 0 para "despertar" el contexto
+        Object.values(this).forEach(v => {
+            if (v instanceof Audio) {
+                const s = v.cloneNode();
+                s.volume = 0;
+                s.play().catch(() => {});
+            }
+        });
+        this._unlocked = true;
+    },
+
+    play(sound) {
+        if (this[sound]) {
+            const s = this[sound].cloneNode();
+            s.volume = 0.6;
+            s.play().catch(e => console.warn("Audio bloqueado:", e));
+        }
+    }
+};
+
+// Desbloquear audio con el primer click en cualquier parte de la página
+document.addEventListener('click', () => sfx.unlock(), { once: true });
+
+// --- NAVEGACIÓN ---
+
+// Marca la pestaña activa de la barra (Mostrador / Álbum / Trastienda)
+function setActiveNav(id) {
+    document.querySelectorAll('.hdr-nav .nav-link').forEach(b => b.classList.toggle('is-active', b.id === id));
+    // Cualquier otra pantalla oculta la Tienda
+    if (id !== 'nav-store') { const st = document.getElementById('store-screen'); if (st) st.style.display = 'none'; }
+}
+const isStoreVisible = () => document.getElementById('store-screen')?.style.display === 'block';
+function showCounter() {
+    albumScreen.style.display = 'none';
+    shopScreen.style.display  = 'none';
+    packContainer.style.display = 'flex';
+    setActiveNav('nav-counter');
+}
+document.getElementById('nav-counter')?.addEventListener('click', showCounter);
+
+viewAlbumBtn.addEventListener('click', () => {
+    setActiveNav('view-album-btn');
+    if (activeAlbum === 'normal' && !getAlbumCards()) activeAlbum = 'shelf';
+    packContainer.style.display = 'none';
+    shopScreen.style.display    = 'none';
+    albumScreen.style.display   = 'block';
+    renderAlbum();
+});
+
+backToGameBtn.addEventListener('click', showCounter);
+
+// Botón Mercado Negro — inyectado junto a "Ver Álbum"
+const shopBtn = document.createElement('button');
+shopBtn.id = 'view-shop-btn';
+shopBtn.innerText = 'Trastienda';
+shopBtn.title = 'Mercado negro';
+shopBtn.className = 'nav-link';
+shopBtn.type = 'button';
+shopBtn.addEventListener('click', () => {
+    setActiveNav('view-shop-btn');
+    packContainer.style.display = 'none';
+    albumScreen.style.display   = 'none';
+    shopScreen.style.display    = 'block';
+    renderShop();
+});
+viewAlbumBtn.insertAdjacentElement('afterend', shopBtn);
+
+if (viewValuableBtn) {
+    viewValuableBtn.addEventListener('click', () => {
+        renderTopValuableCards();
+    });
+}
+
+async function initSet() {
+    const setId = setSelector.value;
+    if (!setId) return;
+
+    // Bloqueamos AMBOS controles mientras carga para evitar condición de carrera
+    openBtn.disabled = true;
+    openBtn.innerHTML = `Cargando...`;
+    // x5 / x10 tampoco se pueden usar hasta que la colección cargue bien
+    currentSetData = null;
+    setMultiButtonsEnabled(false);
+    setSelector.disabled = true;
+    orderSelector.disabled = true;
+
+    // Mostrar spinner en el tapete mientras carga
+    packContainer.innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:center;gap:16px;color:#aaa;">
+            <div class="loader" style="width:36px;height:36px;border-width:4px;"></div>
+            <div style="font-size:0.9rem;">Cargando colección...</div>
+        </div>
+    `;
+    // Si se elige desde la Tienda, se carga en segundo plano sin cambiar de pantalla
+    if (!isStoreVisible()) {
+        packContainer.style.display = 'flex';
+        albumScreen.style.display = 'none';
+        setActiveNav('nav-counter');
+    }
+
+    try {
+        const response = await fetchSetData(setId);
+
+        if (setSelector.value !== setId) {
+            console.warn("initSet: set cambiado durante la carga, abortando.");
+            renderIdle('choose');
+            return;
+        }
+
+        const cards = Array.isArray(response) ? response : (response?.data || []);
+        if (cards.length === 0) throw new Error('La API no devuelve cartas de esta colección');
+        currentSetData = cards;
+
+        // Obtenemos todos los sets para calcular precio
+        const allSetsRaw = await fetchAllSets();
+        const allSets = Array.isArray(allSetsRaw) ? allSetsRaw : (allSetsRaw?.data || []);
+        const setDetails = allSets.find(s => s.id === setId);
+
+        if (setDetails) {
+            currentPackPrice = getPackPrice(setDetails);
+        } else {
+            currentPackPrice = getPackPrice(cards[0]?.set || {});
+        }
+
+        // Persistencia
+        localStorage.setItem('pokesim_last_set', setId);
+
+        openBtn.disabled = false;
+        openBtn.innerText = `Comprar y abrir · $${currentPackPrice.toFixed(2)}`;
+
+        const costDisplay = document.getElementById('current-pack-cost');
+        if (costDisplay) costDisplay.innerText = `$${currentPackPrice.toFixed(2)}`;
+
+        // Aplicar tema de color del header según la era del set
+        applySetTheme(setDetails || {});
+
+        // Limpiar el spinner y mostrar el tapete listo
+        shopScreen.style.display = 'none';
+        currentSetInfo = setDetails || cards[0]?.set || null;
+        updateSetChip();
+        albumSetId = null; albumSetCards = null;   // el álbum vuelve a seguir al Expositor
+        binderSpread = 0;
+        renderIdle('ready');
+
+        // Actualizar botones multi con el precio correcto
+        updateOpenButton();
+
+        if (albumScreen.style.display === 'block') renderAlbum();
+        refreshUI();
+
+    } catch (error) {
+        console.error("Error en initSet:", error);
+        const motivo = error?.message || 'error desconocido';
+        // Sin datos válidos de este set NO dejamos abrir sobres (antes el botón
+        // quedaba activo con los datos del set anterior y daba sobres vacíos)
+        currentSetData = null;
+        openBtn.innerText = "Error al cargar — elige otra colección";
+        openBtn.disabled = true;
+        const p = document.createElement('p');
+        p.className = 'placeholder-text';
+        p.textContent = `No se pudo cargar la colección: ${motivo}. La API a veces falla un momento; pulsa reintentar.`;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'idle-btn retry-btn';
+        retry.textContent = 'Reintentar';
+        retry.onclick = () => initSet();
+        p.appendChild(document.createElement('br'));
+        p.appendChild(retry);
+        packContainer.innerHTML = '';
+        packContainer.appendChild(p);
+        showToast(`❌ ${motivo}`, 'warning');
+    } finally {
+        setSelector.disabled = false;
+        orderSelector.disabled = false;
+    }
+
+    refreshUI();
+}
+
+// ── Tema de color del header según la era/serie del set ──────
+function applySetTheme(setDetails) {
+    const series = (setDetails?.series || '').toLowerCase();
+    const name   = (setDetails?.name   || '').toLowerCase();
+
+    let bg1 = '#252525', bg2 = '#1a1a1a';
+    let accentColor = '#ffcb05', btnText = '#1a1a1a';
+
+    if (series.includes('scarlet') || series.includes('violet')) {
+        bg1 = '#4a0a2a'; bg2 = '#2a0a4a';
+        accentColor = '#e040fb'; btnText = 'white';
+    } else if (series.includes('sword') || series.includes('shield')) {
+        bg1 = '#0a1a3a'; bg2 = '#1a0a2a';
+        accentColor = '#42a5f5'; btnText = 'white';
+    } else if (series.includes('sun') || series.includes('moon')) {
+        bg1 = '#3a1a00'; bg2 = '#1a0a00';
+        accentColor = '#ff9800'; btnText = 'white';
+    } else if (series.includes('xy')) {
+        bg1 = '#0a1a3a'; bg2 = '#1a0a0a';
+        accentColor = '#ef5350'; btnText = 'white';
+    } else if (series.includes('black') || series.includes('white')) {
+        bg1 = '#1a1a1a'; bg2 = '#0a0a0a';
+        accentColor = '#eeeeee'; btnText = '#111';
+    } else if (series.includes('heartgold') || series.includes('soulsilver')) {
+        bg1 = '#2a1a00'; bg2 = '#0a1a0a';
+        accentColor = '#ffd54f'; btnText = '#111';
+    } else if (series.includes('platinum') || series.includes('diamond') || series.includes('pearl')) {
+        bg1 = '#0a1a2a'; bg2 = '#1a1a2a';
+        accentColor = '#b0bec5'; btnText = '#111';
+    } else if (series.includes('ex')) {
+        bg1 = '#2a0a0a'; bg2 = '#1a0a0a';
+        accentColor = '#ef9a9a'; btnText = '#1a1a1a';
+    } else if (series.includes('neo') || series.includes('base') || series.includes('gym') || series.includes('e-card')) {
+        bg1 = '#0a2a0a'; bg2 = '#0a1a0a';
+        accentColor = '#ffcb05'; btnText = '#1a1a1a';
+    }
+
+    // La cabecera mantiene la estética de "tienda de cartas" (sin recolorear por era)
+    void bg1; void bg2; void accentColor; void btnText;
+
+    // Título del tab con el nombre del set
+    const setName = setDetails?.name || 'Simulador';
+    document.title = `PokeVault — ${setName}`;
+}
+
+
+// --- LÓGICA DEL ÁLBUM ---
+
+// Escuchar cuando el usuario escribe en el buscador
+albumSearch.addEventListener('input', () => {
+    if (albumScreen.style.display === 'block') {
+        renderAlbum();
+    }
+});
+
+
+
+
+function renderAlbum() {
+    // Sin colección cargada, la Carpeta no tiene nada que enseñar: vamos a la Estantería
+    if (activeAlbum === 'normal' && !getAlbumCards()) activeAlbum = 'shelf';
+    syncAlbumTabs();
+    if (activeAlbum === 'shelf') { renderShelf(); return; }
+
+    const psaFilters    = document.getElementById('psa-filters');
+    const normalFilters = document.getElementById('normal-filters');
+    if (activeAlbum === 'normal') {
+        if (psaFilters)    psaFilters.style.display    = 'none';
+        if (normalFilters) normalFilters.style.display = 'flex';
+    } else {
+        if (psaFilters)    psaFilters.style.display    = 'flex';
+        if (normalFilters) normalFilters.style.display = 'none';
+    }
+
+    const data = getInventoryData();
+    const searchTerm = albumSearch.value.toLowerCase();
+    albumGrid.innerHTML = '';
+    let ownedCount = 0;
+
+    if (activeAlbum === 'normal') {
+
+        // ── Inyectar barra de filtros del álbum normal (una sola vez) ──────
+        if (!document.getElementById('normal-filters')) {
+            const filtersDiv = document.createElement('div');
+            filtersDiv.id = 'normal-filters';
+            filtersDiv.style.cssText = `
+                display: flex; gap: 8px; flex-wrap: wrap;
+                margin-bottom: 18px; padding: 10px 12px;
+                background: #1e1e1e; border-radius: 8px;
+                border: 1px solid #333; width: 100%; box-sizing: border-box;
+            `;
+            filtersDiv.innerHTML = `
+                <select id="nf-sort" style="background:#111;color:white;border:1px solid #444;padding:6px 8px;border-radius:5px;flex:1;min-width:130px;cursor:pointer;">
+                    <option value="number">📋 Nº de carta</option>
+                    <option value="price-desc">💰 Precio: Mayor a Menor</option>
+                    <option value="price-asc">💰 Precio: Menor a Mayor</option>
+                    <option value="rarity">✨ Rareza</option>
+                    <option value="name">🔤 Nombre A-Z</option>
+                    <option value="quantity">📦 Cantidad</option>
+                </select>
+                <select id="nf-show" style="background:#111;color:white;border:1px solid #444;padding:6px 8px;border-radius:5px;flex:1;min-width:130px;cursor:pointer;">
+                    <option value="all">👁 Mostrar todas</option>
+                    <option value="owned">✅ Solo obtenidas</option>
+                    <option value="missing">❌ Solo pendientes</option>
+                    <option value="dupes">🔁 Duplicadas (x2+)</option>
+                </select>
+            `;
+            albumGrid.parentNode.insertBefore(filtersDiv, albumGrid);
+            document.getElementById('nf-sort').onchange  = () => renderAlbum();
+            document.getElementById('nf-show').onchange  = () => renderAlbum();
+        }
+
+        // ── Botón toggle modo selección para gradeo múltiple ─────────────
+        let multiGradeToggle = document.getElementById('multi-grade-toggle');
+        if (!multiGradeToggle) {
+            multiGradeToggle = document.createElement('button');
+            multiGradeToggle.id = 'multi-grade-toggle';
+            multiGradeToggle.style.cssText = `
+                width:100%; margin-bottom:8px; padding:9px;
+                background:rgba(209,0,0,0.15); color:#ff6b6b;
+                border:1px solid rgba(209,0,0,0.35); border-radius:8px;
+                font-weight:bold; font-size:0.85rem; cursor:pointer;
+                text-transform:uppercase; letter-spacing:0.5px;
+                transition: all 0.2s;
+            `;
+            multiGradeToggle.innerText = '☑ Selección múltiple para PSA';
+            const filtersEl = document.getElementById('normal-filters');
+            filtersEl.insertAdjacentElement('afterend', multiGradeToggle);
+
+            multiGradeToggle.onclick = () => {
+                if (multiSelectMode === 'grade') {
+                    multiSelectMode = null;
+                    selectedCardIds.clear();
+                } else {
+                    multiSelectMode = 'grade';
+                    selectedCardIds.clear();
+                }
+                renderAlbum();
+            };
+        }
+        // Actualizar estado visual del toggle
+        if (multiSelectMode === 'grade') {
+            multiGradeToggle.style.background = 'rgba(209,0,0,0.35)';
+            multiGradeToggle.style.color = '#fff';
+            multiGradeToggle.style.borderColor = '#d10000';
+            multiGradeToggle.innerText = '✕ Cancelar selección PSA';
+        } else {
+            multiGradeToggle.style.background = 'rgba(209,0,0,0.15)';
+            multiGradeToggle.style.color = '#ff6b6b';
+            multiGradeToggle.style.borderColor = 'rgba(209,0,0,0.35)';
+            multiGradeToggle.innerText = '☑ Selección múltiple para PSA';
+        }
+
+        // Botón "Vender todos los duplicados" — se actualiza cada render
+        let sellAllBtn = document.getElementById('sell-all-dupes-btn');
+        if (!sellAllBtn) {
+            sellAllBtn = document.createElement('button');
+            sellAllBtn.id = 'sell-all-dupes-btn';
+            sellAllBtn.style.cssText = `
+                width: 100%; padding: 10px; margin-bottom: 14px;
+                background: #c0392b; color: white; border: none;
+                border-radius: 8px; font-weight: bold; font-size: 0.9rem;
+                cursor: pointer; text-transform: uppercase; display: none;
+            `;
+            const filtersEl = document.getElementById('normal-filters');
+            filtersEl.insertAdjacentElement('afterend', sellAllBtn);
+        }
+
+        // Calcular duplicados del set actual para mostrar el total en el botón
+        {
+            const allCardsForBtn = getAlbumCards();
+            const inv = getInventoryData().owned_cards;
+            let totalDupes = 0;
+            let totalValue = 0;
+            allCardsForBtn.forEach(card => {
+                const it = inv[card.id];
+                if (it && it.quantity >= 2) {
+                    const extras = it.quantity - 1;
+                    totalDupes += extras;
+                    totalValue += extras * (it.lastPrice || 0);
+                }
+            });
+
+            if (totalDupes > 0) {
+                sellAllBtn.style.display = 'block';
+                sellAllBtn.innerText = `🗑 Vender ${totalDupes} duplicado${totalDupes > 1 ? 's' : ''} del set (+$${totalValue.toFixed(2)})`;
+                sellAllBtn.onclick = () => {
+                    if (!confirm(`¿Vender ${totalDupes} cartas duplicadas del set por $${totalValue.toFixed(2)} en total?\n\nSe conservará 1 copia de cada carta.`)) return;
+                    const freshInv = getInventoryData();
+                    allCardsForBtn.forEach(card => {
+                        const entry = freshInv.owned_cards[card.id];
+                        if (entry && entry.quantity >= 2) {
+                            const extras = entry.quantity - 1;
+                            freshInv.wallet += extras * (entry.lastPrice || 0);
+                            entry.quantity = 1;
+                        }
+                    });
+                    saveInventoryData(freshInv);
+                    refreshUI();
+                    renderAlbum();
+                    showToast(`💰 Vendidos ${totalDupes} duplicados por $${totalValue.toFixed(2)}`, 'gold', 4000);
+                };
+            } else {
+                sellAllBtn.style.display = 'none';
+            }
+        }
+
+        // En la carpeta las cartas van siempre en su sitio (por número) y se ven todas
+        const inBinder = albumMode === 'binder';
+        const sortMode = inBinder ? 'number' : (document.getElementById('nf-sort')?.value || 'number');
+        const showMode = inBinder ? 'all' : (document.getElementById('nf-show')?.value || 'all');
+        const binderSlots = [];
+        const place = (slot, card) => {
+            if (inBinder) { binderSlots.push({ slot, card }); return; }
+            albumGrid.appendChild(slot);
+        };
+
+        // Orden de rareza para la opción "rareza"
+        const RARITY_ORDER = [
+            'common','uncommon','rare','rare holo','rare holo ex',
+            'rare holo gx','rare holo v','rare holo vmax','rare holo vstar',
+            'rare ultra','rare secret','rare rainbow','rare shiny',
+            'illustration rare','special illustration rare',
+            'hyper rare','trainer gallery rare holo','shiny rare',
+            'double rare','ace spec rare'
+        ];
+        const rarityRank = r => {
+            const idx = RARITY_ORDER.indexOf((r || '').toLowerCase());
+            return idx === -1 ? 99 : idx;
+        };
+
+        let allCardsInSet = [...getAlbumCards()];
+
+        // ── Ordenar ──────────────────────────────────────────────────────
+        allCardsInSet.sort((a, b) => {
+            const aItem = data.owned_cards[a.id];
+            const bItem = data.owned_cards[b.id];
+            switch (sortMode) {
+                case 'price-desc':
+                    return (bItem?.lastPrice || 0) - (aItem?.lastPrice || 0);
+                case 'price-asc':
+                    return (aItem?.lastPrice || 0) - (bItem?.lastPrice || 0);
+                case 'rarity':
+                    return rarityRank(b.rarity) - rarityRank(a.rarity);
+                case 'name':
+                    return a.name.localeCompare(b.name);
+                case 'quantity':
+                    return (bItem?.quantity || 0) - (aItem?.quantity || 0);
+                default: { // number (las de número con letras, al final)
+                    const na = parseInt(a.number), nb = parseInt(b.number);
+                    const va = Number.isNaN(na) ? 1e6 : na, vb = Number.isNaN(nb) ? 1e6 : nb;
+                    return va - vb || String(a.number).localeCompare(String(b.number));
+                }
+            }
+        });
+
+        // ── Filtrar y renderizar ──────────────────────────────────────────
+        allCardsInSet.forEach(card => {
+            // En la carpeta la búsqueda no quita cartas: salta a su página y la resalta
+            if (!inBinder && !card.name.toLowerCase().includes(searchTerm)) return;
+
+            const item     = data.owned_cards[card.id];
+            const hasInPSA = data.psa_cards && data.psa_cards.some(s => s.cardId === card.id);
+            const isOwned  = item && item.quantity > 0;
+            const isDupe   = item && item.quantity >= 2;
+
+            // Aplicar filtro de visibilidad
+            if (showMode === 'owned'   && !isOwned && !hasInPSA) return;
+            if (showMode === 'missing' && (isOwned || hasInPSA))  return;
+            if (showMode === 'dupes'   && !isDupe)                 return;
+
+            if (isOwned) {
+                ownedCount++;
+                place(createNormalSlot(card, item), card);
+            } else if (hasInPSA) {
+                ownedCount++;
+                const slot = createMissingSlot(card);
+                slot.style.opacity = "1";
+                slot.style.position = "relative";
+                slot.style.border = "2px solid #ffcb05";
+                slot.style.boxShadow = "0 0 10px rgba(255,203,5,0.3)";
+                const imgDiv = slot.querySelector('.album-card-img');
+                if (imgDiv) imgDiv.style.filter = "none";
+                const badge = document.createElement('div');
+                badge.innerText = "EN PSA";
+                badge.style.cssText = `
+                    position:absolute; top:5px; right:5px;
+                    background:#ffcb05; color:#000;
+                    font-size:10px; font-weight:bold;
+                    padding:2px 6px; border-radius:4px;
+                    box-shadow:0 2px 4px rgba(0,0,0,0.5);
+                    z-index:10; border:1px solid black;
+                `;
+                slot.appendChild(badge);
+                place(slot, card);
+            } else {
+                place(createMissingSlot(card), card);
+            }
+        });
+        if (inBinder) renderBinder(binderSlots, searchTerm);
+
+        // Valor total del set (sumando lastPrice de todas las cartas poseídas)
+        const setTotalValue = allCardsInSet.reduce((sum, card) => {
+            const it = data.owned_cards[card.id];
+            return sum + (it ? it.lastPrice * it.quantity : 0);
+        }, 0);
+        const pct = allCardsInSet.length > 0 ? Math.round((ownedCount / allCardsInSet.length) * 100) : 0;
+
+        const albumSet = allCardsInSet[0]?.set || {};
+        collectionProgress.innerHTML = `
+            <div class="album-set-title">${albumSet.images?.symbol ? `<img src="${albumSet.images.symbol}" alt="">` : ''}<span></span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:12px;flex-wrap:wrap;">
+                <span>${ownedCount} / ${allCardsInSet.length} cartas</span>
+                <span style="color:var(--gold);font-weight:bold;">💰 $${setTotalValue.toFixed(2)}</span>
+            </div>
+            <div style="background:#333;border-radius:10px;height:6px;overflow:hidden;">
+                <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#2a75bb,var(--gold));border-radius:10px;transition:width 0.4s ease;"></div>
+            </div>
+            <div style="font-size:0.65rem;color:#888;margin-top:3px;">${pct}% completado</div>
+        `;
+        collectionProgress.querySelector('.album-set-title span').textContent = albumSet.name || '';
+    } 
+    else {
+        // --- MODO CÁMARA PSA ---
+        
+        if (!document.getElementById('psa-filters')) {
+            const filtersDiv = document.createElement('div');
+            filtersDiv.id = 'psa-filters';
+            filtersDiv.style.cssText = 'display: flex; gap: 10px; margin-bottom: 20px; padding: 10px; background: #252525; border-radius: 8px; border: 1px solid gold; width: 100%; box-sizing: border-box;';
+            
+            filtersDiv.innerHTML = `
+                <select id="psa-filter-set" style="background:#1a1a1a; color:white; border:1px solid gold; padding:5px; border-radius:4px; flex:1; cursor:pointer;">
+                    <option value="all">Todos los Sets</option>
+                </select>
+                <select id="psa-order" style="background:#1a1a1a; color:white; border:1px solid gold; padding:5px; border-radius:4px; flex:1; cursor:pointer;">
+                    <option value="grade-desc" selected>Por nota · baldas (10 arriba)</option>
+                    <option value="grade-asc">Por nota · baldas (1 arriba)</option>
+                    <option value="price-desc">Precio (Mayor a Menor)</option>
+                    <option value="price-asc">Precio (Menor a Mayor)</option>
+                    <option value="recent">Más recientes</option>
+                    <option value="roi">💸 Más rentable vender</option>
+                </select>
+                <div id="psa-grade-chips" class="psa-chips"></div>
+            `;
+            albumGrid.parentNode.insertBefore(filtersDiv, albumGrid);
+
+            document.getElementById('psa-filter-set').onchange = () => renderAlbum();
+            document.getElementById('psa-order').onchange = () => renderAlbum();
+        }
+
+        // ── Botón toggle modo selección para subasta múltiple ────────────
+        let multiAuctionToggle = document.getElementById('multi-auction-toggle');
+        if (!multiAuctionToggle) {
+            multiAuctionToggle = document.createElement('button');
+            multiAuctionToggle.id = 'multi-auction-toggle';
+            multiAuctionToggle.style.cssText = `
+                width:100%; margin-bottom:8px; padding:9px;
+                background:rgba(245,158,11,0.15); color:#fbbf24;
+                border:1px solid rgba(245,158,11,0.35); border-radius:8px;
+                font-weight:bold; font-size:0.85rem; cursor:pointer;
+                text-transform:uppercase; letter-spacing:0.5px;
+                transition: all 0.2s;
+            `;
+            multiAuctionToggle.innerText = '☑ Selección múltiple para subastar';
+            const psaFiltersEl = document.getElementById('psa-filters');
+            psaFiltersEl.insertAdjacentElement('afterend', multiAuctionToggle);
+
+            multiAuctionToggle.onclick = () => {
+                if (multiSelectMode === 'auction') {
+                    multiSelectMode = null;
+                    selectedPSAIdxs.clear();
+                } else {
+                    multiSelectMode = 'auction';
+                    selectedPSAIdxs.clear();
+                }
+                renderAlbum();
+            };
+        }
+        if (multiSelectMode === 'auction') {
+            multiAuctionToggle.style.background = 'rgba(245,158,11,0.35)';
+            multiAuctionToggle.style.color = '#fff';
+            multiAuctionToggle.style.borderColor = '#f59e0b';
+            multiAuctionToggle.innerText = '✕ Cancelar selección subasta';
+        } else {
+            multiAuctionToggle.style.background = 'rgba(245,158,11,0.15)';
+            multiAuctionToggle.style.color = '#fbbf24';
+            multiAuctionToggle.style.borderColor = 'rgba(245,158,11,0.35)';
+            multiAuctionToggle.innerText = '☑ Selección múltiple para subastar';
+        }
+
+        // ── Botón toggle regrade múltiple ────────────────────────────────
+        let multiRegradeToggle = document.getElementById('multi-regrade-toggle');
+        if (!multiRegradeToggle) {
+            multiRegradeToggle = document.createElement('button');
+            multiRegradeToggle.id = 'multi-regrade-toggle';
+            multiRegradeToggle.style.cssText = `
+                width:100%; margin-bottom:8px; padding:9px;
+                background:rgba(99,102,241,0.15); color:#a5b4fc;
+                border:1px solid rgba(99,102,241,0.35); border-radius:8px;
+                font-weight:bold; font-size:0.85rem; cursor:pointer;
+                text-transform:uppercase; letter-spacing:0.5px;
+                transition: all 0.2s;
+            `;
+            multiRegradeToggle.innerText = '🔄 Regrade múltiple (con intentos restantes)';
+            const psaFiltersEl = document.getElementById('psa-filters');
+            // Insertarlo después del botón de subasta
+            const auctionToggleEl = document.getElementById('multi-auction-toggle');
+            auctionToggleEl.insertAdjacentElement('afterend', multiRegradeToggle);
+
+            multiRegradeToggle.onclick = () => {
+                if (multiSelectMode === 'regrade') {
+                    multiSelectMode = null;
+                    selectedRegradeIdxs.clear();
+                } else {
+                    multiSelectMode = 'regrade';
+                    selectedRegradeIdxs.clear();
+                }
+                renderAlbum();
+            };
+        }
+
+        // Contar cuántas slabs tienen intentos restantes
+        const slabsConIntentos = (data.psa_cards || []).filter(s => (s.attempts || 1) < 3).length;
+
+        if (multiSelectMode === 'regrade') {
+            multiRegradeToggle.style.background = 'rgba(99,102,241,0.35)';
+            multiRegradeToggle.style.color = '#fff';
+            multiRegradeToggle.style.borderColor = '#6366f1';
+            multiRegradeToggle.innerText = '✕ Cancelar selección regrade';
+        } else {
+            multiRegradeToggle.style.background = 'rgba(99,102,241,0.15)';
+            multiRegradeToggle.style.color = '#a5b4fc';
+            multiRegradeToggle.style.borderColor = 'rgba(99,102,241,0.35)';
+            multiRegradeToggle.innerText = `🔄 Regrade múltiple (${slabsConIntentos} disponible${slabsConIntentos !== 1 ? 's' : ''})`;
+        }
+        // Deshabilitar si no hay slabs con intentos
+        multiRegradeToggle.disabled = slabsConIntentos === 0 && multiSelectMode !== 'regrade';
+        multiRegradeToggle.style.opacity = slabsConIntentos === 0 && multiSelectMode !== 'regrade' ? '0.4' : '1';
+
+        const psaCards = [...(data.psa_cards || [])];
+        const filterSetSelect = document.getElementById('psa-filter-set');
+        const orderType = document.getElementById('psa-order').value;
+
+        const setsEnColeccion = [...new Set(psaCards.map(slab => slab.cardDetails?.setName).filter(Boolean))];
+        const valorAntesDeLimpiar = filterSetSelect.value;
+        
+        filterSetSelect.innerHTML = '<option value="all">Todos los Sets</option>';
+        setsEnColeccion.forEach(setName => {
+            const opt = document.createElement('option');
+            opt.value = setName;
+            opt.innerText = setName;
+            if (setName === valorAntesDeLimpiar) opt.selected = true;
+            filterSetSelect.appendChild(opt);
+        });
+
+        let selectedSet = filterSetSelect ? filterSetSelect.value : 'all';
+        if (selectedSet === 'all' && currentSetData && valorAntesDeLimpiar === 'all') {
+            if (setsEnColeccion.includes(currentSetData.name)) {
+                selectedSet = currentSetData.name;
+                filterSetSelect.value = selectedSet;
+            }
+        }
+
+        let filteredPSA = psaCards.filter(slab => {
+            const matchesSearch = slab.cardDetails.name.toLowerCase().includes(searchTerm);          
+            const matchesSet = (selectedSet === 'all') || (slab.cardDetails?.setName === selectedSet);            
+            return matchesSearch && matchesSet;
+        });
+
+        filteredPSA.sort((a, b) => {
+            // Multiplicadores idénticos a los de openZoomPSA
+            const getMulti = (grade) => {
+                if (grade === 10) return 10;
+                if (grade === 9)  return 3;
+                if (grade === 8)  return 1.5;
+                if (grade === 7)  return 1;
+                if (grade === 6)  return 0.85;
+                if (grade === 5)  return 0.7;
+                if (grade === 4)  return 0.5;
+                return 0.3; // <= 3
+            };
+            const getVal = (s) => s.basePrice * getMulti(s.grade);
+            const getRoi = (s) => getVal(s) - s.basePrice;
+            if (orderType === 'price-desc') return getVal(b) - getVal(a);
+            if (orderType === 'price-asc')  return getVal(a) - getVal(b);
+            if (orderType === 'grade-desc') return b.grade - a.grade;
+            if (orderType === 'grade-asc')  return a.grade - b.grade;
+            if (orderType === 'roi')        return getRoi(b) - getRoi(a);
+            if (orderType === 'recent')     return data.psa_cards.indexOf(b) - data.psa_cards.indexOf(a);
+            return 0;
+        });
+
+        // Filtro por nota (pastillas)
+        const chipsBox = document.getElementById('psa-grade-chips');
+        if (chipsBox) {
+            chipsBox.innerHTML = '';
+            [['all', 'Todas'], ['10', '10'], ['9', '9'], ['8', '8'], ['low', '≤ 7']].forEach(([v, t]) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = `psa-chip${psaGradeFilter === v ? ' is-active' : ''}${v === '10' ? ' is-gold' : ''}`;
+                b.textContent = t;
+                b.onclick = () => { psaGradeFilter = v; renderAlbum(); };
+                chipsBox.appendChild(b);
+            });
+        }
+        const passGrade = s => psaGradeFilter === 'all' || (psaGradeFilter === 'low' ? s.grade <= 7 : s.grade === Number(psaGradeFilter));
+        filteredPSA = filteredPSA.filter(passGrade);
+        ownedCount = filteredPSA.length;
+        renderVitrine(filteredPSA, data, orderType);
+
+        // Valor total cámara PSA
+        const psaTotalValue = filteredPSA.reduce((sum, slab) => {
+            const multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : 0.5;
+            return sum + slab.basePrice * multi;
+        }, 0);
+
+        const allSlabs = data.psa_cards || [];
+        const tens = allSlabs.filter(s => s.grade >= 10).length;
+        const avg = allSlabs.length ? allSlabs.reduce((a, s) => a + s.grade, 0) / allSlabs.length : 0;
+        void psaTotalValue;
+        const vitValue = filteredPSA.reduce((a, s) => a + s.basePrice * psaMult(s.grade), 0);
+        collectionProgress.innerHTML = `
+            <div class="album-set-title"><span>Cámara PSA</span></div>
+            <div class="shelf-stats">
+                <span><b>${ownedCount}</b> slab${ownedCount === 1 ? '' : 's'}${ownedCount !== allSlabs.length ? ` de ${allSlabs.length}` : ''}</span>
+                <span><b class="psa-gold">${tens}</b> PSA 10</span>
+                <span>Nota media <b>${avg.toFixed(1)}</b></span>
+                <span class="shelf-value">$${vitValue.toFixed(2)}</span>
+            </div>
+        `;
+    }
+}
+
+function createPSASlot(card, slab, index) {
+    const slot = document.createElement('div');
+    const isGrade10 = slab.grade === 10;
+    
+    slot.className = `album-card-slot owned psa-slab ${isGrade10 ? 'grade-10' : ''}`;
+
+    let multi = isGrade10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : 1;
+    if (slab.grade <= 6) multi = 0.8;
+    const psaPrice = slab.basePrice * multi;
+
+    // Definimos el color del nombre: dorado para PSA 10, gris claro para el resto
+    const nameColor = isGrade10 ? '#ffcb05' : '#aaa';
+    const nameWeight = isGrade10 ? 'bold' : 'normal';
+    const nameShadow = isGrade10 ? '0 0 5px rgba(255, 203, 5, 0.5)' : 'none';
+
+    slot.innerHTML = `
+        <div class="psa-card-header">
+            <span>PSA</span><span class="psa-grade-value">${slab.grade}</span>
+        </div>
+        <div class="album-card-img" style="background-image: url('${card.images.small}')"></div>
+        <div class="album-card-info">
+            <p style="font-size: 11px; color: ${nameColor}; font-weight: ${nameWeight}; text-shadow: ${nameShadow}; margin: 5px 0 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
+                ${card.name}
+            </p>
+            <p style="color: gold; font-weight: bold; margin: 0; font-size: 14px;">$${psaPrice.toFixed(2)}</p>
+        </div>
+    `;
+    
+    const hasAttemptsLeft = (slab.attempts || 1) < 3;
+
+    if (multiSelectMode === 'auction') {
+        const isSelected = selectedPSAIdxs.has(index);
+        if (isSelected) slot.classList.add('multi-selected');
+
+        const cb = document.createElement('div');
+        cb.style.cssText = `
+            position:absolute; top:5px; left:5px; z-index:10;
+            width:20px; height:20px; border-radius:5px;
+            border:2px solid ${isSelected ? '#f59e0b' : 'rgba(255,255,255,0.4)'};
+            background:${isSelected ? '#f59e0b' : 'rgba(0,0,0,0.5)'};
+            display:flex; align-items:center; justify-content:center;
+            font-size:13px; color:white; font-weight:bold;
+            transition:all 0.15s;
+        `;
+        cb.innerText = isSelected ? '✓' : '';
+        slot.style.position = 'relative';
+        slot.insertBefore(cb, slot.firstChild);
+
+        slot.onclick = () => {
+            if (selectedPSAIdxs.has(index)) selectedPSAIdxs.delete(index);
+            else selectedPSAIdxs.add(index);
+            renderAlbum();
+            updateMultiAuctionPanel();
+        };
+
+    } else if (multiSelectMode === 'regrade') {
+        // Solo seleccionable si tiene intentos restantes
+        const canRegrade = hasAttemptsLeft;
+        const isSelected = selectedRegradeIdxs.has(index);
+        if (isSelected) slot.classList.add('multi-selected-regrade');
+
+        // Badge de intentos restante siempre visible en este modo
+        const attemptsBadge = document.createElement('div');
+        const attemptsLeft = 3 - (slab.attempts || 1);
+        attemptsBadge.style.cssText = `
+            position:absolute; bottom:5px; left:5px; z-index:10;
+            background:${canRegrade ? 'rgba(99,102,241,0.85)' : 'rgba(100,100,100,0.7)'};
+            color:white; font-size:9px; font-weight:bold;
+            padding:2px 6px; border-radius:4px;
+        `;
+        attemptsBadge.innerText = canRegrade ? `${attemptsLeft} intento${attemptsLeft !== 1 ? 's' : ''}` : 'Sin intentos';
+        slot.style.position = 'relative';
+        slot.appendChild(attemptsBadge);
+
+        if (canRegrade) {
+            const cb = document.createElement('div');
+            cb.style.cssText = `
+                position:absolute; top:5px; left:5px; z-index:10;
+                width:20px; height:20px; border-radius:5px;
+                border:2px solid ${isSelected ? '#6366f1' : 'rgba(255,255,255,0.4)'};
+                background:${isSelected ? '#6366f1' : 'rgba(0,0,0,0.5)'};
+                display:flex; align-items:center; justify-content:center;
+                font-size:13px; color:white; font-weight:bold;
+                transition:all 0.15s;
+            `;
+            cb.innerText = isSelected ? '✓' : '';
+            slot.insertBefore(cb, slot.firstChild);
+
+            slot.style.cursor = 'pointer';
+            slot.onclick = () => {
+                if (selectedRegradeIdxs.has(index)) selectedRegradeIdxs.delete(index);
+                else selectedRegradeIdxs.add(index);
+                renderAlbum();
+                updateMultiRegradePanel();
+            };
+        } else {
+            // Sin intentos: visualmente apagado y no clickable
+            slot.style.opacity = '0.45';
+            slot.style.cursor  = 'not-allowed';
+            slot.onclick = null;
+        }
+
+    } else {
+        slot.onclick = () => openZoomPSA(card, slab, index);
+    }
+    return slot;
+}
+
+// Dibuja una carta que NO tienes (en gris)
+function createMissingSlot(card) {
+    const slot = document.createElement('div');
+    slot.className = 'album-card-slot missing';
+    slot.innerHTML = `
+        <div class="album-card-img" style="background-image: url('${card.images.small}'); filter: brightness(0.3) grayscale(1);"></div>
+        <div class="album-card-info">
+            <p style="color: #666; font-size: 12px;">#${card.number}</p>
+        </div>
+    `;
+    return slot;
+}
+
+// Dibuja una carta NORMAL que SÍ tienes
+function createNormalSlot(card, item) {
+    const slot = document.createElement('div');
+    const isSelected = multiSelectMode === 'grade' && selectedCardIds.has(card.id);
+    slot.className = `album-card-slot owned${isSelected ? ' multi-selected' : ''}`;
+
+    const dupes = item.quantity - 1; // copias extra vendibles
+
+    slot.innerHTML = `
+        <div class="album-card-img" style="background-image: url('${card.images.small}'); position:relative;">
+            <div class="card-count">x${item.quantity}</div>
+        </div>
+        <div class="album-card-info" style="text-align:center;padding:5px;">
+            <p style="font-size:0.7rem;margin:0;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${card.name}</p>
+            <p style="font-size:0.8rem;margin:2px 0;color:var(--success);font-weight:bold;">
+                $${item.lastPrice.toFixed(2)}
+            </p>
+            ${dupes >= 1 ? `
+            <button class="sell-dupes-btn"
+                data-card-id="${card.id}"
+                data-price="${item.lastPrice}"
+                data-dupes="${dupes}"
+                style="
+                    margin-top:4px;width:100%;padding:3px 0;
+                    background:#c0392b;color:white;
+                    border:none;border-radius:4px;
+                    font-size:0.65rem;font-weight:bold;
+                    cursor:pointer;
+                ">Vender x${dupes} ($${(item.lastPrice * dupes).toFixed(2)})</button>
+            ` : ''}
+        </div>
+    `;
+
+    // En modo selección múltiple: marcar/desmarcar
+    // Fuera del modo: abrir zoom normal
+    slot.onclick = (e) => {
+        if (e.target.classList.contains('sell-dupes-btn')) return;
+        if (multiSelectMode === 'grade') {
+            if (selectedCardIds.has(card.id)) {
+                selectedCardIds.delete(card.id);
+            } else {
+                selectedCardIds.add(card.id);
+            }
+            renderAlbum();
+            updateMultiGradePanel();
+            return;
+        }
+        openZoom(card, item.lastPrice, true);
+    };
+
+    // Checkbox visual en modo selección
+    if (multiSelectMode === 'grade') {
+        const cb = document.createElement('div');
+        cb.style.cssText = `
+            position:absolute; top:5px; left:5px; z-index:10;
+            width:20px; height:20px; border-radius:5px;
+            border:2px solid ${isSelected ? '#d10000' : 'rgba(255,255,255,0.4)'};
+            background:${isSelected ? '#d10000' : 'rgba(0,0,0,0.5)'};
+            display:flex; align-items:center; justify-content:center;
+            font-size:13px; color:white; font-weight:bold;
+            transition:all 0.15s;
+        `;
+        cb.innerText = isSelected ? '✓' : '';
+        slot.style.position = 'relative';
+        slot.insertBefore(cb, slot.firstChild);
+    }
+
+    // Evento del botón vender duplicadas
+    const sellBtn = slot.querySelector('.sell-dupes-btn');
+    if (sellBtn) {
+        sellBtn.onclick = (e) => {
+            e.stopPropagation();
+            const dupeCount = parseInt(sellBtn.dataset.dupes);
+            const price     = parseFloat(sellBtn.dataset.price);
+            const total     = (price * dupeCount).toFixed(2);
+            if (!confirm(`¿Vender ${dupeCount} copia${dupeCount > 1 ? 's' : ''} extra de "${card.name}" por $${total}?`)) return;
+            if (sellCard(card.id, price, dupeCount)) {
+                refreshUI();
+                renderAlbum();
+            }
+        };
+    }
+
+    return slot;
+}
+
+async function renderTopValuableCards() {
+    document.getElementById('binder-wrap')?.remove();
+    const data = getInventoryData();
+    const ownedCards = data.owned_cards || {};
+    
+    albumGrid.innerHTML = '<p class="loading-state">Buscando tus joyas en el inventario...</p>';
+    collectionProgress.innerText = "Top 50 Cartas más Valiosas";
+
+    const cardIds = Object.keys(ownedCards);
+    if (cardIds.length === 0) {
+        albumGrid.innerHTML = '<p class="placeholder-text">Aún no tienes cartas valiosas.</p>';
+        return;
+    }
+
+    // Buscamos los datos de las imágenes en el caché de los sets
+    const allCardsData = [];
+    Object.keys(localStorage).forEach(key => {
+        if (key.startsWith('set_cache_')) {
+            const setCards = JSON.parse(localStorage.getItem(key));
+            setCards.forEach(c => {
+                if (ownedCards[c.id]) {
+                    allCardsData.push({
+                        ...c,
+                        currentInventoryPrice: ownedCards[c.id].lastPrice,
+                        quantity: ownedCards[c.id].quantity
+                    });
+                }
+            });
+        }
+    });
+
+    // Eliminar duplicados y ordenar
+    const uniqueCards = Array.from(new Map(allCardsData.map(item => [item.id, item])).values());
+    uniqueCards.sort((a, b) => b.currentInventoryPrice - a.currentInventoryPrice);
+    
+    const top50 = uniqueCards.slice(0, 50);
+
+    albumGrid.innerHTML = '';
+    top50.forEach(card => {
+        const cardSlot = document.createElement('div');
+        cardSlot.className = 'album-card-slot owned';
+        
+        cardSlot.innerHTML = `
+            <div class="album-card-img" style="background-image: url('${card.images.small}')">
+                <span class="card-count">x${card.quantity}</span>
+            </div>
+            <div class="album-card-info">
+                <p>${card.name}</p>
+                <span class="card-rarity" style="color: #00ff00; font-weight: bold;">
+                    $${card.currentInventoryPrice.toFixed(2)}
+                </span>
+            </div>
+        `;
+
+        cardSlot.onclick = () => openZoom(card, card.currentInventoryPrice, true);
+        albumGrid.appendChild(cardSlot);
+    });
+}
+
+// --- ECONOMÍA Y APERTURA ---
+
+// Función central de apertura, recibe cuántos sobres abrir
+// Candado global: mientras se compra/comprueban precios no se puede lanzar otra apertura
+let packOpenInProgress = false;
+
+async function doOpenPacks(cantidad) {
+    if (packOpenInProgress) return;
+    packOpenInProgress = true;
+    try {
+        await doOpenPacksInner(cantidad);
+    } catch (err) {
+        console.error('Error abriendo sobre:', err);
+        if (typeof showToast === 'function') showToast('Error al abrir el sobre, inténtalo de nuevo');
+        updateOpenButton();
+        setSelector.disabled = false;
+        orderSelector.disabled = false;
+    } finally {
+        packOpenInProgress = false;
+    }
+}
+
+async function doOpenPacksInner(cantidad) {
+    if (!currentSetData) return;
+    const cardsArray = Array.isArray(currentSetData) ? currentSetData : (currentSetData.data || []);
+    if (cardsArray.length === 0) return;
+
+    const data = getInventoryData();
+    const totalCost = currentPackPrice * cantidad;
+
+    if (data.wallet < totalCost) {
+        alert(`¡Saldo insuficiente! Necesitas $${totalCost.toFixed(2)} para ${cantidad} sobre${cantidad > 1 ? 's' : ''}.`);
+        return;
+    }
+
+    // Confirmación para x5 y x10 (anti-missclick)
+    if (cantidad > 1) {
+        if (!confirm(`¿Abrir ${cantidad} sobres por $${totalCost.toFixed(2)}?`)) return;
+    }
+
+    // Bloquear TODOS los controles
+    openBtn.disabled = true;
+    openBtn.innerText = cantidad === 1 ? "Abriendo..." : `Abriendo ${cantidad}...`;
+    const multiBtns = document.querySelectorAll('.multi-open-btn');
+    multiBtns.forEach(b => b.disabled = true);
+    setSelector.disabled = true;
+    orderSelector.disabled = true;
+
+    updateWallet(-totalCost);
+    refreshUI();
+
+    currentPackProfit = 0;
+    const profitDisplay = document.getElementById('current-profit');
+    if (profitDisplay) profitDisplay.innerText = "0.00";
+
+    const setId = document.getElementById('set-selector').value;
+    albumScreen.style.display = 'none';
+    shopScreen.style.display  = 'none';
+    packContainer.style.display = 'flex';
+    setActiveNav('nav-counter');
+
+    if (cantidad === 1) {
+        // Apertura normal con animación carta a carta
+        // Los selectores se desbloquean en renderPack cuando se voltea la última carta
+        const newPack = generatePack(cardsArray, setId);
+        // Comprobamos el precio ACTUAL de las 11 cartas que han tocado antes de repartirlas.
+        // El valor que se enseña en el tapete es el mismo que se guarda al voltear la carta.
+        openBtn.innerText = "Comprobando precios...";
+        await refreshCardPrices(newPack);   // precio actual (Cardmarket/TCGplayer) de solo estas cartas
+        await ensurePrices(newPack);        // 2ª fuente (TCGdex) solo para las que sigan sin precio
+        openBtn.innerText = "Abriendo...";
+        renderPack(newPack);
+
+        // Guardar en historial — el profit real se actualiza en flipCard,
+        // así que guardamos una entrada provisional que actualizamos al terminar
+        const histEntry = {
+            cantidad: 1,
+            setId,
+            cost: totalCost,
+            profit: 0,      // se rellena al terminar
+            net: 0,
+            godPack: !!newPack.isGodPack,
+            date: new Date().toLocaleTimeString()
+        };
+        packHistory.unshift(histEntry);
+        if (packHistory.length > 20) packHistory.pop();
+        // Guardar referencia para actualizar profit cuando acabe el sobre
+        window._currentHistEntry = histEntry;
+
+    } else {
+        // Apertura múltiple: abre todos en silencio, muestra resumen
+        let totalProfit = 0;
+        const resumen = { total: 0, hits: [], porRareza: {} };
+
+        const packs = Array.from({ length: cantidad }, () => generatePack(cardsArray, setId));
+        resumen.godPacks = packs.filter(p => p.isGodPack).length;
+        openBtn.innerText = "Comprobando precios...";
+        await refreshCardPrices(packs.flat(), { timeoutMs: 10000 });
+        await ensurePrices(packs.flat(), { maxMs: 12000 });
+        openBtn.innerText = `Abriendo ${cantidad}...`;
+
+        for (const pack of packs) {
+            pack.forEach(card => {
+                const price = getBestPrice(card);
+                totalProfit += price;
+                addCardToInventory(card.id, price);
+                if (price >= 5) {
+                    resumen.hits.push({ name: card.name, price, rarity: card.rarity || '' });
+                }
+                const r = (card.rarity || 'Unknown');
+                resumen.porRareza[r] = (resumen.porRareza[r] || 0) + 1;
+            });
+        }
+        resumen.total = totalProfit;
+
+        packHistory.unshift({
+            cantidad,
+            setId,
+            cost: totalCost,
+            profit: totalProfit,
+            net: totalProfit - totalCost,
+            godPack: resumen.godPacks > 0,
+            date: new Date().toLocaleTimeString()
+        });
+        if (packHistory.length > 20) packHistory.pop();
+
+        refreshUI();
+        renderMultiPackSummary(resumen, cantidad, totalCost);
+
+        // Desbloquear todo (los selectores también); x5/x10 solo si la colección sigue cargada
+        updateOpenButton();
+        setSelector.disabled = false;
+        orderSelector.disabled = false;
+    }
+}
+
+openBtn.addEventListener('click', () => doOpenPacks(1));
+
+// Inyectar botones x5 y x10 junto al botón principal (una sola vez)
+(function injectMultiButtons() {
+    const btn5 = document.createElement('button');
+    btn5.className = 'multi-open-btn';
+    btn5.id = 'open-5-btn';
+    btn5.innerText = 'Caja x5';
+    btn5.disabled = true;
+    btn5.type = 'button';
+    btn5.addEventListener('click', () => doOpenPacks(5));
+
+    const btn10 = document.createElement('button');
+    btn10.className = 'multi-open-btn';
+    btn10.id = 'open-10-btn';
+    btn10.innerText = 'Caja x10';
+    btn10.disabled = true;
+    btn10.type = 'button';
+    btn10.addEventListener('click', () => doOpenPacks(10));
+
+    const btnHistory = document.createElement('button');
+    btnHistory.id = 'history-btn';
+    btnHistory.innerText = 'Tickets';
+    btnHistory.title = 'Historial de sobres';
+    btnHistory.className = 'nav-link';
+    btnHistory.type = 'button';
+    btnHistory.addEventListener('click', showPackHistory);
+
+    openBtn.insertAdjacentElement('afterend', btn5);
+    btn5.insertAdjacentElement('afterend', btn10);
+    // El historial va en la barra de navegación, junto a la Trastienda
+    (document.getElementById('view-shop-btn') || viewAlbumBtn).insertAdjacentElement('afterend', btnHistory);
+})();
+
+function editPriceManually(cardId, modalPriceTag, sellBtn) {
+    const val = prompt("Nuevo precio ($):");
+    if (val === null) return;
+    const newPrice = parseFloat(val);
+
+    if (!isNaN(newPrice) && newPrice >= 0) {
+        modalPriceTag.innerText = `Market Value: $${newPrice.toFixed(2)}`;
+        if (sellBtn) {
+            sellBtn.innerText = `VENDER POR $${newPrice.toFixed(2)}`;
+            sellBtn.onclick = () => ejecutarVenta({id: cardId}, newPrice);
+        }
+
+        const inv = getInventoryData();
+        if (inv.owned_cards[cardId]) {
+            inv.owned_cards[cardId].lastPrice = newPrice;
+            saveInventoryData(inv);
+            if (document.getElementById('album-screen').style.display === 'block') {
+                // Si estamos en el álbum normal o en el top, refrescamos
+                if (collectionProgress.innerText.includes("Top")) renderTopValuableCards();
+                else renderAlbum();
+            }
+        }
+    }
+}
+
+// --- CARGA DE DATOS (API) ---
+
+async function loadSetsIntoSelector() {
+    const sets = await fetchAllSets();
+    if (!sets || sets.length === 0) {
+        setSelector.innerHTML = '<option value="" disabled selected>Error cargando colecciones — recarga la página</option>';
+        openBtn.disabled = true;
+        openBtn.innerText = 'Sin colecciones';
+        showToast('❌ No se pudo cargar la lista de colecciones (la API está fallando). Recarga en unos segundos.', 'warning', 6000);
+        return;
+    }
+
+    const resetToPlaceholder = () => {
+        // Resetea el set actual y deshabilita el boton hasta que el usuario elija
+        currentSetData = null;
+        currentPackPrice = 5.00;
+        openBtn.disabled = true;
+        openBtn.innerText = 'Elige una colección';
+        const profitDisplay = document.getElementById('current-profit');
+        if (profitDisplay) profitDisplay.innerText = '0.00';
+    };
+
+    const applyOrder = (isInitialLoad = false) => {
+        const order = orderSelector.value;
+        let sortedSets = [...sets];
+
+        if (order === 'alphabetical') {
+            sortedSets.sort((a, b) => a.name.localeCompare(b.name));
+        } 
+        else if (order === 'price-asc' || order === 'price-desc') {
+            sortedSets.sort((a, b) => {
+                const priceA = getPackPrice(a);
+                const priceB = getPackPrice(b);
+                return order === 'price-asc' ? priceA - priceB : priceB - priceA;
+            });
+        } 
+        else if (order === 'date-old') {
+            sortedSets.sort((a, b) => new Date(a.releaseDate) - new Date(b.releaseDate));
+        } 
+        else {
+            sortedSets.sort((a, b) => new Date(b.releaseDate) - new Date(a.releaseDate));
+        }
+
+        const lastSet = localStorage.getItem('pokesim_last_set');
+
+        setSelector.innerHTML = 
+            '<option value="" disabled selected>— Elige una colección —</option>' +
+            sortedSets.map(set => 
+                `<option value="${set.id}"${set.id === lastSet ? ' selected' : ''}>${set.name} - $${getPackPrice(set).toFixed(2)}</option>`
+            ).join('');
+
+        // En la carga inicial, si hay un set guardado NO reseteamos — lo restauramos
+        // En cambios de orden posteriores sí reseteamos para forzar re-selección
+        if (isInitialLoad && lastSet && sortedSets.find(s => s.id === lastSet)) {
+            // No llamamos resetToPlaceholder — initSet lo cargará desde startApp
+        } else if (!isInitialLoad) {
+            resetToPlaceholder();
+        } else {
+            resetToPlaceholder();
+        }
+    };
+
+    orderSelector.addEventListener('change', () => applyOrder(false));
+    applyOrder(true); // Carga inicial
+}
+
+
+
+
+// ── Resumen apertura múltiple ────────────────────────────────
+function renderMultiPackSummary(resumen, cantidad, totalCost) {
+    const net = resumen.total - totalCost;
+    const netColor = net >= 0 ? '#4caf50' : '#ff5252';
+    const netSign  = net >= 0 ? '+' : '';
+
+    // Top hits ordenados por precio
+    const topHits = resumen.hits
+        .sort((a, b) => b.price - a.price)
+        .slice(0, 8);
+
+    const hitsHTML = topHits.length
+        ? topHits.map(h => `
+            <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #222;">
+                <span style="color:#ddd;font-size:0.8rem;">${h.name}</span>
+                <span style="color:#4caf50;font-weight:bold;font-size:0.8rem;">$${h.price.toFixed(2)}</span>
+            </div>`).join('')
+        : '<div style="color:#666;font-size:0.8rem;">Sin hits destacados esta vez.</div>';
+
+    packContainer.innerHTML = `
+        <div style="
+            max-width:420px; width:90%; margin:auto;
+            background:#1a1a1a; border:1px solid #333; border-radius:12px;
+            padding:24px; display:flex; flex-direction:column; gap:14px;
+        ">
+            <div style="text-align:center;">
+                <div style="font-size:1.5rem;font-weight:bold;color:white;">
+                    ${cantidad} Sobres Abiertos
+                </div>
+                <div style="font-size:0.8rem;color:#aaa;margin-top:4px;">
+                    ${cantidad * 11} cartas añadidas al álbum
+                </div>
+                ${resumen.godPacks ? `<div class="multi-god">✦ ${resumen.godPacks > 1 ? resumen.godPacks + ' GOD PACKS' : 'GOD PACK'} ✦</div>` : ''}
+            </div>
+
+            <!-- Resumen económico -->
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center;">
+                <div style="background:#111;border-radius:8px;padding:10px;">
+                    <div style="color:#aaa;font-size:0.65rem;text-transform:uppercase;">Coste</div>
+                    <div style="color:#ff5252;font-weight:bold;font-size:1.1rem;">-$${totalCost.toFixed(2)}</div>
+                </div>
+                <div style="background:#111;border-radius:8px;padding:10px;">
+                    <div style="color:#aaa;font-size:0.65rem;text-transform:uppercase;">Valor</div>
+                    <div style="color:#4caf50;font-weight:bold;font-size:1.1rem;">$${resumen.total.toFixed(2)}</div>
+                </div>
+                <div style="background:#111;border:1px solid ${netColor}44;border-radius:8px;padding:10px;">
+                    <div style="color:#aaa;font-size:0.65rem;text-transform:uppercase;">Neto</div>
+                    <div style="color:${netColor};font-weight:bold;font-size:1.1rem;">${netSign}$${net.toFixed(2)}</div>
+                </div>
+            </div>
+
+            <!-- Top hits -->
+            <div>
+                <div style="color:#ffcb05;font-size:0.75rem;font-weight:bold;text-transform:uppercase;margin-bottom:8px;">
+                    ⭐ Mejores cartas obtenidas
+                </div>
+                <div style="max-height:160px;overflow-y:auto;">${hitsHTML}</div>
+            </div>
+
+            <!-- Botón continuar -->
+            <button id="multi-continue-btn" style="
+                width:100%;padding:12px;
+                background:var(--gold);color:#000;
+                border:none;border-radius:8px;
+                font-weight:bold;font-size:1rem;cursor:pointer;
+            ">Continuar</button>
+        </div>
+    `;
+
+    // Event listener del botón continuar (no puede ir en el template literal)
+    const continueBtn = document.getElementById('multi-continue-btn');
+    if (continueBtn) {
+        continueBtn.onclick = () => {
+            renderIdle(currentSetData ? 'ready' : 'choose');
+            updateOpenButton();
+            setSelector.disabled = false;
+            orderSelector.disabled = false;
+        };
+    }
+
+    // (El historial ya se guarda en doOpenPacks; antes se apuntaba dos veces)
+}
+
+// ── Historial de sobres ──────────────────────────────────────
+function showPackHistory() {
+    if (packHistory.length === 0) {
+        alert('Aún no has abierto ningún sobre en esta sesión.');
+        return;
+    }
+
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+        position:fixed;inset:0;z-index:3000;
+        background:rgba(0,0,0,0.95);
+        display:flex;align-items:center;justify-content:center;
+        padding:20px;box-sizing:border-box;
+    `;
+
+    const totalGastado = packHistory.reduce((s, h) => s + h.cost, 0);
+    const totalGanado  = packHistory.reduce((s, h) => s + h.profit, 0);
+    const netTotal     = totalGanado - totalGastado;
+    const netColor     = netTotal >= 0 ? '#4caf50' : '#ff5252';
+
+    const rowsHTML = packHistory.map((h, i) => {
+        const nc = h.net >= 0 ? '#4caf50' : '#ff5252';
+        const ns = h.net >= 0 ? '+' : '';
+        return `
+            <tr style="border-bottom:1px solid #222;">
+                <td style="padding:6px 8px;color:#aaa;font-size:0.75rem;">${h.date}</td>
+                <td style="padding:6px 8px;text-align:center;color:white;font-size:0.75rem;">x${h.cantidad}${h.godPack ? ' <span style="color:#ffcb05;font-weight:bold;">✦ GOD</span>' : ''}</td>
+                <td style="padding:6px 8px;text-align:right;color:#ff5252;font-size:0.75rem;">-$${h.cost.toFixed(2)}</td>
+                <td style="padding:6px 8px;text-align:right;color:#4caf50;font-size:0.75rem;">$${h.profit.toFixed(2)}</td>
+                <td style="padding:6px 8px;text-align:right;color:${nc};font-weight:bold;font-size:0.75rem;">${ns}$${h.net.toFixed(2)}</td>
+            </tr>`;
+    }).join('');
+
+    overlay.innerHTML = `
+        <div style="max-width:500px;width:100%;background:#1a1a1a;border-radius:12px;border:1px solid #333;overflow:hidden;">
+            <div style="padding:16px 20px;background:#252525;display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-weight:bold;color:white;">📜 Historial de Sobres</span>
+                <button id="close-history" style="background:none;border:none;color:#aaa;font-size:1.3rem;cursor:pointer;">✕</button>
+            </div>
+
+            <!-- Resumen sesión -->
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:#333;">
+                <div style="background:#1a1a1a;padding:12px;text-align:center;">
+                    <div style="color:#aaa;font-size:0.6rem;text-transform:uppercase;">Gastado</div>
+                    <div style="color:#ff5252;font-weight:bold;">$${totalGastado.toFixed(2)}</div>
+                </div>
+                <div style="background:#1a1a1a;padding:12px;text-align:center;">
+                    <div style="color:#aaa;font-size:0.6rem;text-transform:uppercase;">Obtenido</div>
+                    <div style="color:#4caf50;font-weight:bold;">$${totalGanado.toFixed(2)}</div>
+                </div>
+                <div style="background:#1a1a1a;padding:12px;text-align:center;">
+                    <div style="color:#aaa;font-size:0.6rem;text-transform:uppercase;">Neto sesión</div>
+                    <div style="color:${netColor};font-weight:bold;">${netTotal >= 0 ? '+' : ''}$${netTotal.toFixed(2)}</div>
+                </div>
+            </div>
+
+            <!-- Tabla -->
+            <div style="max-height:320px;overflow-y:auto;">
+                <table style="width:100%;border-collapse:collapse;">
+                    <thead>
+                        <tr style="background:#252525;">
+                            <th style="padding:8px;text-align:left;color:#888;font-size:0.7rem;">Hora</th>
+                            <th style="padding:8px;color:#888;font-size:0.7rem;">Sobres</th>
+                            <th style="padding:8px;text-align:right;color:#888;font-size:0.7rem;">Coste</th>
+                            <th style="padding:8px;text-align:right;color:#888;font-size:0.7rem;">Valor</th>
+                            <th style="padding:8px;text-align:right;color:#888;font-size:0.7rem;">Neto</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHTML}</tbody>
+                </table>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('close-history').onclick = () => overlay.remove();
+}
+
+
+// ── Sistema de toasts ────────────────────────────────────────
+// showToast unificada más abajo
+
+
+// ─────────────────────────────────────────────────────────────
+//  Sistema de toasts (notificaciones flotantes)
+// ─────────────────────────────────────────────────────────────
+function showToast(msg, type = 'info', duration = 3500) {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.setAttribute('role', 'status');
+        container.setAttribute('aria-live', 'polite');
+        document.body.appendChild(container);
+    }
+    const labels = { info: 'Aviso', success: 'Hecho', gold: 'Caja', warning: 'Atención' };
+    if (!labels[type]) type = 'info';
+
+    // Quitamos el emoji inicial: el sello de la tira ya indica el tipo
+    let text = String(msg).replace(/^(?:❌|✅|💰|⚠️|⚠|📲|ℹ️|🕵️)\s*/u, '');
+    // Dinero al principio (+$1.00 …) → cifra grande escrita a mano
+    let amount = '';
+    const m = text.match(/^([+−-]?\$[\d.,]+)\s*(?:—\s*)?/);
+    if (type === 'gold' && m) { amount = m[1]; text = text.slice(m[0].length); }
+
+    const toast = document.createElement('div');
+    toast.className = `pv-toast pv-toast--${type}`;
+    toast.style.setProperty('--rot', `${(Math.random() * 3 - 1.5).toFixed(2)}deg`);
+    toast.innerHTML = `
+        <span class="pv-toast-tape" aria-hidden="true"></span>
+        <span class="pv-toast-k">${labels[type]}</span>
+        ${amount ? `<span class="pv-toast-amt">${amount}</span>` : ''}
+        ${text ? `<span class="pv-toast-msg"></span>` : ''}`;
+    if (text) toast.querySelector('.pv-toast-msg').textContent = text;
+    if (amount && !text) toast.classList.add('is-compact');
+    container.appendChild(toast);
+    // Máximo 4 tiras a la vez: la más antigua se va
+    const all = container.querySelectorAll('.pv-toast:not(.is-out)');
+    if (all.length > 4) { all[0].classList.add('is-out'); setTimeout(() => all[0].remove(), 350); }
+
+    requestAnimationFrame(() => toast.classList.add('is-in'));
+    setTimeout(() => {
+        toast.classList.add('is-out');
+        setTimeout(() => toast.remove(), 350);
+    }, duration);
+}
+
+// --- UTILIDADES ---
+
+function refreshUI() {
+    const data = getInventoryData();
+    // Actualizar dinero
+    if (balanceDisplay) {
+        const prev = parseFloat(balanceDisplay.innerText);
+        balanceDisplay.innerText = data.wallet.toFixed(2);
+        // La etiqueta de la caja destella en verde o rojo cuando cambia el dinero
+        const tag = document.getElementById('wallet-display');
+        if (tag && !Number.isNaN(prev) && Math.abs(prev - data.wallet) > 0.004) {
+            tag.classList.remove('flash-up', 'flash-down');
+            void tag.offsetWidth;
+            tag.classList.add(data.wallet > prev ? 'flash-up' : 'flash-down');
+        }
+    }
+    
+    // ACTUALIZAR PRECIO DEL SOBRE EN EL CENTRO
+    const costDisplay = document.getElementById('current-pack-cost');
+    if (costDisplay) {
+        costDisplay.innerText = `$${currentPackPrice.toFixed(2)}`;
+    }
+}
+
+
+// getBestPrice / resolveCardPrice / ensurePrices viven ahora en api.js
+// (Cardmarket → TCGplayer → TCGdex → estimación por rareza)
+
+function renderPack(pack, opts = {}) {
+    // ═══════════════════════════════════════════════════════════════════
+    //  APERTURA DE SOBRE — 3 zonas: mazo (izq.) · escenario (centro) · bandeja (abajo)
+    //  En móvil: escenario arriba, mazo debajo y bandeja en tira horizontal.
+    // ═══════════════════════════════════════════════════════════════════
+    if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+
+    // Limpiar estilos que dejaba la versión anterior del tapete
+    packContainer.innerHTML = '';
+    ['flexDirection', 'alignItems', 'justifyContent', 'padding', 'overflowY'].forEach(p => packContainer.style[p] = '');
+    packContainer.style.position = 'relative';
+
+    // Precarga de imágenes mientras el sobre está cerrado
+    pack.forEach(card => {
+        if (card.images?.large) { const img = new Image(); img.src = card.images.large; }
+        if (card.images?.small) { const img = new Image(); img.src = card.images.small; }
+    });
+
+    // Orden real de un sobre: de menos a más valor, la carta buena al final
+    const items = pack
+        .map(card => { const info = resolveCardPrice(card); return { card, price: info.price, estimated: info.estimated }; })
+        .sort((a, b) => a.price - b.price);
+
+    const boxCtx = opts.box || null;          // sobre sacado de una booster box
+    const packCost = opts.cost ?? currentPackPrice;
+    const setInfo  = items[0]?.card?.set || {};
+    const TOTAL    = items.length;
+    let opened = false, finished = false, revealed = 0, busy = false;
+    let lockTimer = null, infoTimer = null, teaseTimer = null, flipNow = null, pendingK = -1;
+    const committed = new Set();
+
+    // Se llama cuando la carta ya se ve del todo: ahora sí se apunta en la bandeja y en el valor
+    function commitReveal(k) {
+        if (committed.has(k)) return;
+        committed.add(k);
+        if (pendingK === k) pendingK = -1;
+        currentPackProfit += items[k].price;
+        const profitDisplay = document.getElementById('current-profit');
+        if (profitDisplay) profitDisplay.innerText = currentPackProfit.toFixed(2);
+        fillSlot(k);
+        markActiveSlot(stageIndex);
+        updateHeader();
+    }
+    let stageIndex = -1;
+
+    const tierOf = (p) => p >= 500 ? 4 : p >= 100 ? 3 : p >= 50 ? 2 : p >= 5 ? 1 : 0;
+    const isGod = !!pack.isGodPack;
+    // Tiempo que el dorso "avisa" (borde brillando) antes de girar una carta valiosa
+    const TEASE_MS = [0, 450, 800, 1150, 1600];
+    const fmt    = (it) => `${it.estimated ? '~' : ''}$${it.price.toFixed(2)}`;
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+    // ── Estructura ────────────────────────────────────────────────────
+    const root = el('div', 'pv-open');
+
+    const head = el('div', 'pv-head');
+    const headSet = el('span', 'pv-head-set', setInfo.name || 'Sobre');
+    const headProg = el('span', 'pv-head-prog', `0 / ${TOTAL}`);
+    const headVal = el('span', 'pv-head-val');
+    const headValNum = el('b', null, '$0.00');
+    headVal.append('Valor ', headValNum, ` de $${packCost.toFixed(2)}`);
+    head.append(headSet, headProg, headVal);
+
+
+    const main = el('div', 'pv-main');
+
+    const deck = el('button', 'pv-deck');
+    deck.type = 'button';
+    deck.setAttribute('aria-label', 'Revelar la siguiente carta');
+    const deckStack = el('div', 'pv-deck-stack');
+    for (let k = 0; k < 3; k++) deckStack.appendChild(el('div', 'pv-back'));
+    const deckCount = el('span', 'pv-deck-count', `${TOTAL} restantes`);
+    deck.append(deckStack, deckCount);
+
+    const stage = el('div', 'pv-stage');
+    const stageCard = el('div', 'pv-stage-card');
+    stageCard.setAttribute('role', 'button');
+    stageCard.setAttribute('tabindex', '0');
+    const stageAura = el('div', 'pv-aura');      // borde animado según el valor
+    const stageInner = el('div', 'pv-stage-inner');
+    const stageBack = el('div', 'pv-face pv-face-back');
+    const stageFront = el('div', 'pv-face pv-face-front');
+    stageInner.append(stageBack, stageFront);
+    stageCard.append(stageAura, stageInner);
+
+    const stageInfo = el('div', 'pv-stage-info');
+    const infoName = el('div', 'pv-info-name', '');
+    const infoRarity = el('div', 'pv-info-rarity', '');
+    const infoPrice = el('div', 'pv-info-price', '');
+    const infoZoom = el('button', 'pv-info-zoom', '🔍 Ver en grande');
+    infoZoom.type = 'button';
+    infoZoom.hidden = true;
+    stageInfo.append(infoName, infoRarity, infoPrice, infoZoom);
+    stage.append(stageCard, stageInfo);
+
+    main.append(deck, stage);
+
+    const tray = el('div', 'pv-tray');
+    const slots = items.map((it, k) => {
+        const s = el('button', 'pv-slot');
+        s.type = 'button';
+        s.disabled = true;
+        if (k === TOTAL - 1) s.appendChild(el('span', 'pv-slot-label', 'rara'));
+        tray.appendChild(s);
+        return s;
+    });
+
+    const hint = el('div', 'pv-hint');
+    const isTouch = window.matchMedia('(hover: none)').matches;
+    hint.textContent = isTouch ? 'Toca el sobre para abrirlo' : 'Pulsa el sobre o la barra espaciadora para abrirlo';
+
+    const summary = el('div', 'pv-summary');
+    summary.hidden = true;
+
+    // Sobre cerrado (encima del escenario hasta que se abre)
+    const packEl = el('button', 'pv-pack');
+    packEl.type = 'button';
+    packEl.setAttribute('aria-label', 'Abrir el sobre');
+    const packTop = el('div', 'pv-pack-top');
+    const packBody = el('div', 'pv-pack-body');
+    if (setInfo.images?.logo) {
+        const logo = el('img', 'pv-pack-logo');
+        logo.src = setInfo.images.logo;
+        logo.alt = setInfo.name || '';
+        packBody.appendChild(logo);
+    } else {
+        packBody.appendChild(el('div', 'pv-pack-name', setInfo.name || 'PokeVault'));
+    }
+    packBody.appendChild(el('div', 'pv-pack-cta', isTouch ? 'Toca para abrir' : 'Clic para abrir'));
+    packEl.append(packTop, packBody);
+    stage.appendChild(packEl);
+    root.classList.add('pv-sealed');
+
+    root.append(head, main, tray, hint, summary);
+    packContainer.appendChild(root);
+    // En móvil el panel queda debajo de los controles: llevarlo a la vista
+    if (window.matchMedia('(max-width: 680px)').matches) {
+        requestAnimationFrame(() => root.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+
+    // ── Escenario ─────────────────────────────────────────────────────
+    function paintStage(k, animate) {
+        if (teaseTimer) { clearTimeout(teaseTimer); teaseTimer = null; }
+        if (pendingK >= 0 && pendingK !== k) commitReveal(pendingK);
+        const it = items[k];
+        stageIndex = k;
+        stageFront.style.backgroundImage = `url('${it.card.images?.large || it.card.images?.small || ''}')`;
+        stageCard.className = `pv-stage-card pv-tier-${tierOf(it.price)}`;
+
+        infoName.textContent = it.card.name || '';
+        infoRarity.textContent = it.card.rarity || 'Sin rareza';
+        infoPrice.textContent = fmt(it);
+        infoPrice.className = `pv-info-price pv-tier-text-${tierOf(it.price)}`;
+        infoZoom.hidden = false;
+
+        if (infoTimer) clearTimeout(infoTimer);
+        if (!animate) {
+            stageInner.style.transition = 'none';
+            stageCard.classList.add('pv-flipped');
+            stageInfo.classList.add('pv-show');
+            void stageInner.offsetWidth;
+            stageInner.style.transition = '';
+            return;
+        }
+        // Volver a dorso sin animación y voltear con animación
+        stageInfo.classList.remove('pv-show');
+        stageInner.style.transition = 'none';
+        stageCard.classList.remove('pv-flipped');
+        void stageInner.offsetWidth;
+        stageInner.style.transition = '';
+        const isLast = k === TOTAL - 1;
+        if (isLast) stageCard.classList.add('pv-last');
+
+        // Carta valiosa: primero el dorso "avisa" con el borde y luego gira
+        const tier = tierOf(it.price);
+        const tease = TEASE_MS[tier] || 0;
+        pendingK = k;
+        const doFlip = () => {
+            teaseTimer = null;
+            stageCard.classList.remove('pv-tease');
+            stageCard.classList.add('pv-flipped');
+            onFlip(it, tier);
+            // Añadir a la bandeja cuando el giro ya ha terminado
+            const flipMs = isLast ? 1150 : 550;
+            setTimeout(() => { if (pendingK === k) commitReveal(k); }, flipMs);
+            infoTimer = setTimeout(() => stageInfo.classList.add('pv-show'), isLast ? 900 : 300);
+        };
+        flipNow = doFlip;
+        if (tease > 0) {
+            stageCard.classList.add('pv-tease');
+            sfx.play('flip');
+            teaseTimer = setTimeout(doFlip, tease);
+        } else {
+            requestAnimationFrame(doFlip);
+        }
+    }
+
+    // Efectos al girar: sonido, chispas y sacudida según el precio
+    function onFlip(it, tier) {
+        if (tier === 0) { sfx.play('flip'); return; }
+        if (tier >= 3) {
+            sfx.play('epic');
+            document.body.style.transition = 'background-color 0.1s';
+            document.body.style.backgroundColor = tier >= 4 ? '#ff00ff33' : '#fff70044';
+            setTimeout(() => document.body.style.backgroundColor = '', 250);
+        } else if (tier === 2) sfx.play('rare');
+        else sfx.play('hit');
+        if (tier >= 2) burstSparks(tier);
+        if (tier >= 3) {
+            root.classList.remove('pv-shake');
+            void root.offsetWidth;
+            root.classList.add('pv-shake');
+        }
+    }
+
+    function burstSparks(tier) {
+        const count = [0, 0, 14, 24, 40][tier];
+        const box = el('div', `pv-sparks pv-sparks-${tier}`);
+        for (let i = 0; i < count; i++) {
+            const sp = el('span', 'pv-spark');
+            const ang = Math.random() * Math.PI * 2;
+            const dist = 120 + Math.random() * (tier >= 4 ? 220 : 140);
+            sp.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+            sp.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+            sp.style.setProperty('--d', `${0.7 + Math.random() * 0.7}s`);
+            sp.style.setProperty('--s', `${4 + Math.random() * (tier >= 3 ? 8 : 5)}px`);
+            if (tier >= 4) sp.style.setProperty('--h', `${Math.floor(Math.random() * 360)}`);
+            box.appendChild(sp);
+        }
+        stageCard.appendChild(box);
+        setTimeout(() => box.remove(), 1600);
+    }
+
+    function updateHeader() {
+        headProg.textContent = `${revealed} / ${TOTAL}`;
+        headValNum.textContent = `$${currentPackProfit.toFixed(2)}`;
+        headVal.classList.toggle('pv-profit', currentPackProfit >= packCost);
+        const left = TOTAL - revealed;
+        deckCount.textContent = left > 0 ? `${left} restante${left === 1 ? '' : 's'}` : 'Sobre vacío';
+        deck.classList.toggle('pv-empty', left === 0);
+        deckStack.style.setProperty('--pv-layers', String(Math.min(left, 3)));
+    }
+
+    function fillSlot(k) {
+        const it = items[k];
+        const s = slots[k];
+        s.textContent = '';
+        s.disabled = false;
+        s.className = `pv-slot pv-filled pv-tier-${tierOf(it.price)}`;
+        s.style.backgroundImage = `url('${it.card.images?.small || it.card.images?.large || ''}')`;
+        s.setAttribute('aria-label', `${it.card.name}, ${fmt(it)}`);
+        s.appendChild(el('span', 'pv-slot-price', fmt(it)));
+        s.onclick = () => { paintStage(k, false); markActiveSlot(k); };
+        // En móvil la bandeja es una tira: llevar la última carta a la vista
+        const left = s.offsetLeft - (tray.clientWidth - s.offsetWidth) / 2;
+        tray.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+    }
+
+    function markActiveSlot(k) {
+        slots.forEach((s, j) => s.classList.toggle('pv-active', j === k));
+    }
+
+    // ── Abrir el sobre ────────────────────────────────────────────────
+    function openPack() {
+        if (opened || packEl.classList.contains('pv-tearing')) return;
+        packEl.classList.add('pv-tearing');
+        sfx.play('flip');
+        if (isGod) showGodBanner();
+        setTimeout(() => {
+            packEl.classList.add('pv-gone');
+            root.classList.remove('pv-sealed');
+            opened = true;
+            hint.textContent = isTouch
+                ? 'Toca el mazo o la carta para revelar la siguiente'
+                : 'Pulsa el mazo, la carta o la barra espaciadora para revelar';
+            // Sonido de cartas colocándose
+            for (let k = 0; k < 3; k++) {
+                setTimeout(() => {
+                    const s = sfx.place.cloneNode();
+                    s.volume = 0.5;
+                    s.play().catch(() => {});
+                    setTimeout(() => { s.pause(); s.currentTime = 0; }, 350);
+                }, k * 120);
+            }
+            setTimeout(() => packEl.remove(), 500);
+            if (autoRevealActive) autoRevealTimeout = setTimeout(() => revealNext(false), isGod ? 2600 : 700);
+        }, 650);
+    }
+
+    function showGodBanner() {
+        // Sorpresa: el sobre parece normal hasta que se rasga
+        sfx.play('epic');
+        packEl.classList.add('pv-pack-god');
+        root.classList.add('pv-god');
+        headSet.textContent = `✦ GOD PACK · ${setInfo.name || ''}`;
+        const banner = el('div', 'pv-god-banner');
+        banner.append(el('span', 'pv-god-title', 'GOD PACK'), el('span', 'pv-god-sub', '¡Todas las cartas de este sobre son hits!'));
+        root.appendChild(banner);
+        burstSparks(4);
+        setTimeout(() => banner.classList.add('pv-out'), 2200);
+        setTimeout(() => banner.remove(), 2800);
+    }
+
+    // ── Revelar la siguiente carta ────────────────────────────────────
+    function revealNext(manual = true) {
+        if (!opened) { openPack(); return; }
+        if (finished || revealed >= TOTAL) return;
+        // Si la carta valiosa aún está "avisando", un clic la gira ya
+        if (teaseTimer && manual) { clearTimeout(teaseTimer); flipNow && flipNow(); return; }
+        if (busy) {
+            // Pulsar rápido salta la espera (como antes con la barra espaciadora)
+            if (!manual) return;
+            if (lockTimer) clearTimeout(lockTimer);
+            busy = false;
+        }
+        if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+
+        busy = true;
+        const k = revealed;
+        const it = items[k];
+        const tier = tierOf(it.price);
+
+        // La carta se guarda ya en el inventario, pero la bandeja, el valor del sobre
+        // y el nombre NO se enseñan hasta que termina de girar (commitReveal)
+        revealed++;
+        addCardToInventory(it.card.id, it.price);
+        refreshUI();
+
+        slots[k].classList.add('pv-pending');
+        markActiveSlot(k);
+        updateHeader();
+        paintStage(k, true);
+
+        // Tiempo de espera según valor (sonidos y efectos van en onFlip, al girar)
+        let wait = [450, 900, 1500, 2500, 3000][tier] + (TEASE_MS[tier] || 0);
+        if (k === TOTAL - 1) wait = Math.max(wait, 1300);
+
+        lockTimer = setTimeout(() => {
+            busy = false;
+            stageCard.classList.remove('pv-last');
+            if (revealed >= TOTAL) { finish(); return; }
+            if (autoRevealActive) autoRevealTimeout = setTimeout(() => revealNext(false), 550);
+        }, wait);
+    }
+
+    // ── Final del sobre: resumen en la misma pantalla ─────────────────
+    function finish() {
+        if (finished) return;
+        for (let j = 0; j < TOTAL; j++) commitReveal(j);
+        finished = true;
+        if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+
+        // Historial y desbloqueo de controles
+        if (window._currentHistEntry) {
+            window._currentHistEntry.profit = currentPackProfit;
+            window._currentHistEntry.net    = currentPackProfit - window._currentHistEntry.cost;
+            window._currentHistEntry = null;
+        }
+        openBtn.disabled = false;
+        updateOpenButton();
+        setSelector.disabled = false;
+        orderSelector.disabled = false;
+
+        const best = items.reduce((a, b) => (b.price > a.price ? b : a), items[0]);
+        const net  = currentPackProfit - packCost;
+
+        summary.textContent = '';
+        const stats = el('div', 'pv-sum-stats');
+        const stat = (label, value, cls) => {
+            const box = el('div', 'pv-sum-stat');
+            box.append(el('span', 'pv-sum-label', label), el('span', `pv-sum-value ${cls || ''}`, value));
+            return box;
+        };
+        stats.append(
+            stat('Mejor carta', `${best.card.name} · ${fmt(best)}`),
+            stat('Valor total', `$${currentPackProfit.toFixed(2)}`),
+            stat('Neto', `${net >= 0 ? '+' : '−'}$${Math.abs(net).toFixed(2)}`, net >= 0 ? 'pv-pos' : 'pv-neg')
+        );
+        const actions = el('div', 'pv-sum-actions');
+        const saveBtn = el('button', 'pv-btn-secondary', boxCtx ? '📦 Volver a la caja' : '📦 Guardar en álbum');
+        saveBtn.type = 'button';
+        const againBtn = el('button', 'pv-btn-primary', boxCtx ? boxCtx.nextLabel() : `Abrir otro ($${packCost.toFixed(2)})`);
+        againBtn.type = 'button';
+        actions.append(saveBtn, againBtn);
+        if (boxCtx) boxCtx.onDone({ value: currentPackProfit, best, items });
+        summary.append(stats, actions);
+        summary.hidden = false;
+        hint.hidden = true;
+
+        // Mostrar la mejor carta en el escenario
+        const bestIdx = items.indexOf(best);
+        paintStage(bestIdx, false);
+        markActiveSlot(bestIdx);
+
+        if (boxCtx) {
+            saveBtn.onclick = () => { saveBtn.disabled = true; againBtn.disabled = true; boxCtx.onBack(); };
+            againBtn.onclick = () => { if (againBtn.disabled) return; saveBtn.disabled = true; againBtn.disabled = true; boxCtx.onNext(); };
+            if (autoRevealActive) setTimeout(() => { if (root.isConnected && !againBtn.disabled) againBtn.click(); }, 2500);
+            return;
+        }
+
+        saveBtn.onclick = () => {
+            saveBtn.disabled = true;
+            root.classList.add('pv-saving');
+            setTimeout(() => {
+                if (!root.isConnected) return;
+                renderIdle('saved', { count: items.length, best, total: currentPackProfit, net, god: isGod });
+            }, 700);
+        };
+        againBtn.onclick = async () => {
+            if (againBtn.disabled || packOpenInProgress) return;
+            // Bloquear el resumen mientras se compra el siguiente sobre
+            againBtn.disabled = true;
+            saveBtn.disabled = true;           // también cancela el guardado automático
+            actions.classList.add('pv-busy');
+            againBtn.textContent = 'Comprobando precios...';
+            await doOpenPacks(1);
+            // Si no se llegó a abrir (sin saldo, error...) se restauran los botones
+            if (root.isConnected) {
+                againBtn.disabled = false;
+                saveBtn.disabled = false;
+                actions.classList.remove('pv-busy');
+                againBtn.textContent = `Abrir otro ($${packCost.toFixed(2)})`;
+            }
+        };
+
+        // Con auto activado se guarda solo
+        if (autoRevealActive) setTimeout(() => { if (root.isConnected && !saveBtn.disabled) saveBtn.click(); }, 3000);
+    }
+
+    // ── Eventos ───────────────────────────────────────────────────────
+    packEl.addEventListener('click', openPack);
+    deck.addEventListener('click', () => revealNext(true));
+    stageCard.addEventListener('click', () => {
+        if (!finished && revealed < TOTAL) revealNext(true);
+        else if (stageIndex >= 0) openZoom(items[stageIndex].card, items[stageIndex].price, false);
+    });
+    stageCard.addEventListener('keydown', (e) => { if (e.key === 'Enter') stageCard.click(); });
+    infoZoom.addEventListener('click', () => {
+        if (stageIndex >= 0) openZoom(items[stageIndex].card, items[stageIndex].price, false);
+    });
+
+    // Barra espaciadora y botón Auto usan esta función
+    flipNextCard = () => (opened ? revealNext(true) : openPack());
+
+    updateHeader();
+    if (autoRevealActive) autoRevealTimeout = setTimeout(openPack, 700);
+}
+
+// Programa el volteo automático de la siguiente carta sin voltear
+function scheduleNextAutoFlip(cardDivs, pack) {
+    if (autoRevealTimeout) clearTimeout(autoRevealTimeout);
+    if (!autoRevealActive) return;
+
+    // El TOP del mazo es la ÚLTIMA carta sin voltear (mayor índice en el array)
+    const sinVoltear = cardDivs.filter(({ div }) => !div.classList.contains('flipped'));
+    if (sinVoltear.length === 0) return; // todas volteadas
+
+    const top = sinVoltear[sinVoltear.length - 1]; // último = encima del mazo
+
+    autoRevealTimeout = setTimeout(() => {
+        if (!autoRevealActive) return;
+        if (!top.div.classList.contains('flipped')) {
+            top.div.dispatchEvent(new CustomEvent('flipme'));
+        }
+    }, 900);
+}
+
+function moveToSide(cardEl, index) {
+    const isLeft = index < 5;
+    const containerW = packContainer.offsetWidth;
+    const cardW = cardEl.offsetWidth || 120;
+
+    // En móvil (contenedor < 600px) usamos posicionamiento proporcional
+    const isMobile = containerW < 600;
+
+    let xPos, yPos, rotation, scale;
+
+    if (isMobile) {
+        // Desplazamiento lateral: ~30% del ancho del contenedor + pequeño escalonado
+        const sideOffset = containerW * 0.30 + (index % 5) * 4;
+        xPos = isLeft ? -sideOffset : sideOffset;
+        // Escalonado vertical compacto para que no se salgan por arriba/abajo
+        yPos = (index % 5) * (cardW * 0.45) - (cardW * 0.9);
+        rotation = isLeft ? -8 : 8;
+        scale = 0.48;
+    } else {
+        // PC: comportamiento original
+        xPos = isLeft ? -350 - (index * 20) : 350 + ((index - 5) * 20);
+        yPos = (index % 5) * 30 - 60;
+        rotation = isLeft ? -10 : 10;
+        scale = 0.7;
+    }
+
+    cardEl.style.transform = `translate(${xPos}px, ${yPos}px) scale(${scale}) rotate(${rotation}deg)`;
+}
+
+async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice) {
+    console.log(`API: Actualizando precio para ${cardId}...`);
+    modalPriceTag.innerText = "Buscando...";
+    const refreshBtn = document.getElementById('refresh-price-btn');
+    if (refreshBtn) {
+        refreshBtn.style.opacity = "0.5";
+        refreshBtn.disabled = true;
+    }
+    const backup = backupPrice || 0;
+
+    try {
+        const card = await fetchCardById(cardId);
+
+        // 1) Cardmarket / TCGplayer vía pokemontcg.io  2) si no hay, TCGdex
+        let info = resolveCardPrice(card);
+        if (info.estimated) {
+            await fetchTcgdexPrice(card);
+            info = resolveCardPrice(card);
+        }
+
+        // Un precio real manda siempre. Una simple estimación nunca empeora el que ya tenías.
+        let newPrice = info.price;
+        if (info.estimated && backup > newPrice) newPrice = backup;
+
+        modalPriceTag.innerText = `${info.estimated ? '~' : ''}$${newPrice.toFixed(2)}`;
+        modalPriceTag.style.color = info.estimated ? "#ffeb3b" : "#00ff00";
+
+        if (sellBtn) {
+            sellBtn.innerText = `VENDER POR $${newPrice.toFixed(2)}`;
+            sellBtn.onclick = () => ejecutarVenta(card, newPrice);
+        }
+
+        const inv = getInventoryData();
+        if (inv.owned_cards[cardId]) {
+            inv.owned_cards[cardId].lastPrice = newPrice;
+            saveInventoryData(inv);
+        }
+
+        console.log(`Precio actualizado para ${cardId}: $${newPrice.toFixed(2)} (${info.source})`);
+
+    } catch (e) {
+        console.error("Error actualizando precio:", e);
+        // Si falla la red, mantenemos el precio que tenía
+        modalPriceTag.innerText = `$${backup.toFixed(2)}`;
+        modalPriceTag.style.color = "#ffeb3b"; // amarillo = dato viejo
+        showToast(`No se pudo actualizar: ${e.message}`, 'warning');
+    } finally {
+        if (refreshBtn) {
+            refreshBtn.style.opacity = "1";
+            refreshBtn.disabled = false;
+        }
+    }
+}
+
+function setMultiButtonsEnabled(on) {
+    document.querySelectorAll('.multi-open-btn').forEach(b => { b.disabled = !on; });
+}
+
+function updateOpenButton() {
+    // Sin colección cargada correctamente no se puede abrir nada (ni x1 ni x5/x10)
+    if (!currentSetData) {
+        if (openBtn) openBtn.disabled = true;
+        setMultiButtonsEnabled(false);
+        return;
+    }
+    if (openBtn) {
+        openBtn.disabled = false;
+        openBtn.innerText = `Comprar y abrir · $${currentPackPrice.toFixed(2)}`;
+    }
+    const btn5  = document.getElementById('open-5-btn');
+    const btn10 = document.getElementById('open-10-btn');
+    if (btn5)  { btn5.disabled  = false; btn5.innerText  = `Caja x5 · $${(currentPackPrice * 5).toFixed(2)}`; }
+    if (btn10) { btn10.disabled = false; btn10.innerText = `Caja x10 · $${(currentPackPrice * 10).toFixed(2)}`; }
+}
+
+function openZoom(card, price, canSell) {
+
+    const psaActions = document.getElementById('psa-actions');
+    if (psaActions) psaActions.remove();
+
+    zoomedCard.style.backgroundImage = `url('${card.images.large}')`;
+    modalOverlay.style.display = 'flex';
+    
+    let currentPrice = price || 0;
+    if (currentPrice === 0) {
+        const data = getInventoryData();
+        currentPrice = data.owned_cards[card.id]?.lastPrice || 1.50;
+    }
+
+
+    // --- ETIQUETA PEQUEÑA (TAMAÑO AJUSTADO TOTAL) ---
+    const oldTag = document.getElementById('modal-price-tag');
+    if (oldTag) oldTag.remove();
+
+    let modalPriceTag = document.createElement('div');
+    modalPriceTag.id = 'modal-price-tag';
+    modalPriceTag.innerText = `$${currentPrice.toFixed(2)}`;
+
+    Object.assign(modalPriceTag.style, {
+        position: 'absolute',
+        top: '-50px',
+        left: '-90px',          // Fuera de la carta a la izquierda
+        
+        // Ajuste de tamaño (Fit total)
+        width: 'fit-content',
+        height: 'fit-content',  // Forzamos que no se estire hacia abajo
+        minHeight: 'auto',      // Resetea cualquier mínimo que pueda heredar
+        
+        backgroundColor: '#28a745',
+        color: 'white',
+        padding: '4px 8px',     // Espaciado interno pequeño
+        borderRadius: '4px',
+        fontSize: '20px',
+        fontWeight: 'bold',
+        zIndex: '1000',
+        
+        boxShadow: '0 2px 4px rgba(0,0,0,0.5)',
+        whiteSpace: 'nowrap',
+        display: 'block',
+        lineHeight: '1',        // Asegura que el alto sea solo el de la línea de texto
+        alignSelf: 'flex-start' // IMPORTANTE: Evita que el Flexbox padre lo estire
+    });
+
+    document.querySelector('.modal-content').appendChild(modalPriceTag);
+
+
+    // 2. Tools (Lápiz y Refresh)
+    let toolsContainer = document.getElementById('modal-tools') || document.createElement('div');
+    toolsContainer.id = 'modal-tools';
+    if (!toolsContainer.parentNode) document.querySelector('.modal-content').appendChild(toolsContainer);
+    toolsContainer.innerHTML = '';
+
+    // 3. Botón de Vender
+    let sellBtn = document.getElementById('sell-button') || document.createElement('button');
+    sellBtn.id = 'sell-button';
+    if (!sellBtn.parentNode) document.querySelector('.modal-content').appendChild(sellBtn);
+
+    let marketLink = document.getElementById('market-link-btn');
+
+    if (canSell) {
+        sellBtn.style.display = 'block';
+        sellBtn.innerText = `VENDER POR $${currentPrice.toFixed(2)}`;
+        sellBtn.onclick = () => ejecutarVenta(card, currentPrice);
+        sellBtn.style.marginBottom = "10px"; // Separación del botón de PSA
+
+        const refreshBtn = document.createElement('button');
+        refreshBtn.id = 'refresh-price-btn';
+        refreshBtn.innerHTML = '↻';
+        refreshBtn.onclick = (e) => { e.stopPropagation(); updatePriceLive(card.id, modalPriceTag, sellBtn, currentPrice); };
+        toolsContainer.appendChild(refreshBtn);
+
+        // Botón de edición manual eliminado (opción D: precios automáticos)
+
+        // Link de CardMarket
+        if (card.cardmarket?.url) {
+            if (!marketLink) {
+                marketLink = document.createElement('a');
+                marketLink.id = 'market-link-btn';
+                marketLink.target = "_blank";
+                document.querySelector('.modal-content').appendChild(marketLink);
+            }
+            marketLink.href = card.cardmarket.url;
+            marketLink.innerText = "Ver en CardMarket ↗";
+            marketLink.style.display = 'block';
+            marketLink.style.marginTop = "15px"; // Lo alejamos de los botones de acción
+        } else if (marketLink) {
+            marketLink.style.display = 'none';
+        }
+        
+    } else {
+        sellBtn.style.display = 'none';
+        if (marketLink) marketLink.style.display = 'none';
+    }
+
+    // --- BOTÓN DE GRADEO PSA ---
+    if (canSell) {
+        const oldBtn = document.getElementById('grade-psa-btn');
+        if (oldBtn) oldBtn.remove();
+
+        const gradeBtn = document.createElement('button');
+        gradeBtn.id = 'grade-psa-btn';
+        gradeBtn.innerText = "ENVIAR A PSA ($15.00)";
+        
+        gradeBtn.style.cssText = `
+            background: #d10000; 
+            color: white; 
+            width: 100%; 
+            padding: 10px; 
+            margin-top: 5px; 
+            border: none; 
+            border-radius: 5px; 
+            font-weight: bold; 
+            cursor: pointer;
+            text-transform: uppercase;
+        `;
+
+        gradeBtn.innerText = 'Enviar a PSA · $15.00';
+        gradeBtn.style.cssText = '';
+        gradeBtn.onclick = () => openShipForm([card], { single: true, price: currentPrice });
+
+        // TRUCO: Lo insertamos justo después del botón de Vender para que no se pierda al final
+        sellBtn.insertAdjacentElement('afterend', gradeBtn);
+    }
+
+    // --- FICHA DE PAPEL al lado de la carta (estilo tienda) ---
+    document.getElementById('sheet-panel')?.remove();
+    const modalContent = document.querySelector('.modal-content');
+    modalContent.classList.toggle('card-sheet', !!canSell);
+    modalOverlay.classList.toggle('sheet-open', !!canSell);
+    if (canSell) {
+        const qty = getInventoryData().owned_cards[card.id]?.quantity || 0;
+        const panel = document.createElement('div');
+        panel.id = 'sheet-panel';
+        panel.className = 'sheet-panel';
+        panel.addEventListener('click', e => e.stopPropagation());
+        const kicker = document.createElement('span');
+        kicker.className = 'sheet-kicker';
+        kicker.textContent = [card.set?.name, card.number ? `#${card.number}` : null].filter(Boolean).join(' · ');
+        const title = document.createElement('h2');
+        title.className = 'sheet-title';
+        title.textContent = card.name;
+        const meta = document.createElement('span');
+        meta.className = 'sheet-meta';
+        meta.textContent = [card.rarity, `tienes ${qty} copia${qty === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+        const priceRow = document.createElement('div');
+        priceRow.className = 'sheet-price';
+        const lbl = document.createElement('span');
+        lbl.textContent = 'Precio de mercado';
+        priceRow.append(lbl, modalPriceTag, toolsContainer);
+        toolsContainer.style.display = '';
+        const actions = document.createElement('div');
+        actions.className = 'sheet-actions';
+        const gb = document.getElementById('grade-psa-btn');
+        if (gb) actions.appendChild(gb);
+        actions.appendChild(sellBtn);
+        panel.append(kicker, title, meta, priceRow, actions);
+        if (marketLink && marketLink.style.display !== 'none') panel.appendChild(marketLink);
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'sheet-close';
+        close.textContent = 'Cerrar';
+        close.onclick = () => { modalOverlay.style.display = 'none'; };
+        panel.appendChild(close);
+        modalContent.appendChild(panel);
+    }
+}
+
+window._legacyZoomPSA = function(card, slab, index) {
+
+    zoomedCard.style.backgroundImage = `url('${card.images.large}')`;
+    modalOverlay.style.display = 'flex';
+    const modalContent = document.querySelector('.modal-content');
+
+    // --- LIMPIEZA DE BOTONES DE VENTA NORMAL ---
+    const sellBtn = document.getElementById('sell-button');
+    if (sellBtn) sellBtn.style.display = 'none'; // Ocultamos el botón azul
+
+    const toolsBtn = document.getElementById('modal-tools');
+    if (toolsBtn) toolsBtn.style.display = 'none'; // Ocultamos herramientas (lápiz/refresh)
+    
+    const priceTag = document.getElementById('modal-price-tag');
+    if (priceTag) priceTag.style.display = 'none';
+    // 1. LIMPIEZA TOTAL Y QUITAR PARTÍCULAS PREVIAS
+    modalContent.classList.remove('psa-10-zoom-effect');
+    removePSAParticles(); // Limpiamos las partículas del fondo si las hubiera
+
+    document.getElementById('sheet-panel')?.remove();
+    modalContent.classList.remove('card-sheet');
+    modalOverlay.classList.remove('sheet-open');
+    const elementsToRemove = ['modal-price-tag', 'modal-tools', 'psa-actions', 'grade-psa-btn', 'market-link-btn', 'regrade-tools-container', 'sell-button'];
+    elementsToRemove.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+    });
+
+    // 2. ACTIVAR EFECTOS SI ES UN 10 (Partículas en el fondo)
+    if (slab.grade === 10) {
+        modalContent.classList.add('psa-10-zoom-effect');
+        createPSAParticles(); // Activamos el polvo de estrellas dorado
+    }
+
+    // Nueva lógica de multiplicadores PSA
+    let multi = 1;
+    if (slab.grade === 10) multi = 10;
+    else if (slab.grade === 9) multi = 3;
+    else if (slab.grade === 8) multi = 1.5;
+    else if (slab.grade === 7) multi = 1;
+    else if (slab.grade === 6) multi = 0.85; // Empieza a valer menos
+    else if (slab.grade === 5) multi = 0.7;
+    else if (slab.grade === 4) multi = 0.5;
+    else if (slab.grade <= 3) multi = 0.3;  // Nota muy baja, gran penalización
+
+    const currentPrice = slab.basePrice * multi;
+
+    const psaContainer = document.createElement('div');
+    psaContainer.id = 'psa-actions';
+    psaContainer.style.cssText = "width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 15px;";
+    
+    // MANTENEMOS TU DISEÑO DORADO DE CABECERA
+    const headerStyle = slab.grade === 10 
+        ? "background: linear-gradient(45deg, #bf953f, #fcf6ba, #b38728, #fcf6ba, #aa771c); box-shadow: 0 0 15px rgba(212, 175, 55, 0.8);" 
+        : "background: #d10000;";
+
+    psaContainer.innerHTML = `
+        <div style="${headerStyle} color: ${slab.grade === 10 ? '#000' : '#fff'}; padding: 10px; border-radius: 5px; display: flex; justify-content: center; align-items: center; position: relative;">
+            <div style="text-align: center;">
+                <span style="font-size: 0.7rem; display: block; opacity: 0.9; text-transform: uppercase; font-weight: bold;">Certificación Máxima</span>
+                <b style="font-size: 1.6rem; letter-spacing: 1px;">PSA ${slab.grade}</b>
+            </div>
+
+            ${slab.attempts < 3 && slab.grade < 10 ? `
+                <button onclick="event.stopPropagation(); handleRegradePSA(${index})" 
+                    style="position: absolute; right: 10px; background: white; border: none; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
+                    🔄
+                </button>
+            ` : ''}
+        </div>
+
+        <div style="background: #1a1a1a; border: 1px solid ${slab.grade === 10 ? '#bf953f' : '#444'}; padding: 12px; border-radius: 5px; text-align: center;">
+            <div style="color: #28a745; font-weight: bold; font-size: 1.2rem; margin-bottom: 5px;">
+                Valor de Colección: $${currentPrice.toFixed(2)}
+            </div>
+            <div style="color: gold; font-size: 0.65rem; border-top: 1px solid #333; margin-top: 5px; padding-top: 8px; display: flex; justify-content: space-around;">
+                <span>CERT: #${slab.certNumber}</span>
+                <span>INTENTOS: ${slab.attempts}/3</span>
+            </div>
+        </div>
+        
+        ${slab.subs ? `<div class="psa-subs">${slab.subs.map(s => `<span>${s.label} <b>${s.value}</b></span>`).join('')}</div>` : ''}
+        <button onclick="handleAuctionPSA(${index})" style="background: gold; color: black; width: 100%; padding: 12px; font-weight: bold; border-radius: 5px; cursor: pointer; border: none; text-transform: uppercase;">
+            Subastar Gema Mint
+        </button>
+    `;
+
+    psaContainer.addEventListener('click', e => e.stopPropagation());
+    modalContent.appendChild(psaContainer);
+};
+
+// --- SISTEMA DE PARTÍCULAS DORADAS PSA 10 ---
+function createPSAParticles() {
+    const modalOverlay = document.getElementById('modal-overlay');
+    
+    // Creamos un contenedor para las partículas (para borrarlas fácil)
+    const particleContainer = document.createElement('div');
+    particleContainer.id = 'psa-particle-container';
+    particleContainer.style.cssText = "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1;";
+    modalOverlay.appendChild(particleContainer);
+
+    const NUM_PARTICLES = 50;
+
+    for (let i = 0; i < NUM_PARTICLES; i++) {
+        const particle = document.createElement('div');
+        particle.className = 'psa-particle';
+        
+        // Posición inicial aleatoria
+        particle.style.left = Math.random() * 100 + '%';
+        particle.style.top = Math.random() * 100 + '%';
+        
+        // Tamaño aleatorio
+        const size = Math.random() * 4 + 1;
+        particle.style.width = size + 'px';
+        particle.style.height = size + 'px';
+        
+        // Opacidad aleatoria
+        particle.style.opacity = Math.random();
+        
+        // Animación aleatoria (velocidad y retraso)
+        particle.style.animation = `psa-particle-float ${Math.random() * 10 + 5}s linear infinite`;
+        particle.style.animationDelay = Math.random() * 5 + 's';
+
+        particleContainer.appendChild(particle);
+    }
+}
+
+function removePSAParticles() {
+    const container = document.getElementById('psa-particle-container');
+    if (container) container.remove();
+}
+
+function ejecutarVenta(card, precio) {
+    const data = getInventoryData();
+    const cantPoseida = data.owned_cards[card.id]?.quantity || 0;
+    if (cantPoseida <= 0) return;
+
+    let cantidadAVender = 1;
+    if (cantPoseida > 1) {
+        const input = prompt(`Tienes ${cantPoseida} copias. ¿Cuántas quieres vender?`, cantPoseida);
+        if (input === null) return;
+        cantidadAVender = parseInt(input);
+    } else {
+        if (!confirm(`¿Vender esta carta por $${precio.toFixed(2)}?`)) return;
+    }
+
+    if (isNaN(cantidadAVender) || cantidadAVender <= 0 || cantidadAVender > cantPoseida) {
+        alert("Cantidad no válida."); return;
+    }
+
+    if (sellCard(card.id, precio, cantidadAVender)) {
+        modalOverlay.style.display = 'none';
+        refreshUI();
+        if (collectionProgress.innerText.includes("Top")) renderTopValuableCards();
+        else renderAlbum();
+    }
+}
+
+
+
+// ═══════════════════════════════════════════════════════════════
+//  MERCADO NEGRO
+// ═══════════════════════════════════════════════════════════════
+
+const SHOP_REFRESH_MS  = 30 * 60 * 1000;
+const SHOP_STORAGE_KEY = 'pokesim_shop';
+const SHOP_NUM_CARDS   = 8;
+
+function getShopCardPool() {
+    const pool = [];
+    Object.keys(localStorage).forEach(key => {
+        if (key.startsWith('set_cache_')) {
+            try {
+                const cards = JSON.parse(localStorage.getItem(key));
+                if (Array.isArray(cards)) pool.push(...cards);
+            } catch (_) {}
+        }
+    });
+    return pool;
+}
+
+function pickShopCards(pool, count) {
+    if (pool.length === 0) return [];
+    const byRarity = { ultra: [], holo: [], rare: [], uncommon: [], common: [] };
+    pool.forEach(card => {
+        const r = (card.rarity || '').toLowerCase();
+        if (r.includes('secret') || r.includes('hyper') || r.includes('illustration') || r.includes('ultra') || r.includes('vmax') || (r.includes('rare') && r.includes('ex')))
+            byRarity.ultra.push(card);
+        else if (r.includes('rare holo') || r.includes('rare v'))
+            byRarity.holo.push(card);
+        else if (r.includes('rare'))
+            byRarity.rare.push(card);
+        else if (r.includes('uncommon'))
+            byRarity.uncommon.push(card);
+        else
+            byRarity.common.push(card);
+    });
+    const rand = arr => arr[Math.floor(Math.random() * arr.length)];
+    const selected = [], used = new Set();
+    const pick = (bucket) => {
+        if (!bucket.length) return null;
+        let c, tries = 0;
+        do { c = rand(bucket); tries++; } while (used.has(c?.id) && tries < 20);
+        if (c && !used.has(c.id)) { used.add(c.id); return c; }
+        return null;
+    };
+    for (let i = 0; i < count; i++) {
+        const roll = Math.random() * 100;
+        let card = null;
+        if      (roll < 2  && byRarity.ultra.length)    card = pick(byRarity.ultra);
+        else if (roll < 10 && byRarity.holo.length)     card = pick(byRarity.holo);
+        else if (roll < 30 && byRarity.rare.length)     card = pick(byRarity.rare);
+        else if (roll < 60 && byRarity.uncommon.length) card = pick(byRarity.uncommon);
+        if (!card) card = pick(byRarity.common) || pick(byRarity.rare) || pick(byRarity.uncommon);
+        if (card) selected.push(card);
+    }
+    return selected;
+}
+
+function getShopMultiplier(isOfertaDia = false) {
+    if (isOfertaDia) return 0.55 + Math.random() * 0.2;
+    const roll = Math.random();
+    if (roll < 0.15) return 0.80 + Math.random() * 0.1;
+    if (roll < 0.55) return 0.95 + Math.random() * 0.2;
+    if (roll < 0.85) return 1.15 + Math.random() * 0.2;
+    return 1.35 + Math.random() * 0.25;
+}
+
+function getOrGenerateShop() {
+    const now = Date.now();
+    try {
+        const saved = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || 'null');
+        if (saved && (now - saved.generatedAt) < SHOP_REFRESH_MS) return saved;
+    } catch (_) {}
+
+    const pool = getShopCardPool();
+    if (pool.length < 10) return null;
+
+    const normalCards = pickShopCards(pool, SHOP_NUM_CARDS);
+    const rarPool = pool.filter(c => {
+        const r = (c.rarity || '').toLowerCase();
+        return r.includes('rare') || r.includes('ultra') || r.includes('illustration');
+    });
+    const ofertaCard = pickShopCards(rarPool.length > 0 ? rarPool : pool, 1)[0];
+
+    const toItem = (card, isOferta = false) => ({
+        card: { id: card.id, name: card.name, rarity: card.rarity,
+                images: card.images, cardmarket: card.cardmarket,
+                tcgplayer: card.tcgplayer, set: card.set, number: card.number },
+        basePrice: getBestPrice(card),
+        multi: getShopMultiplier(isOferta),
+        stock: isOferta ? 1 : Math.floor(Math.random() * 2) + 1
+    });
+
+    const shopData = {
+        generatedAt: now,
+        oferta: ofertaCard ? toItem(ofertaCard, true) : null,
+        items: normalCards.map(c => toItem(c, false))
+    };
+
+    localStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(shopData));
+    return shopData;
+}
+
+// ── Trastienda (estilo tienda C): cortinas, etiquetas de papel y panel «Trato»
+var shopSel = null;          // 'oferta' | índice de item | null
+var shopDealBusy = false;
+
+function shopEsc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function shopItemByKey(shopData, key) {
+    if (!shopData || key == null) return null;
+    return key === 'oferta' ? shopData.oferta : shopData.items[parseInt(key)];
+}
+function shopTagOf(item, isOferta) {
+    if (isOferta) return 'oferta';
+    if (item.multi < 0.95) return 'ganga';
+    if (item.multi > 1.3)  return 'escaso';
+    return '';
+}
+function shopTimeLeft() {
+    const saved = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || '{}');
+    const rem = Math.max(0, SHOP_REFRESH_MS - (Date.now() - (saved.generatedAt || Date.now())));
+    return String(Math.floor(rem / 60000)).padStart(2, '0') + ':' + String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
+}
+
+function renderShop() {
+    const shopData = getOrGenerateShop();
+    if (shopSel != null) {
+        const it = shopItemByKey(shopData, shopSel);
+        if (!it || it.stock <= 0) shopSel = null;
+    }
+    shopScreen.innerHTML = `
+      <div class="tr-room">
+        <div class="tr-curtain tr-curtain-l" aria-hidden="true"></div>
+        <div class="tr-curtain tr-curtain-r" aria-hidden="true"></div>
+        <div class="tr-inner">
+          <div class="tr-head">
+            <div>
+              <span class="tr-kicker">Solo para clientes de confianza</span>
+              <h2 class="tr-title">La Trastienda</h2>
+            </div>
+            <div class="tr-timer" title="El stock cambia cada 30 minutos">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>
+              <div><span>Nuevo género en</span><b id="shop-countdown">${shopTimeLeft()}</b></div>
+            </div>
+          </div>
+          <div class="tr-body" id="tr-body"></div>
+        </div>
+        <div class="tr-counter-edge" aria-hidden="true"></div>
+      </div>`;
+    startShopCountdown();
+    const body = shopScreen.querySelector('#tr-body');
+
+    if (!shopData) {
+        body.innerHTML = `<div class="tr-empty"><b>Aún no hay género</b><span>Abre algunos sobres primero: la Trastienda se surte de las colecciones que hayas cargado.</span></div>`;
+        return;
+    }
+
+    // Pieza del día
+    const o = shopData.oferta;
+    let ofertaHtml = '';
+    if (o && o.stock > 0) {
+        const fp = o.basePrice * o.multi, disc = Math.round((1 - o.multi) * 100);
+        ofertaHtml = `
+          <aside class="tr-oferta${shopSel === 'oferta' ? ' is-sel' : ''}">
+            <span class="tr-oferta-k">Bajo el mostrador</span>
+            <span class="tr-oferta-s">la pieza del día, una sola unidad</span>
+            <button type="button" class="tr-oferta-card" data-sel="oferta" aria-label="Elegir ${shopEsc(o.card.name)}"><img src="${o.card.images.small}" alt="" loading="lazy"></button>
+            <b class="tr-oferta-n">${shopEsc(o.card.name)}</b>
+            <span class="tr-oferta-r">${shopEsc(o.card.rarity || '')}</span>
+            <div class="tr-oferta-p"><s>$${o.basePrice.toFixed(2)}</s><span>$${fp.toFixed(2)}</span></div>
+            <button type="button" class="tr-oferta-btn" data-sel="oferta">Llevársela · −${disc} %</button>
+          </aside>`;
+    } else {
+        ofertaHtml = `<aside class="tr-oferta is-gone"><span class="tr-oferta-k">Bajo el mostrador</span><span class="tr-oferta-s">La pieza del día ya tiene dueño. Vuelve en la próxima rotación.</span></aside>`;
+    }
+
+    // Cartas colgadas
+    const rots = [-2, 1.5, -1, 2, -1.5, 1, -2.5, 1.5];
+    const cards = shopData.items.map((item, idx) => {
+        if (item.stock <= 0) return `<div class="tr-item is-sold"><div class="tr-frame"><div class="tr-sold">Vendida</div></div></div>`;
+        const fp = item.basePrice * item.multi, tag = shopTagOf(item);
+        return `
+          <button type="button" class="tr-item${String(shopSel) === String(idx) ? ' is-sel' : ''}" data-sel="${idx}" aria-label="${shopEsc(item.card.name)}, $${fp.toFixed(2)}">
+            <div class="tr-frame"><img src="${item.card.images.small}" alt="" loading="lazy">${tag ? `<span class="tr-stamp tr-stamp-${tag}">${tag === 'ganga' ? 'Ganga' : 'Escaso'}</span>` : ''}</div>
+            <span class="tr-string"></span>
+            <span class="tr-tag" style="--rot:${rots[idx % rots.length]}deg">
+              <span class="tr-tag-top"><b>${shopEsc(item.card.name)}</b><small>x${item.stock}</small></span>
+              <span class="tr-tag-price ${tag}">$${fp.toFixed(2)}</span>
+              <span class="tr-tag-mk">mercado $${item.basePrice.toFixed(2)}</span>
+            </span>
+          </button>`;
+    }).join('');
+
+    body.innerHTML = `
+      ${ofertaHtml}
+      <div class="tr-grid">${cards}</div>
+      <div class="tr-deal-wrap${shopSel != null ? ' is-open' : ''}" id="tr-deal-wrap"></div>`;
+    renderShopDeal(shopData);
+    fitShopZoom();
+
+    body.querySelectorAll('[data-sel]').forEach(el => el.addEventListener('click', () => {
+        if (shopDealBusy) return;
+        shopSel = el.dataset.sel;
+        body.querySelectorAll('.is-sel').forEach(x => x.classList.remove('is-sel'));
+        body.querySelectorAll(`[data-sel="${shopSel}"]`).forEach(x => (x.closest('.tr-oferta') || x).classList.add('is-sel'));
+        document.getElementById('tr-deal-wrap').classList.add('is-open');
+        renderShopDeal(getOrGenerateShop());
+        const deal = document.querySelector('.tr-deal');
+        if (deal) { deal.classList.remove('is-swing'); void deal.offsetWidth; deal.classList.add('is-swing'); }
+    }));
+}
+
+
+// Escala la Trastienda para llenar pantallas horizontales grandes (1080p, 1440p…)
+function fitShopZoom() {
+    const inner = shopScreen.querySelector('.tr-inner');
+    if (!inner || shopScreen.style.display === 'none') return;
+    inner.style.zoom = '';
+    if (window.innerWidth <= 1100) return;
+    const top = shopScreen.getBoundingClientRect().top + window.scrollY;
+    const availH = window.innerHeight - Math.max(0, top - window.scrollY) - 8;
+    const zw = window.innerWidth / inner.offsetWidth;
+    const zh = availH / inner.offsetHeight;
+    const z = Math.max(1, Math.min(zw, zh, 2.2));
+    if (z > 1.02) inner.style.zoom = z.toFixed(3);
+}
+window.addEventListener('resize', () => { if (shopScreen.style.display === 'block') fitShopZoom(); });
+
+function renderShopDeal(shopData) {
+    const wrap = document.getElementById('tr-deal-wrap');
+    if (!wrap) return;
+    const item = shopItemByKey(shopData, shopSel);
+    if (!item) {
+        wrap.innerHTML = `<div class="tr-string-long"></div><div class="tr-deal is-empty"><span class="tr-hole"></span><div class="tr-deal-head"><span>Trato</span></div><p class="tr-hand">Elige una carta para hacer trato</p></div>`;
+        return;
+    }
+    const isOferta = shopSel === 'oferta';
+    const fp = item.basePrice * item.multi;
+    const diff = item.basePrice - fp, pct = Math.abs(Math.round((1 - item.multi) * 100));
+    const tag = shopTagOf(item, isOferta);
+    const wallet = getInventoryData().wallet;
+    const after = wallet - fp, short = after < 0;
+    const stamp = tag === 'ganga' ? '<span class="tr-ink tr-ink-ganga">Ganga</span>' : tag === 'escaso' ? '<span class="tr-ink tr-ink-escaso">Escaso</span>' : tag === 'oferta' ? '<span class="tr-ink tr-ink-ganga">Pieza del día</span>' : '';
+    const saveRow = diff >= 0.005
+        ? `<div class="tr-row good"><span>Te ahorras</span><b>$${diff.toFixed(2)} · ${pct} %</b></div>`
+        : diff <= -0.005 ? `<div class="tr-row bad"><span>Recargo</span><b>$${(-diff).toFixed(2)} · ${pct} %</b></div>`
+        : `<div class="tr-row"><span>Precio</span><b>de mercado</b></div>`;
+    wrap.innerHTML = `
+      <div class="tr-string-long"></div>
+      <div class="tr-deal">
+        <span class="tr-hole"></span>
+        <button type="button" class="tr-deal-x" aria-label="Cerrar trato">×</button>
+        <div class="tr-deal-head"><span>Trato</span><small>nº ${String((shopData.generatedAt / 1000 | 0) % 10000).padStart(4, '0')}</small></div>
+        <div class="tr-deal-card">
+          <div class="tr-deal-img"><img src="${item.card.images.small}" alt=""></div>
+          <div><b>${shopEsc(item.card.name)}</b><span>${shopEsc(item.card.rarity || '')} · quedan ${item.stock}</span>${stamp}</div>
+        </div>
+        <div class="tr-row"><span>Valor de mercado</span><b>$${item.basePrice.toFixed(2)}</b></div>
+        ${saveRow}
+        <div class="tr-row ${short ? 'bad' : ''}"><span>${short ? 'Te faltan' : 'Tu caja tras pagar'}</span><b>$${Math.abs(after).toFixed(2)}</b></div>
+        <div class="tr-pay"><span>Pagas</span><b class="${tag === 'escaso' ? 'bad' : (tag ? 'good' : '')}">$${fp.toFixed(2)}</b></div>
+        <button type="button" class="tr-deal-btn" ${short ? 'disabled' : ''}>${short ? 'Caja insuficiente' : 'Cerrar el trato'}</button>
+        <p class="tr-hand">elige otra carta para cambiar</p>
+      </div>`;
+    wrap.querySelector('.tr-deal-x').onclick = () => {
+        shopSel = null;
+        wrap.classList.remove('is-open');
+        shopScreen.querySelectorAll('.is-sel').forEach(x => x.classList.remove('is-sel'));
+        renderShopDeal(getOrGenerateShop());
+    };
+    const btn = wrap.querySelector('.tr-deal-btn');
+    if (!short) btn.onclick = () => buyShopItem(shopSel);
+}
+
+function buyShopItem(itemKey) {
+    if (shopDealBusy) return;
+    const shopData = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || 'null');
+    if (!shopData) return;
+    const item = shopItemByKey(shopData, itemKey);
+    if (!item || item.stock <= 0) { showToast('¡Artículo agotado!', 'warning', 3000); renderShop(); return; }
+    const fp  = item.basePrice * item.multi;
+    const inv = getInventoryData();
+    if (inv.wallet < fp) { showToast(`Caja insuficiente: necesitas $${fp.toFixed(2)}`, 'warning', 3000); return; }
+    inv.wallet -= fp;
+    saveInventoryData(inv);
+    addCardToInventory(item.card.id, item.basePrice);
+    item.stock -= 1;
+    localStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(shopData));
+    refreshUI();
+    // Sello «Trato hecho» sobre la etiqueta antes de refrescar
+    shopDealBusy = true;
+    const deal = document.querySelector('.tr-deal');
+    if (deal) {
+        deal.insertAdjacentHTML('beforeend', '<span class="tr-done">Trato hecho</span>');
+        deal.querySelector('.tr-deal-btn').disabled = true;
+    }
+    showToast(`«${item.card.name}» guardada en el álbum`, 'success', 3000);
+    setTimeout(() => { shopDealBusy = false; if (item.stock <= 0 || window.matchMedia('(max-width: 760px)').matches) shopSel = null; renderShop(); }, deal ? 1100 : 0);
+}
+
+let _shopCountdownInterval = null;
+function startShopCountdown() {
+    if (_shopCountdownInterval) clearInterval(_shopCountdownInterval);
+    _shopCountdownInterval = setInterval(() => {
+        const el = document.getElementById('shop-countdown');
+        if (!el) { clearInterval(_shopCountdownInterval); return; }
+        const saved = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || '{}');
+        const rem = Math.max(0, SHOP_REFRESH_MS - (Date.now() - (saved.generatedAt || Date.now())));
+        const mm = String(Math.floor(rem / 60000)).padStart(2, '0');
+        const ss = String(Math.floor((rem % 60000) / 1000)).padStart(2, '0');
+        el.innerText = `${mm}:${ss}`;
+        if (rem <= 0) {
+            clearInterval(_shopCountdownInterval);
+            localStorage.removeItem(SHOP_STORAGE_KEY);
+            if (shopScreen.style.display === 'block') {
+                shopSel = null;
+                showToast('La Trastienda ha renovado su género', 'info', 4000);
+                renderShop();
+            }
+        }
+    }, 1000);
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  SELECCIÓN MÚLTIPLE — GRADEO Y SUBASTA
+// ═══════════════════════════════════════════════════════════════
+
+// Panel flotante de gradeo múltiple
+function updateMultiGradePanel() {
+    let panel = document.getElementById('multi-grade-panel');
+
+    if (multiSelectMode !== 'grade' || selectedCardIds.size === 0) {
+        if (panel) panel.remove();
+        return;
+    }
+
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'multi-grade-panel';
+        panel.style.cssText = `
+            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+            background: #1a0000; border: 2px solid #d10000;
+            border-radius: 14px; padding: 14px 24px;
+            display: flex; align-items: center; gap: 16px;
+            z-index: 5000; box-shadow: 0 8px 40px rgba(209,0,0,0.4);
+            flex-wrap: wrap; justify-content: center;
+            animation: panelSlideUp 0.25s ease;
+        `;
+        document.body.appendChild(panel);
+    }
+
+    const count    = selectedCardIds.size;
+    const totalCost = count * 15;
+    const inv      = getInventoryData();
+    const canAfford = inv.wallet >= totalCost;
+
+    panel.innerHTML = `
+        <div style="text-align:center;">
+            <div style="font-size:0.7rem;color:#ff6b6b;text-transform:uppercase;letter-spacing:1px;">Gradeo Múltiple</div>
+            <div style="font-size:1.1rem;font-weight:bold;color:white;">${count} carta${count > 1 ? 's' : ''} seleccionada${count > 1 ? 's' : ''}</div>
+        </div>
+        <div style="text-align:center;">
+            <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Coste total</div>
+            <div style="font-size:1.2rem;font-weight:bold;color:${canAfford ? '#4caf50' : '#ff5252'};">$${totalCost.toFixed(2)}</div>
+        </div>
+        <button id="exec-multi-grade" style="
+            padding:12px 24px; background:${canAfford ? '#d10000' : '#444'};
+            color:white; border:none; border-radius:8px;
+            font-weight:bold; font-size:0.9rem; cursor:${canAfford ? 'pointer' : 'not-allowed'};
+            text-transform:uppercase; letter-spacing:0.5px;
+            ${canAfford ? 'box-shadow:0 4px 16px rgba(209,0,0,0.4);' : ''}
+        " ${canAfford ? '' : 'disabled'}>
+            🏅 Gradear ${count} carta${count > 1 ? 's' : ''}
+        </button>
+        <button id="cancel-multi-grade" style="
+            padding:12px 16px; background:transparent; color:#888;
+            border:1px solid #444; border-radius:8px;
+            font-size:0.85rem; cursor:pointer;
+        ">Cancelar</button>
+    `;
+
+    document.getElementById('cancel-multi-grade').onclick = () => {
+        multiSelectMode = null;
+        selectedCardIds.clear();
+        panel.remove();
+        renderAlbum();
+    };
+
+    if (canAfford) {
+        document.getElementById('exec-multi-grade').onclick = () => executeMultiGrade();
+    }
+}
+
+function executeMultiGrade() {
+    const count     = selectedCardIds.size;
+    const totalCost = count * 15;
+    const inv       = getInventoryData();
+
+    if (inv.wallet < totalCost) {
+        showToast(`Saldo insuficiente — necesitas $${totalCost.toFixed(2)}`, 'warning', 3000);
+        return;
+    }
+    // Las cartas se buscan en la colección que se está viendo en el álbum (antes: la de la Tienda)
+    const allCards = getAlbumCards() || [];
+    const cards = [...selectedCardIds].map(id => allCards.find(c => c.id === id)).filter(Boolean);
+    if (!cards.length) return;
+    openShipForm(cards, {
+        onSend: () => {
+            multiSelectMode = null;
+            selectedCardIds.clear();
+            document.getElementById('multi-grade-panel')?.remove();
+        },
+    });
+}
+
+function showMultiGradeResults(results) {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+        position:fixed; inset:0; z-index:6000;
+        background:rgba(0,0,0,0.92); display:flex;
+        align-items:center; justify-content:center;
+        padding:20px; box-sizing:border-box;
+    `;
+
+    const ok = results.filter(r => r.success);
+    const fail = results.filter(r => !r.success);
+
+    const rowsHTML = ok.map(r => {
+        const isGem = r.grade === 10;
+        const gradeColor = isGem ? '#ffcb05' : r.grade >= 9 ? '#4caf50' : r.grade >= 7 ? '#2196f3' : '#aaa';
+        return `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #222;">
+                <span style="color:#ddd;font-size:0.85rem;">${r.name}</span>
+                <span style="
+                    font-weight:bold;font-size:0.9rem;color:${gradeColor};
+                    background:rgba(0,0,0,0.4);padding:2px 10px;border-radius:12px;
+                    border:1px solid ${gradeColor}44;
+                ">PSA ${r.grade}${isGem ? ' 💎' : ''}</span>
+            </div>
+        `;
+    }).join('');
+
+    overlay.innerHTML = `
+        <div style="max-width:480px;width:100%;background:#111;border-radius:14px;border:1px solid #333;overflow:hidden;">
+            <div style="background:#1a0000;padding:16px 20px;border-bottom:1px solid #d1000044;">
+                <div style="font-size:1.2rem;font-weight:bold;color:white;">🏅 Resultados del Gradeo</div>
+                <div style="font-size:0.75rem;color:#888;margin-top:2px;">${ok.length} carta${ok.length !== 1 ? 's' : ''} gradeada${ok.length !== 1 ? 's' : ''} correctamente</div>
+            </div>
+            <div style="padding:16px 20px;max-height:400px;overflow-y:auto;">
+                ${rowsHTML}
+                ${fail.length > 0 ? `<div style="color:#ff5252;font-size:0.8rem;margin-top:10px;">⚠ ${fail.length} carta${fail.length > 1 ? 's' : ''} fallida${fail.length > 1 ? 's' : ''}: ${fail.map(f => f.name).join(', ')}</div>` : ''}
+            </div>
+            <div style="padding:12px 20px;">
+                <button id="close-grade-results" style="
+                    width:100%;padding:12px;background:var(--gold);color:#000;
+                    border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:0.95rem;
+                ">Ver Cámara PSA</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('close-grade-results').onclick = () => {
+        overlay.remove();
+        // Cambiar a la cámara PSA automáticamente
+        const btnPSA = document.getElementById('btn-view-psa');
+        if (btnPSA) btnPSA.click();
+    };
+}
+
+// Panel flotante de subasta múltiple
+function updateMultiAuctionPanel() {
+    let panel = document.getElementById('multi-auction-panel');
+
+    if (multiSelectMode !== 'auction' || selectedPSAIdxs.size === 0) {
+        if (panel) panel.remove();
+        return;
+    }
+
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'multi-auction-panel';
+        panel.style.cssText = `
+            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+            background: #1a1000; border: 2px solid #f59e0b;
+            border-radius: 14px; padding: 14px 24px;
+            display: flex; align-items: center; gap: 16px;
+            z-index: 5000; box-shadow: 0 8px 40px rgba(245,158,11,0.4);
+            flex-wrap: wrap; justify-content: center;
+            animation: panelSlideUp 0.25s ease;
+        `;
+        document.body.appendChild(panel);
+    }
+
+    const data  = getInventoryData();
+    const slabs = data.psa_cards || [];
+    const count = selectedPSAIdxs.size;
+
+    // Calcular valor estimado total
+    let estimatedTotal = 0;
+    selectedPSAIdxs.forEach(idx => {
+        const slab = slabs[idx];
+        if (!slab) return;
+        const multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : 0.5;
+        estimatedTotal += slab.basePrice * multi;
+    });
+
+    panel.innerHTML = `
+        <div style="text-align:center;">
+            <div style="font-size:0.7rem;color:#fbbf24;text-transform:uppercase;letter-spacing:1px;">Subasta en Lote</div>
+            <div style="font-size:1.1rem;font-weight:bold;color:white;">${count} slab${count > 1 ? 's' : ''} seleccionada${count > 1 ? 's' : ''}</div>
+        </div>
+        <div style="text-align:center;">
+            <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Valor estimado</div>
+            <div style="font-size:1.2rem;font-weight:bold;color:#f59e0b;">~$${estimatedTotal.toFixed(2)}</div>
+        </div>
+        <button id="exec-multi-auction" style="
+            padding:12px 24px; background:#f59e0b; color:#000;
+            border:none; border-radius:8px; font-weight:bold;
+            font-size:0.9rem; cursor:pointer; text-transform:uppercase;
+            letter-spacing:0.5px; box-shadow:0 4px 16px rgba(245,158,11,0.4);
+        ">🔨 Subastar ${count} slab${count > 1 ? 's' : ''}</button>
+        <button id="cancel-multi-auction" style="
+            padding:12px 16px; background:transparent; color:#888;
+            border:1px solid #444; border-radius:8px;
+            font-size:0.85rem; cursor:pointer;
+        ">Cancelar</button>
+    `;
+
+    document.getElementById('cancel-multi-auction').onclick = () => {
+        multiSelectMode = null;
+        selectedPSAIdxs.clear();
+        panel.remove();
+        renderAlbum();
+    };
+
+    document.getElementById('exec-multi-auction').onclick = () => executeMultiAuction();
+}
+
+function executeMultiAuction() {
+    const count = selectedPSAIdxs.size;
+    if (count === 0) return;
+    if (!confirm(`¿Subastar ${count} carta${count > 1 ? 's' : ''} PSA en lote?\n\nLas cartas se venderán y no hay vuelta atrás.`)) return;
+
+    const data  = getInventoryData();
+    const slabs = data.psa_cards || [];
+    const results = [];
+
+    // Ordenar índices de mayor a menor para no corromper el array al hacer splice
+    const sortedIdxs = [...selectedPSAIdxs].sort((a, b) => b - a);
+
+    sortedIdxs.forEach(idx => {
+        const slab = slabs[idx];
+        if (!slab) return;
+
+        const multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : 0.5;
+        const baseValue = slab.basePrice * multi;
+
+        // Mismo algoritmo de precio que la subasta individual
+        const roll = Math.random();
+        let finalBid, outcome;
+        if (roll < 0.05)      { finalBid = baseValue * (1.8 + Math.random() * 0.4); outcome = 'jackpot'; }
+        else if (roll < 0.30) { finalBid = baseValue * (0.7 + Math.random() * 0.2); outcome = 'bajo'; }
+        else                  { finalBid = baseValue * (0.9 + Math.random() * 0.3); outcome = 'normal'; }
+
+        results.push({ name: slab.cardDetails.name, grade: slab.grade, finalBid, outcome, baseValue });
+
+        // Cobrar y eliminar slab
+        data.wallet += finalBid;
+        data.psa_cards.splice(idx, 1);
+    });
+
+    saveInventoryData(data);
+    refreshUI();
+
+    // Limpiar selección
+    multiSelectMode = null;
+    selectedPSAIdxs.clear();
+    document.getElementById('multi-auction-panel')?.remove();
+    renderAlbum();
+
+    // Mostrar resumen
+    showMultiAuctionResults(results);
+}
+
+function showMultiAuctionResults(results) {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+        position:fixed; inset:0; z-index:6000;
+        background:rgba(0,0,0,0.92); display:flex;
+        align-items:center; justify-content:center;
+        padding:20px; box-sizing:border-box;
+    `;
+
+    const totalObt = results.reduce((s, r) => s + r.finalBid, 0);
+    const totalBase = results.reduce((s, r) => s + r.baseValue, 0);
+    const netColor = totalObt >= totalBase ? '#4caf50' : '#ff5252';
+
+    const rowsHTML = results.map(r => {
+        const oc = r.outcome === 'jackpot' ? '#ffcb05' : r.outcome === 'bajo' ? '#ff7043' : '#4caf50';
+        const ol = r.outcome === 'jackpot' ? '🔥' : r.outcome === 'bajo' ? '📉' : '✅';
+        return `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #1a1a1a;">
+                <div>
+                    <div style="color:#ddd;font-size:0.82rem;">${r.name}</div>
+                    <div style="color:#888;font-size:0.7rem;">PSA ${r.grade}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="color:${oc};font-weight:bold;font-size:0.9rem;">$${r.finalBid.toFixed(2)} ${ol}</div>
+                    <div style="color:#555;font-size:0.7rem;">base $${r.baseValue.toFixed(2)}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    overlay.innerHTML = `
+        <div style="max-width:500px;width:100%;background:#111;border-radius:14px;border:1px solid #333;overflow:hidden;">
+            <div style="background:#1a1000;padding:16px 20px;border-bottom:1px solid #f59e0b44;">
+                <div style="font-size:1.2rem;font-weight:bold;color:white;">🔨 Resultados de la Subasta</div>
+                <div style="font-size:0.75rem;color:#888;margin-top:2px;">${results.length} carta${results.length !== 1 ? 's' : ''} vendida${results.length !== 1 ? 's' : ''}</div>
+            </div>
+
+            <!-- Resumen económico -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#222;border-bottom:1px solid #222;">
+                <div style="background:#111;padding:12px;text-align:center;">
+                    <div style="color:#888;font-size:0.65rem;text-transform:uppercase;">Total obtenido</div>
+                    <div style="color:#4caf50;font-weight:bold;font-size:1.2rem;">$${totalObt.toFixed(2)}</div>
+                </div>
+                <div style="background:#111;padding:12px;text-align:center;">
+                    <div style="color:#888;font-size:0.65rem;text-transform:uppercase;">Valor base</div>
+                    <div style="color:${netColor};font-weight:bold;font-size:1.2rem;">$${totalBase.toFixed(2)}</div>
+                </div>
+            </div>
+
+            <div style="padding:16px 20px;max-height:320px;overflow-y:auto;">${rowsHTML}</div>
+
+            <div style="padding:12px 20px;">
+                <button id="close-auction-results" style="
+                    width:100%;padding:12px;background:var(--gold);color:#000;
+                    border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:0.95rem;
+                ">Continuar</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('close-auction-results').onclick = () => overlay.remove();
+}
+
+
+// Panel flotante de regrade múltiple
+function updateMultiRegradePanel() {
+    let panel = document.getElementById('multi-regrade-panel');
+
+    if (multiSelectMode !== 'regrade' || selectedRegradeIdxs.size === 0) {
+        if (panel) panel.remove();
+        return;
+    }
+
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'multi-regrade-panel';
+        panel.style.cssText = `
+            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+            background: #0d0a1f; border: 2px solid #6366f1;
+            border-radius: 14px; padding: 14px 24px;
+            display: flex; align-items: center; gap: 16px;
+            z-index: 5000; box-shadow: 0 8px 40px rgba(99,102,241,0.4);
+            flex-wrap: wrap; justify-content: center;
+            animation: panelSlideUp 0.25s ease;
+        `;
+        document.body.appendChild(panel);
+    }
+
+    const count     = selectedRegradeIdxs.size;
+    const totalCost = count * 15;
+    const inv       = getInventoryData();
+    const canAfford = inv.wallet >= totalCost;
+
+    panel.innerHTML = `
+        <div style="text-align:center;">
+            <div style="font-size:0.7rem;color:#a5b4fc;text-transform:uppercase;letter-spacing:1px;">Regrade Múltiple</div>
+            <div style="font-size:1.1rem;font-weight:bold;color:white;">${count} slab${count > 1 ? 's' : ''} seleccionada${count > 1 ? 's' : ''}</div>
+        </div>
+        <div style="text-align:center;">
+            <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Coste total</div>
+            <div style="font-size:1.2rem;font-weight:bold;color:${canAfford ? '#4caf50' : '#ff5252'};">$${totalCost.toFixed(2)}</div>
+        </div>
+        <button id="exec-multi-regrade" style="
+            padding:12px 24px; background:${canAfford ? '#6366f1' : '#444'};
+            color:white; border:none; border-radius:8px;
+            font-weight:bold; font-size:0.9rem; cursor:${canAfford ? 'pointer' : 'not-allowed'};
+            text-transform:uppercase; letter-spacing:0.5px;
+            ${canAfford ? 'box-shadow:0 4px 16px rgba(99,102,241,0.4);' : ''}
+        " ${canAfford ? '' : 'disabled'}>
+            🔄 Regrade ${count} slab${count > 1 ? 's' : ''}
+        </button>
+        <button id="cancel-multi-regrade" style="
+            padding:12px 16px; background:transparent; color:#888;
+            border:1px solid #444; border-radius:8px;
+            font-size:0.85rem; cursor:pointer;
+        ">Cancelar</button>
+    `;
+
+    document.getElementById('cancel-multi-regrade').onclick = () => {
+        multiSelectMode = null;
+        selectedRegradeIdxs.clear();
+        panel.remove();
+        renderAlbum();
+    };
+
+    if (canAfford) {
+        document.getElementById('exec-multi-regrade').onclick = () => executeMultiRegrade();
+    }
+}
+
+function executeMultiRegrade() {
+    const data0 = getInventoryData();
+    const idxs = [...selectedRegradeIdxs].filter(i => data0.psa_cards[i] && (data0.psa_cards[i].attempts || 1) < 3);
+    if (!idxs.length) return;
+    const total = idxs.length * GRADE_FEE;
+    document.querySelector('.ship-overlay')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'ship-overlay';
+    ov.innerHTML = `
+        <div class="ship-form" role="dialog">
+            <div class="ship-head"><span>SOLICITUD DE REGRADEO</span><i>PSA</i></div>
+            <div class="ship-row"><span>Slabs</span><b>${idxs.length}</b></div>
+            <div class="ship-list"></div>
+            <div class="ship-block"><div class="ship-row"><span>Si sube la nota</span><b>se actualiza</b></div><div class="ship-row"><span>Si no sube</span><b>se queda igual</b></div><div class="ship-row"><span>Intentos</span><b>se gasta 1 por slab</b></div></div>
+            <div class="ship-row big"><span>Tarifa (${idxs.length} × $${GRADE_FEE})</span><b>$${total.toFixed(2)}</b></div>
+            <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar a revisión</button></div>
+        </div>`;
+    const list = ov.querySelector('.ship-list');
+    idxs.slice(0, 8).forEach(i => {
+        const sl = data0.psa_cards[i];
+        const sp = document.createElement('span');
+        sp.textContent = `${sl.cardDetails?.name || ''} · PSA ${sl.grade}`;
+        list.appendChild(sp);
+    });
+    if (idxs.length > 8) list.appendChild(Object.assign(document.createElement('span'), { textContent: `… y ${idxs.length - 8} más` }));
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+    ov.querySelector('.ship-cancel').onclick = () => ov.remove();
+    ov.querySelector('.ship-send').onclick = () => {
+        if (getInventoryData().wallet < total) { showToast(`Saldo insuficiente — necesitas $${total.toFixed(2)}`, 'warning', 3000); return; }
+        ov.remove();
+        runMultiRegrade(idxs);
+    };
+}
+
+function runMultiRegrade(idxs) {
+    const totalCost = idxs.length * GRADE_FEE;
+
+    const data  = getInventoryData();
+    if (data.wallet < totalCost) {
+        showToast(`Saldo insuficiente — necesitas $${totalCost.toFixed(2)}`, 'warning', 3000);
+        return;
+    }
+
+    const results = [];
+
+    idxs.forEach(idx => {
+        const slab = data.psa_cards[idx];
+        if (!slab || (slab.attempts || 1) >= 3) return;
+
+        // Cobrar y consumir intento
+        data.wallet   -= 15;
+        slab.attempts  = (slab.attempts || 1) + 1;
+
+        // Generar nueva nota (mismo algoritmo que el regrade individual)
+        const rand = Math.random() * 100;
+        let newGrade;
+        if      (rand > 90) newGrade = 10;
+        else if (rand > 70) newGrade = 9;
+        else if (rand > 40) newGrade = 8;
+        else newGrade = Math.floor(Math.random() * 7) + 1;
+
+        const improved = newGrade > slab.grade;
+        const oldGrade = slab.grade;
+        if (improved) slab.grade = newGrade;
+
+        if (improved || !slab.subs) slab.subs = makeSubs(slab.grade);
+        results.push({
+            name: slab.cardDetails.name,
+            card: slab.cardDetails,
+            oldGrade,
+            newGrade: slab.grade,
+            grade: slab.grade,
+            price: slab.basePrice,
+            valueBefore: slab.basePrice * psaMult(oldGrade),
+            improved,
+            attemptsLeft: 3 - slab.attempts
+        });
+    });
+
+    saveInventoryData(data);
+    refreshUI();
+
+    // Limpiar selección
+    multiSelectMode = null;
+    selectedRegradeIdxs.clear();
+    document.getElementById('multi-regrade-panel')?.remove();
+    renderAlbum();
+
+    if (results.length) showConveyor(results, { regrade: true });
+}
+
+function showMultiRegradeResults(results) {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+        position:fixed; inset:0; z-index:6000;
+        background:rgba(0,0,0,0.92); display:flex;
+        align-items:center; justify-content:center;
+        padding:20px; box-sizing:border-box;
+    `;
+
+    const improved = results.filter(r => r.improved);
+    const maintained = results.filter(r => !r.improved);
+
+    const rowsHTML = results.map(r => {
+        const ic = r.improved ? '#4caf50' : '#888';
+        const arrow = r.improved
+            ? `<span style="color:#4caf50;font-weight:bold;">PSA ${r.oldGrade} → PSA ${r.newGrade} ↑</span>`
+            : `<span style="color:#888;">PSA ${r.oldGrade} (sin cambio)</span>`;
+        const attemptsText = r.attemptsLeft > 0
+            ? `<span style="color:#6366f1;font-size:0.68rem;">${r.attemptsLeft} intento${r.attemptsLeft !== 1 ? 's' : ''} restante${r.attemptsLeft !== 1 ? 's' : ''}</span>`
+            : `<span style="color:#555;font-size:0.68rem;">Sin intentos</span>`;
+
+        return `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #1a1a1a;gap:8px;">
+                <div style="min-width:0;">
+                    <div style="color:#ddd;font-size:0.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.name}</div>
+                    <div>${attemptsText}</div>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">${arrow}</div>
+            </div>
+        `;
+    }).join('');
+
+    overlay.innerHTML = `
+        <div style="max-width:480px;width:100%;background:#111;border-radius:14px;border:1px solid #333;overflow:hidden;">
+            <div style="background:#0d0a1f;padding:16px 20px;border-bottom:1px solid #6366f144;">
+                <div style="font-size:1.2rem;font-weight:bold;color:white;">🔄 Resultados del Regrade</div>
+                <div style="font-size:0.75rem;color:#888;margin-top:2px;">
+                    ${improved.length} mejora${improved.length !== 1 ? 's' : ''} · ${maintained.length} sin cambio
+                </div>
+            </div>
+
+            <!-- Mini resumen -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#222;border-bottom:1px solid #222;">
+                <div style="background:#111;padding:10px;text-align:center;">
+                    <div style="color:#888;font-size:0.65rem;text-transform:uppercase;">Notas mejoradas</div>
+                    <div style="color:#4caf50;font-weight:bold;font-size:1.3rem;">${improved.length}</div>
+                </div>
+                <div style="background:#111;padding:10px;text-align:center;">
+                    <div style="color:#888;font-size:0.65rem;text-transform:uppercase;">Sin cambio</div>
+                    <div style="color:#888;font-weight:bold;font-size:1.3rem;">${maintained.length}</div>
+                </div>
+            </div>
+
+            <div style="padding:16px 20px;max-height:320px;overflow-y:auto;">${rowsHTML}</div>
+
+            <div style="padding:12px 20px;">
+                <button id="close-regrade-results" style="
+                    width:100%;padding:12px;background:#6366f1;color:white;
+                    border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:0.95rem;
+                ">Ver Cámara PSA</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('close-regrade-results').onclick = () => {
+        overlay.remove();
+        const btnPSA = document.getElementById('btn-view-psa');
+        if (btnPSA) btnPSA.click();
+    };
+}
+
+// Eventos Finales
+modalOverlay.addEventListener('click', (e) => { if(e.target === modalOverlay) modalOverlay.style.display = 'none'; });
+modalOverlay.addEventListener('mousemove', (e) => {
+    if (modalOverlay.style.display !== 'flex') return;
+    const xRotation = ((e.clientY / window.innerHeight) - 0.5) * -30;
+    const yRotation = ((e.clientX / window.innerWidth) - 0.5) * 30;
+    zoomedCard.style.transform = `rotateX(${xRotation}deg) rotateY(${yRotation}deg)`;
+});
+
+setSelector.addEventListener('change', initSet);
+
+async function startApp() {
+    renderIdle('choose');
+    showStore();
+    await loadSetsIntoSelector();
+    refreshUI();
+
+    // Guía la primera vez que se abre la página
+    let tourDone = false;
+    try { tourDone = !!localStorage.getItem(TOUR_KEY); } catch (e) {}
+    if (!tourDone) setTimeout(startTour, 700);
+
+    // Restaurar el último set usado si existe
+    const lastSet = localStorage.getItem('pokesim_last_set');
+    if (lastSet && setSelector) {
+        // Buscar la opción en el selector
+        const opt = [...setSelector.options].find(o => o.value === lastSet);
+        if (opt) {
+            setSelector.value = lastSet;
+            // Lanzar initSet para cargar los datos
+            setTimeout(() => initSet(), 100);
+        }
+    }
+}
+
+// Se arranca cuando todo el módulo está definido (la Tienda y las cajas van al final del archivo)
+setTimeout(startApp, 0);
+
+applyPassiveIncome();
+
+function applyPassiveIncome() {
+    const data = getInventoryData();
+    const ahora = Date.now();
+    
+    // Si por alguna razón no existe el registro del tiempo, lo creamos
+    if (!data.last_income_check) {
+        data.last_income_check = ahora;
+        saveInventoryData(data);
+        return;
+    }
+
+    // 1. CALCULO OFFLINE (Cuando vuelves a la web)
+    const diferenciaMs = ahora - data.last_income_check;
+    let minutosPasados = Math.floor(diferenciaMs / 60000);
+
+    if (minutosPasados >= 1) {
+        // Ponemos un tope de 180 minutos (3 horas = $180) para evitar excesos
+        if (minutosPasados > 180) minutosPasados = 180;
+
+        const dineroGanado = minutosPasados * 1.00;
+        updateWallet(dineroGanado);
+        
+        // Actualizamos la marca de tiempo al momento actual
+        data.last_income_check = ahora;
+        saveInventoryData(data);
+        
+        console.log(`Ingreso pasivo: +$${dineroGanado} por ${minutosPasados} min.`);
+        refreshUI();
+        // Toast de bienvenida con el ingreso offline
+        setTimeout(() => {
+            showToast(`💰 +$${dineroGanado.toFixed(2)} — bienvenido de vuelta (${minutosPasados} min)`, 'gold', 5000);
+        }, 1500); // pequeño delay para que la UI esté lista
+    }
+
+    // 2. CALCULO ONLINE (Mientras tienes la pestaña abierta)
+    setInterval(() => {
+        updateWallet(1.00);
+        const currentData = getInventoryData();
+        currentData.last_income_check = Date.now();
+        saveInventoryData(currentData);
+        refreshUI();
+        showToast('+$1.00 ingreso pasivo', 'gold', 2000);
+    }, 60000);
+}
+
+let activeAlbum = 'normal'; // Empezamos viendo el normal
+
+document.getElementById('btn-view-shelf').onclick = () => { activeAlbum = 'shelf'; renderAlbum(); };
+document.getElementById('btn-view-normal').onclick = () => { activeAlbum = 'normal'; renderAlbum(); };
+document.getElementById('btn-view-psa').onclick = () => { activeAlbum = 'psa'; renderAlbum(); };
+document.getElementById('btn-mode-binder').onclick = () => setAlbumMode('binder');
+document.getElementById('btn-mode-grid').onclick = () => setAlbumMode('grid');
+
+// --- FUNCIONES DE INTERACCIÓN CÁMARA PSA ---
+
+// --- FUNCIONES DE INTERACCIÓN CÁMARA PSA ---
+
+window._legacyAuctionPSA = function(index) {
+    const data = getInventoryData();
+    const slab = data.psa_cards[index];
+    if (!slab) { console.error("No se encontró la carta PSA:", index); return; }
+
+    // ── Confirmación previa (anti-missclick) ──────────────────────────────
+    if (!confirm(`¿Seguro que quieres subastar el PSA ${slab.grade} de "${slab.cardDetails.name}"?\n\nUna vez iniciada la subasta no hay vuelta atrás.`)) return;
+
+    // ── Calcular precio final ANTES de mostrar la cuenta atrás ────────────
+    let multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : (slab.grade / 10 + 0.2);
+    const baseValue = slab.basePrice * multi;
+
+    // Resultado aleatorio con las probabilidades pedidas:
+    //   5%  → x2 (guerra de pujas)
+    //  25%  → entre 0.7 y 0.9  (salió barata)
+    //  70%  → entre 0.9 y 1.2  (precio normal)
+    const roll = Math.random();
+    let finalBid;
+    let outcome; // para el mensaje final
+    if (roll < 0.05) {
+        finalBid = baseValue * (1.8 + Math.random() * 0.4); // ~x2
+        outcome = 'jackpot';
+    } else if (roll < 0.30) {
+        finalBid = baseValue * (0.7 + Math.random() * 0.2);
+        outcome = 'bajo';
+    } else {
+        finalBid = baseValue * (0.9 + Math.random() * 0.3);
+        outcome = 'normal';
+    }
+
+    // ── Eliminar carta del inventario YA (la subasta es irrevocable) ──────
+    data.psa_cards.splice(index, 1);
+    saveInventoryData(data);
+
+    // ── Cerrar el modal de zoom y mostrar la pantalla de subasta ─────────
+    modalOverlay.style.display = 'none';
+
+    // Crear overlay de subasta
+    const auctionOverlay = document.createElement('div');
+    auctionOverlay.id = 'auction-overlay';
+    auctionOverlay.style.cssText = `
+        position: fixed; inset: 0; z-index: 3000;
+        background: rgba(0,0,0,0.96);
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+        gap: 20px; padding: 30px; box-sizing: border-box;
+    `;
+
+    const isGem = slab.grade === 10;
+    const gradeColor = isGem ? '#fcf6ba' : '#fff';
+    const accentColor = isGem ? '#bf953f' : '#d10000';
+
+    auctionOverlay.innerHTML = `
+        <div style="text-align:center; max-width:380px; width:100%;">
+            <div style="font-size:0.75rem; color:#aaa; text-transform:uppercase; letter-spacing:2px; margin-bottom:6px;">
+                Subasta en curso
+            </div>
+            <div style="font-size:1.1rem; color:${gradeColor}; font-weight:bold; margin-bottom:4px;">
+                PSA ${slab.grade} — ${slab.cardDetails.name}
+            </div>
+
+            <!-- Imagen de la carta -->
+            <div style="
+                width:160px; height:224px; margin:16px auto;
+                background-image:url('${slab.cardDetails.images.large}');
+                background-size:cover; background-position:center;
+                border-radius:10px;
+                box-shadow: 0 0 30px ${isGem ? 'rgba(212,175,55,0.6)' : 'rgba(209,0,0,0.4)'};
+                border: 2px solid ${accentColor};
+            "></div>
+
+            <!-- Barra de progreso de la subasta -->
+            <div style="background:#222; border-radius:20px; height:8px; width:100%; margin-bottom:12px; overflow:hidden;">
+                <div id="auction-progress-bar" style="
+                    height:100%; width:100%;
+                    background: linear-gradient(90deg, ${accentColor}, #ffcb05);
+                    border-radius:20px;
+                    transition: width 8s linear;
+                "></div>
+            </div>
+
+            <!-- Cuenta atrás -->
+            <div style="display:flex; align-items:baseline; justify-content:center; gap:8px; margin-bottom:8px;">
+                <span style="font-size:3.5rem; font-weight:bold; color:#fff; line-height:1;" id="auction-countdown">8</span>
+                <span style="color:#aaa; font-size:0.9rem;">segundos</span>
+            </div>
+
+            <!-- Mensajes de pujas en tiempo real -->
+            <div id="auction-bids" style="
+                font-size:0.8rem; color:#aaa; min-height:48px;
+                border: 1px solid #333; border-radius:6px;
+                padding:8px 12px; background:#111;
+                text-align:left; line-height:1.6;
+            ">Esperando pujadores...</div>
+
+            <!-- Botón omitir -->
+            <button id="auction-skip-btn" style="
+                margin-top:14px; width:100%; padding:10px;
+                background:transparent; color:#666;
+                border:1px solid #444; border-radius:8px;
+                font-size:0.85rem; cursor:pointer;
+            ">⏭ Omitir animación</button>
+        </div>
+    `;
+
+    document.body.appendChild(auctionOverlay);
+
+    // ── Mensajes falsos de puja para ambientar ────────────────────────────
+    const bidMessages = [
+        `🔔 Trainer_99 ha pujado $${(finalBid * 0.55).toFixed(2)}`,
+        `🔔 CollectorX ha pujado $${(finalBid * 0.68).toFixed(2)}`,
+        `🔔 PokéMaster ha pujado $${(finalBid * 0.79).toFixed(2)}`,
+        `🔔 Trainer_99 ha subido a $${(finalBid * 0.88).toFixed(2)}`,
+        `🔔 NuevoPujador ha entrado: $${(finalBid * 0.94).toFixed(2)}`,
+        outcome === 'jackpot'
+            ? `🔥 ¡GUERRA DE PUJAS! Múltiples pujadores`
+            : `🔔 Puja final: $${finalBid.toFixed(2)}`,
+    ];
+
+    const countdownEl  = document.getElementById('auction-countdown');
+    const bidsEl       = document.getElementById('auction-bids');
+    const progressBar  = document.getElementById('auction-progress-bar');
+    const DURATION     = 8; // segundos totales
+    let secondsLeft    = DURATION;
+
+    // Animar la barra vaciándose
+    requestAnimationFrame(() => {
+        progressBar.style.transition = `width ${DURATION}s linear`;
+        progressBar.style.width = '0%';
+    });
+
+    const interval = setInterval(() => {
+        secondsLeft--;
+        if (countdownEl) countdownEl.innerText = secondsLeft;
+
+        const msgIndex = DURATION - 1 - secondsLeft;
+        if (msgIndex >= 0 && msgIndex < bidMessages.length) {
+            if (bidsEl) bidsEl.innerHTML = bidMessages.slice(0, msgIndex + 1)
+                .map(m => `<div>${m}</div>`).join('');
+            if (bidsEl) bidsEl.scrollTop = bidsEl.scrollHeight;
+        }
+
+        if (secondsLeft <= 0) {
+            clearInterval(interval);
+            finishAuction();
+        }
+    }, 1000);
+
+    // Botón omitir: salta directamente al resultado
+    const skipBtn = document.getElementById('auction-skip-btn');
+    if (skipBtn) {
+        skipBtn.onclick = () => {
+            clearInterval(interval); // para el contador
+            finishAuction();         // muestra resultado inmediatamente
+        };
+    }
+
+    function finishAuction() {
+        // Cobrar al jugador
+        const freshData = getInventoryData();
+        freshData.wallet += finalBid;
+        saveInventoryData(freshData);
+        refreshUI();
+
+        // Transformar overlay en pantalla de resultado
+        const outcomeColor  = outcome === 'jackpot' ? '#ffcb05' : outcome === 'bajo' ? '#ff7043' : '#4caf50';
+        const outcomeLabel  = outcome === 'jackpot' ? '🔥 ¡GUERRA DE PUJAS!' : outcome === 'bajo' ? '📉 Subasta tranquila' : '🏆 ¡Vendida!';
+        const outcomeDetail = outcome === 'jackpot'
+            ? 'Dos coleccionistas se disputaron tu carta. ¡Precio histórico!'
+            : outcome === 'bajo'
+            ? 'Poca demanda hoy. Se vendió por menos de lo esperado.'
+            : 'Subasta completada con normalidad.';
+
+        auctionOverlay.innerHTML = `
+            <div style="text-align:center; max-width:380px; width:100%;">
+                <div style="font-size:2rem; margin-bottom:10px;">${outcomeLabel}</div>
+                <div style="font-size:0.9rem; color:#aaa; margin-bottom:20px;">${outcomeDetail}</div>
+
+                <div style="
+                    background:#111; border:2px solid ${outcomeColor};
+                    border-radius:12px; padding:20px; margin-bottom:20px;
+                    box-shadow: 0 0 20px ${outcomeColor}44;
+                ">
+                    <div style="font-size:0.7rem; color:#aaa; text-transform:uppercase; letter-spacing:1px;">Precio final</div>
+                    <div style="font-size:3rem; font-weight:bold; color:${outcomeColor}; line-height:1.1;">
+                        $${finalBid.toFixed(2)}
+                    </div>
+                    <div style="font-size:0.8rem; color:#888; margin-top:6px;">
+                        PSA ${slab.grade} · ${slab.cardDetails.name}
+                    </div>
+                </div>
+
+                <button id="auction-close-btn" style="
+                    width:100%; padding:14px;
+                    background:var(--gold); color:#000;
+                    border:none; border-radius:8px;
+                    font-weight:bold; font-size:1rem;
+                    cursor:pointer; text-transform:uppercase;
+                ">Cobrar y continuar</button>
+            </div>
+        `;
+
+        document.getElementById('auction-close-btn').onclick = () => {
+            auctionOverlay.remove();
+            renderAlbum();
+        };
+    }
+};
+
+window.handleRegradePSA = function(index) {
+    const data = getInventoryData();
+    const slab = data.psa_cards[index];
+    if (!slab) return;
+    openRegradeForm(index);
+};
+
+window._legacyRegradePSA = function(index) {
+    const data = getInventoryData();
+    const slab = data.psa_cards[index];
+    const REGRADE_COST = 15.00;
+
+    if (data.wallet < REGRADE_COST) {
+        alert("No tienes suficiente dinero para re-gradear ($15.00)");
+        return;
+    }
+
+    if (confirm(`¿Quieres intentar re-gradear esta carta por $15.00?\nIntentos actuales: ${slab.attempts}/3`)) {
+        // 1. Cobrar
+        data.wallet -= REGRADE_COST;
+        slab.attempts += 1;
+
+        // 2. Nueva nota (Usando los porcentajes que ajustamos antes)
+        const rand = Math.random() * 100;
+        let newGrade;
+        if (rand > 90) newGrade = 10;
+        else if (rand > 70) newGrade = 9;
+        else if (rand > 40) newGrade = 8;
+        else newGrade = Math.floor(Math.random() * 7) + 1;
+
+        // 3. Solo actualizamos si la nota es igual o mejor (PSA nunca baja la nota en re-grade por cortesía aquí)
+        if (newGrade > slab.grade) {
+            alert(`¡ INCREÍBLE ! La nota ha subido de PSA ${slab.grade} a PSA ${newGrade}`);
+            slab.grade = newGrade;
+        } else {
+            alert(`La oficina de PSA mantiene la nota en PSA ${slab.grade}. No ha habido suerte.`);
+        }
+
+        saveInventoryData(data);
+        modalOverlay.style.display = 'none';
+        refreshUI();
+        renderAlbum();
+    }
+};
+
+async function initializeApp() {
+    console.log("Inicializando aplicación...");
+    const sets = await fetchAllSets();
+    
+    if (sets) {
+            // 1. Insertamos la opción por defecto primero
+            setSelector.innerHTML = '<option value="" disabled selected>-- Selecciona un Set --</option>';
+            setSelector.innerHTML += sets.map(set => 
+            `<option value="${set.id}">${set.name}</option>`
+        ).join('');
+
+        // 3. (Opcional) Si quieres que NO cargue el primero por defecto:
+        currentSetData = null; 
+        openBtn.disabled = true;
+        openBtn.innerText = "Selecciona un set";
+        
+        // El resto de tu lógica (event listeners, etc.)
+        setSelector.addEventListener('change', async (e) => {
+            const setId = e.target.value;
+            if (!setId) return; // No hace nada si elige la opción neutra
+            
+            openBtn.innerText = "Cargando set...";
+            openBtn.disabled = true;
+            
+            const data = await fetchSetData(setId);
+            if (data) {
+                currentSetData = data;
+                currentPackPrice = getPackPrice(setId);
+                openBtn.innerText = `Abrir sobre ($${currentPackPrice.toFixed(2)})`;
+                openBtn.disabled = false;
+                renderAlbum();
+            }
+        });
+    }
+}
+
+// ═══════════════════════════════════════════
+//  SPACEBAR + AUTO-REVEAL
+// ═══════════════════════════════════════════
+
+// Barra espaciadora → voltea la siguiente carta
+document.addEventListener('keydown', (e) => {
+    // Solo actúa si el modal está cerrado y hay cartas en el tapete
+    if (e.code !== 'Space') return;
+    if (document.body.classList.contains('tour-open')) return;
+    if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (modalOverlay.style.display === 'flex') return;
+    if (albumScreen.style.display === 'block') return;
+
+    e.preventDefault(); // evita scroll de página
+    if (flipNextCard) flipNextCard();
+});
+
+// Botón Auto-Reveal: se inyecta junto al botón de abrir sobre
+(function createAutoRevealButton() {
+    const btn = document.createElement('button');
+    btn.id = 'auto-reveal-btn';
+    btn.innerText = 'Auto: off';
+    btn.title = 'Activar/desactivar volteo automático de cartas';
+    btn.type = 'button';
+    btn.className = 'tool-btn';
+
+    btn.addEventListener('click', () => {
+        autoRevealActive = !autoRevealActive;
+
+        if (autoRevealActive) {
+            btn.innerText = 'Auto: on';
+            btn.classList.add('is-on');
+            // Si ya hay cartas en el tapete sin voltear, arrancamos ya
+            if (flipNextCard) flipNextCard();
+        } else {
+            btn.innerText = 'Auto: off';
+            btn.classList.remove('is-on');
+            if (autoRevealTimeout) {
+                clearTimeout(autoRevealTimeout);
+                autoRevealTimeout = null;
+            }
+        }
+    });
+
+    // Al final de la fila de herramientas (tras Caja x5 / x10)
+    openBtn.parentElement.appendChild(btn);
+})();
+// ═══════════════════════════════════════════════════════════════════
+//  PANTALLA DE ESPERA DEL MOSTRADOR (estética "tienda de cartas")
+//  state: 'choose' (sin colección) · 'ready' (colección cargada) · 'saved' (tras guardar)
+// ═══════════════════════════════════════════════════════════════════
+function renderIdle(state, info = {}) {
+    if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+    flipNextCard = null;
+
+    const mk = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+    };
+    const money = v => `$${(Number(v) || 0).toFixed(2)}`;
+
+    packContainer.innerHTML = '';
+    ['flexDirection', 'alignItems', 'justifyContent', 'padding', 'overflowY'].forEach(p => packContainer.style[p] = '');
+    packContainer.style.display = isStoreVisible() ? 'none' : 'flex';
+
+    const wrap = mk('div', `idle idle-${state}`);
+
+    // Hueco del sobre (con el logo de la colección cuando hay una elegida)
+    const slot = mk('div', 'idle-slot');
+    if (state !== 'choose' && currentSetInfo) {
+        slot.classList.add('has-pack');
+        const pack = mk('div', 'idle-pack');
+        if (currentSetInfo.images?.logo) {
+            const img = document.createElement('img');
+            img.src = currentSetInfo.images.logo;
+            img.alt = currentSetInfo.name || '';
+            pack.appendChild(img);
+        } else {
+            pack.appendChild(mk('span', 'idle-pack-name', currentSetInfo.name || 'PokeVault'));
+        }
+        pack.appendChild(mk('span', 'idle-pack-price', money(currentPackPrice)));
+        slot.appendChild(pack);
+    } else {
+        slot.appendChild(mk('span', 'idle-slot-text', 'Aquí se pone el sobre que elijas'));
+    }
+
+    const note = mk('div', 'idle-note');
+    const steps = (lines) => {
+        const box = mk('div', 'idle-steps');
+        lines.forEach(([n, html]) => {
+            const row = mk('div', 'idle-step');
+            row.appendChild(mk('span', 'idle-step-n', `${n}.`));
+            const t = mk('span', 'idle-step-t');
+            t.innerHTML = html;   // texto fijo nuestro (no viene de la API)
+            row.appendChild(t);
+            box.appendChild(row);
+        });
+        return box;
+    };
+
+    if (state === 'saved') {
+        note.classList.add('idle-ticket');
+        const check = mk('span', 'idle-check');
+        check.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+        if (info.god) note.classList.add('idle-god');
+        note.append(mk('span', 'idle-kicker', info.god ? '✦ GOD PACK ✦ · Ticket de compra' : 'Ticket de compra'), check,
+            mk('h2', 'idle-title', `${info.count || 11} cartas guardadas en tu álbum`));
+        const stats = mk('div', 'idle-stats');
+        const stat = (label, value, cls) => {
+            const b = mk('div', 'idle-stat');
+            b.append(mk('span', 'idle-stat-l', label), mk('span', `idle-stat-v ${cls || ''}`, value));
+            return b;
+        };
+        const net = Number(info.net) || 0;
+        stats.append(
+            stat('Mejor carta', info.best ? `${info.best.card.name} · ${money(info.best.price)}` : '—'),
+            stat('Valor', money(info.total)),
+            stat('Neto', `${net >= 0 ? '+' : '−'}${money(Math.abs(net))}`, net >= 0 ? 'pos' : 'neg')
+        );
+        note.appendChild(stats);
+    } else if (state === 'ready') {
+        note.append(mk('span', 'idle-kicker', 'Sobre en el mostrador'),
+            mk('h2', 'idle-title', currentSetInfo?.name || 'Colección lista'),
+            steps([
+                [1, 'Pulsa <b>Comprar y abrir</b>: 11 cartas, la rara al final'],
+                [2, 'Toca el mazo o la carta (o la <b>barra espaciadora</b>) para ir revelando'],
+            ]));
+        note.appendChild(buildOddsBox());
+    } else {
+        note.append(mk('span', 'idle-kicker', 'Cómo se juega'),
+            mk('h2', 'idle-title', 'Elige un sobre en la Tienda y ábrelo aquí, en la mesa'),
+            steps([
+                [1, 'Entra en la <b>Tienda</b> y busca una colección'],
+                [2, 'Compra un <b>sobre</b> o una <b>booster box</b>: se abren en este tapete'],
+            ]));
+    }
+
+    // Botones
+    const actions = mk('div', 'idle-actions');
+    const canAfford = () => getInventoryData().wallet >= currentPackPrice;
+    if (state === 'choose') {
+        const b = mk('button', 'idle-btn', 'Ir a la tienda');
+        b.type = 'button';
+        b.onclick = () => showStore();
+        actions.appendChild(b);
+    } else {
+        if (state === 'saved') {
+            const album = mk('button', 'idle-btn idle-btn-ghost', 'Ver álbum');
+            album.type = 'button';
+            album.onclick = () => viewAlbumBtn.click();
+            actions.appendChild(album);
+        }
+        const buy = mk('button', 'idle-btn',
+            state === 'saved' ? `Abrir otro · ${money(currentPackPrice)}` : `Comprar y abrir · ${money(currentPackPrice)}`);
+        buy.type = 'button';
+        if (!currentSetData) buy.disabled = true;
+        buy.onclick = async () => {
+            if (buy.disabled || packOpenInProgress) return;
+            buy.disabled = true;
+            actions.classList.add('is-busy');
+            buy.textContent = 'Comprobando precios...';
+            await doOpenPacks(1);
+            if (buy.isConnected) {        // no se abrió (sin saldo, error…)
+                buy.disabled = false;
+                actions.classList.remove('is-busy');
+                buy.textContent = state === 'saved' ? `Abrir otro · ${money(currentPackPrice)}` : `Comprar y abrir · ${money(currentPackPrice)}`;
+            }
+        };
+        actions.appendChild(buy);
+        const toStore = mk('button', 'idle-link', 'Cambiar de colección en la Tienda');
+        toStore.type = 'button';
+        toStore.onclick = () => showStore();
+        actions.appendChild(toStore);
+        if (currentSetData && !canAfford()) {
+            actions.appendChild(mk('span', 'idle-warn', `No te llega la caja: el sobre cuesta ${money(currentPackPrice)}`));
+        }
+    }
+    note.appendChild(actions);
+    const pend = pendingBoxNotice();
+    if (pend) note.appendChild(pend);
+
+    wrap.append(slot, note);
+    packContainer.appendChild(wrap);
+
+    // Flecha que señala el Expositor (solo cuando aún no hay colección)
+    if (state === 'choose') {
+        const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        arrow.setAttribute('class', 'idle-arrow');
+        arrow.setAttribute('viewBox', '0 0 150 110');
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.innerHTML = '<path d="M140 100 C 100 92, 50 80, 40 16" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="7 7" stroke-linecap="round"/><path d="M27 28 L40 8 L54 26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+        packContainer.appendChild(arrow);
+        requestAnimationFrame(() => {
+            const sel = (document.getElementById('nav-store') || setSelector).getBoundingClientRect();
+            const box = packContainer.getBoundingClientRect();
+            arrow.style.left = `${Math.max(8, sel.left + sel.width * 0.35 - box.left - 40)}px`;
+        });
+    }
+}
+
+// Tabla "Probabilidades" del sobre actual (hueco de rara + god pack)
+function buildOddsBox() {
+    const box = document.createElement('details');
+    box.className = 'idle-odds';
+    const sum = document.createElement('summary');
+    sum.textContent = 'Ver probabilidades del sobre';
+    box.appendChild(sum);
+    const fmtP = p => p >= 0.2 ? `${Math.round(p * 100)}%` : `1 de cada ${Math.round(1 / p)}`;
+    let odds = { rows: [], godPack: 0 };
+    try { odds = getPackOdds(currentSetData || [], setSelector.value); } catch (e) { console.warn(e); }
+    const list = document.createElement('div');
+    list.className = 'idle-odds-list';
+    const row = (label, sub, value, cls) => {
+        const r = document.createElement('div');
+        r.className = `idle-odds-row ${cls || ''}`;
+        const l = document.createElement('span');
+        l.textContent = label;
+        if (sub) { const sm = document.createElement('small'); sm.textContent = ` · ${sub}`; l.appendChild(sm); }
+        const v = document.createElement('b');
+        v.textContent = value;
+        r.append(l, v);
+        list.appendChild(r);
+    };
+    odds.rows.slice().sort((a, b) => a.p - b.p).forEach(r => row(r.label, `${r.count} carta${r.count === 1 ? '' : 's'}`, fmtP(r.p)));
+    if (odds.godPack) row('✦ God pack (11 hits)', null, fmtP(odds.godPack), 'is-god');
+    const note = document.createElement('p');
+    note.className = 'idle-odds-note';
+    note.textContent = 'Probabilidad por sobre del hueco de rara. Las otras 10 cartas son comunes y poco comunes.';
+    box.append(list, note);
+    return box;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  GUÍA DE PRIMERA VISITA (4 pasos con foco)
+// ═══════════════════════════════════════════════════════════════════
+const TOUR_KEY = 'pokesim_tour_done';
+const TOUR_STEPS = [
+    { sel: ['#nav-store'], title: 'La Tienda',
+      text: 'Aquí están todas las colecciones de Pokémon TCG. Búscalas por nombre o por era y compra sobres sueltos o una booster box de 36 sobres.' },
+    { sel: ['#current-set-chip', '#open-button', '#open-5-btn', '#open-10-btn'], title: 'Repetir rápido',
+      text: 'Cuando ya has elegido colección, desde aquí compras otro sobre (o 5 o 10) sin volver a la Tienda. Todos se abren en el Mostrador.' },
+    { sel: ['#wallet-display'], title: 'Tu caja',
+      text: 'Es el dinero que tienes. Cada sobre lo resta; lo que valen tus cartas lo ves al abrirlas y puedes venderlas desde el álbum.' },
+    { sel: ['#nav-counter', '#view-album-btn', '#view-shop-btn', '#history-btn'], title: 'Mostrador, Álbum, Trastienda y Tickets',
+      text: 'El Mostrador es la mesa donde se abren los sobres. En el Álbum guardas tus cartas, la Trastienda es el mercado negro y en Tickets tienes el historial.' },
+];
+
+function startTour() {
+    if (document.querySelector('.tour-overlay')) return;
+    let step = 0;
+    document.body.classList.add('tour-open');
+
+    const overlay = document.createElement('div');
+    overlay.className = 'tour-overlay';
+    const spot = document.createElement('div');
+    spot.className = 'tour-spot';
+    const card = document.createElement('div');
+    card.className = 'tour-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-live', 'polite');
+    document.body.append(overlay, spot, card);
+
+    const close = () => {
+        try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) {}
+        overlay.remove(); spot.remove(); card.remove();
+        document.body.classList.remove('tour-open');
+        window.removeEventListener('resize', place);
+        window.removeEventListener('scroll', place, true);
+        document.removeEventListener('keydown', onKey, true);
+    };
+
+    function targetRect() {
+        const els = TOUR_STEPS[step].sel.map(s => document.querySelector(s))
+            .filter(e => e && e.getClientRects().length);
+        if (!els.length) return null;
+        const rs = els.map(e => e.getBoundingClientRect());
+        return {
+            left: Math.min(...rs.map(r => r.left)), top: Math.min(...rs.map(r => r.top)),
+            right: Math.max(...rs.map(r => r.right)), bottom: Math.max(...rs.map(r => r.bottom)),
+        };
+    }
+
+    function place() {
+        const r = targetRect();
+        const pad = 8;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        if (!r) { spot.style.display = 'none'; card.style.left = `${(vw - card.offsetWidth) / 2}px`; card.style.top = `${vh / 3}px`; return; }
+        spot.style.display = '';
+        Object.assign(spot.style, {
+            left: `${r.left - pad}px`, top: `${r.top - pad}px`,
+            width: `${r.right - r.left + pad * 2}px`, height: `${r.bottom - r.top + pad * 2}px`,
+        });
+        const cw = card.offsetWidth, ch = card.offsetHeight;
+        const below = r.bottom + pad + 18 + ch < vh;
+        const top = below ? r.bottom + pad + 18 : Math.max(12, r.top - pad - 18 - ch);
+        const center = (r.left + r.right) / 2;
+        const left = Math.min(Math.max(12, center - cw / 2), vw - cw - 12);
+        card.style.left = `${left}px`;
+        card.style.top = `${top}px`;
+        card.classList.toggle('is-below', below);
+        card.classList.toggle('is-above', !below);
+        card.style.setProperty('--tip-x', `${Math.min(Math.max(20, center - left), cw - 20)}px`);
+    }
+
+    function render() {
+        const s = TOUR_STEPS[step];
+        card.innerHTML = '';
+        const kicker = document.createElement('span');
+        kicker.className = 'tour-kicker';
+        kicker.textContent = `Paso ${step + 1} de ${TOUR_STEPS.length}`;
+        const h = document.createElement('h3');
+        h.className = 'tour-title';
+        h.textContent = s.title;
+        const p = document.createElement('p');
+        p.className = 'tour-text';
+        p.textContent = s.text;
+        const foot = document.createElement('div');
+        foot.className = 'tour-foot';
+        const dots = document.createElement('div');
+        dots.className = 'tour-dots';
+        TOUR_STEPS.forEach((_, i) => {
+            const d = document.createElement('span');
+            if (i === step) d.className = 'on';
+            dots.appendChild(d);
+        });
+        const skip = document.createElement('button');
+        skip.type = 'button';
+        skip.className = 'tour-skip';
+        skip.textContent = step === TOUR_STEPS.length - 1 ? 'Cerrar' : 'Saltar';
+        skip.onclick = close;
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'tour-next';
+        next.textContent = step === TOUR_STEPS.length - 1 ? '¡A abrir sobres!' : 'Siguiente';
+        next.onclick = () => { if (step < TOUR_STEPS.length - 1) { step++; render(); } else close(); };
+        foot.append(dots, skip, next);
+        card.append(kicker, h, p, foot);
+
+        // En móvil el elemento puede estar fuera de la vista
+        const first = document.querySelector(s.sel[0]);
+        if (first) first.scrollIntoView({ block: 'center', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
+        requestAnimationFrame(place);
+        next.focus({ preventScroll: true });
+    }
+
+    function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); card.querySelector('.tour-next')?.click(); }
+        else if (e.key === 'ArrowLeft' && step > 0) { e.preventDefault(); step--; render(); }
+        else if (e.code === 'Space') { e.preventDefault(); e.stopPropagation(); }
+    }
+
+    overlay.addEventListener('click', () => card.querySelector('.tour-next')?.focus());
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    document.addEventListener('keydown', onKey, true);
+    render();
+}
+
+document.getElementById('tour-btn')?.addEventListener('click', startTour);
+
+// ═══════════════════════════════════════════════════════════════════
+//  ÁLBUM: pestañas, ESTANTERÍA (todas las colecciones) y CARPETA (páginas 3×3)
+// ═══════════════════════════════════════════════════════════════════
+function syncAlbumTabs() {
+    const map = { shelf: 'btn-view-shelf', normal: 'btn-view-normal', psa: 'btn-view-psa' };
+    Object.entries(map).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('is-active', activeAlbum === k));
+    albumScreen.classList.remove('album-mode-shelf', 'album-mode-normal', 'album-mode-psa');
+    albumScreen.classList.add(`album-mode-${activeAlbum}`);
+    albumScreen.classList.toggle('binder-on', activeAlbum === 'normal' && albumMode === 'binder');
+    document.getElementById('btn-mode-binder')?.classList.toggle('is-active', albumMode === 'binder');
+    document.getElementById('btn-mode-grid')?.classList.toggle('is-active', albumMode === 'grid');
+    if (activeAlbum !== 'normal') document.getElementById('binder-wrap')?.remove();
+}
+
+function setAlbumMode(mode) {
+    albumMode = mode;
+    try { localStorage.setItem('pokesim_album_mode', mode); } catch (e) {}
+    if (mode === 'grid') document.getElementById('binder-wrap')?.remove();
+    renderAlbum();
+}
+
+// ── Carpeta ────────────────────────────────────────────────────────────
+const BINDER_POCKETS = 9;
+const binderPagesPerSpread = () => (window.matchMedia('(min-width: 900px)').matches ? 2 : 1);
+
+function renderBinder(entries, searchTerm) {
+    albumGrid.innerHTML = '';
+    let wrap = document.getElementById('binder-wrap');
+    if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.id = 'binder-wrap';
+        albumGrid.parentNode.insertBefore(wrap, albumGrid);
+    }
+    wrap.innerHTML = '';
+
+    const perSpread = BINDER_POCKETS * binderPagesPerSpread();
+    const totalPages = Math.max(1, Math.ceil(entries.length / BINDER_POCKETS));
+    const totalSpreads = Math.max(1, Math.ceil(entries.length / perSpread));
+
+    // Buscar: saltar a la doble página de la primera coincidencia
+    let hitIdx = -1;
+    if (searchTerm) {
+        hitIdx = entries.findIndex(e => e.card.name.toLowerCase().includes(searchTerm));
+        if (hitIdx >= 0 && renderBinder._lastSearch !== searchTerm) binderSpread = Math.floor(hitIdx / perSpread);
+    }
+    renderBinder._lastSearch = searchTerm;
+    binderSpread = Math.min(Math.max(0, binderSpread), totalSpreads - 1);
+
+    const binder = document.createElement('div');
+    binder.className = `binder binder-${binderPagesPerSpread() === 2 ? 'open' : 'single'}`;
+    const start = binderSpread * perSpread;
+    for (let p = 0; p < binderPagesPerSpread(); p++) {
+        const pageStart = start + p * BINDER_POCKETS;
+        const page = document.createElement('div');
+        page.className = 'binder-page';
+        if (pageStart >= entries.length) page.classList.add('is-blank');
+        for (let i = 0; i < BINDER_POCKETS; i++) {
+            const e = entries[pageStart + i];
+            const pocket = document.createElement('div');
+            pocket.className = 'binder-pocket';
+            if (e) {
+                pocket.appendChild(e.slot);
+                const num = document.createElement('span');
+                num.className = 'binder-num';
+                num.textContent = `#${e.card.number}`;
+                pocket.appendChild(num);
+                if (searchTerm && e.card.name.toLowerCase().includes(searchTerm)) pocket.classList.add('is-hit');
+            } else {
+                pocket.classList.add('is-empty');
+            }
+            page.appendChild(pocket);
+        }
+        const foot = document.createElement('div');
+        foot.className = 'binder-page-num';
+        foot.textContent = pageStart < entries.length ? `Página ${Math.floor(pageStart / BINDER_POCKETS) + 1}` : '';
+        page.appendChild(foot);
+        binder.appendChild(page);
+    }
+
+    const nav = document.createElement('div');
+    nav.className = 'binder-nav';
+    const prev = document.createElement('button');
+    prev.type = 'button';
+    prev.className = 'binder-arrow';
+    prev.setAttribute('aria-label', 'Página anterior');
+    prev.textContent = '‹';
+    prev.disabled = binderSpread === 0;
+    prev.onclick = () => turnBinder(-1);
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'binder-arrow';
+    next.setAttribute('aria-label', 'Página siguiente');
+    next.textContent = '›';
+    next.disabled = binderSpread >= totalSpreads - 1;
+    next.onclick = () => turnBinder(1);
+    const label = document.createElement('span');
+    label.className = 'binder-label';
+    const firstPage = binderSpread * binderPagesPerSpread() + 1;
+    const lastPage = Math.min(totalPages, firstPage + binderPagesPerSpread() - 1);
+    label.textContent = firstPage === lastPage
+        ? `Página ${firstPage} de ${totalPages}`
+        : `Páginas ${firstPage}–${lastPage} de ${totalPages}`;
+    // Saltar a página
+    const jump = document.createElement('select');
+    jump.className = 'binder-jump';
+    jump.setAttribute('aria-label', 'Ir a la página');
+    for (let sp = 0; sp < totalSpreads; sp++) {
+        const o = document.createElement('option');
+        const a = sp * binderPagesPerSpread() + 1, b = Math.min(totalPages, a + binderPagesPerSpread() - 1);
+        o.value = sp;
+        o.textContent = a === b ? `Pág. ${a}` : `Pág. ${a}–${b}`;
+        if (sp === binderSpread) o.selected = true;
+        jump.appendChild(o);
+    }
+    jump.onchange = () => { binderSpread = Number(jump.value); renderAlbum(); };
+    nav.append(prev, label, jump, next);
+
+    wrap.append(binder, nav);
+    if (renderBinder._turnDir) {
+        binder.classList.add(renderBinder._turnDir > 0 ? 'turn-next' : 'turn-prev');
+        renderBinder._turnDir = 0;
+    }
+}
+
+function turnBinder(dir) {
+    binderSpread += dir;
+    renderBinder._turnDir = dir;
+    renderAlbum();
+}
+
+// Flechas del teclado y deslizar el dedo para pasar páginas
+document.addEventListener('keydown', (e) => {
+    if (albumScreen.style.display !== 'block' || activeAlbum !== 'normal' || albumMode !== 'binder') return;
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (modalOverlay.style.display === 'flex') return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); document.querySelector('.binder-arrow:last-child:not(:disabled)')?.click(); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); document.querySelector('.binder-arrow:first-child:not(:disabled)')?.click(); }
+});
+(() => {
+    let x0 = null, y0 = null;
+    albumScreen.addEventListener('touchstart', (e) => {
+        if (!e.target.closest('.binder')) return;
+        x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    }, { passive: true });
+    albumScreen.addEventListener('touchend', (e) => {
+        if (x0 == null) return;
+        const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+        x0 = null;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            const btns = document.querySelectorAll('.binder-arrow');
+            const b = dx < 0 ? btns[1] : btns[0];
+            if (b && !b.disabled) b.click();
+        }
+    }, { passive: true });
+})();
+window.addEventListener('resize', () => {
+    if (albumScreen.style.display === 'block' && activeAlbum === 'normal' && albumMode === 'binder') {
+        const pages = binderPagesPerSpread();
+        if (renderBinder._pages && renderBinder._pages !== pages) {
+            binderSpread = Math.floor((binderSpread * renderBinder._pages) / pages);
+            renderAlbum();
+        }
+        renderBinder._pages = pages;
+    }
+});
+renderBinder._pages = binderPagesPerSpread();
+
+// ── Estantería ─────────────────────────────────────────────────────────
+async function renderShelf() {
+    albumGrid.innerHTML = '';
+    const data = getInventoryData();
+
+    // Cartas únicas y valor por colección (id de carta = "<set>-<número>")
+    const bySet = {};
+    const setOf = id => String(id).slice(0, String(id).lastIndexOf('-'));
+    Object.entries(data.owned_cards || {}).forEach(([id, it]) => {
+        if (!it || !(it.quantity > 0)) return;
+        const sid = setOf(id);
+        const b = (bySet[sid] = bySet[sid] || { ids: new Set(), value: 0 });
+        b.ids.add(id);
+        b.value += (it.lastPrice || 0) * it.quantity;
+    });
+    (data.psa_cards || []).forEach(slab => {
+        if (!slab?.cardId) return;
+        const sid = setOf(slab.cardId);
+        (bySet[sid] = bySet[sid] || { ids: new Set(), value: 0 }).ids.add(slab.cardId);
+    });
+
+    collectionProgress.innerHTML = '<div class="album-set-title"><span>Estantería</span></div><span class="shelf-loading">Cargando colecciones…</span>';
+
+    let sets = [];
+    try {
+        const raw = await fetchAllSets();
+        sets = Array.isArray(raw) ? raw : (raw?.data || []);
+    } catch (e) { console.warn('Estantería sin lista de colecciones', e); }
+    if (activeAlbum !== 'shelf' || albumScreen.style.display !== 'block') return;
+
+    // Colecciones que conocemos por la API + las que tienes aunque no salgan en la lista
+    const known = new Map(sets.map(s => [s.id, s]));
+    Object.keys(bySet).forEach(id => { if (!known.has(id)) known.set(id, { id, name: id, total: null }); });
+
+    const rows = [...known.values()].map(s => {
+        const b = bySet[s.id];
+        const owned = b ? b.ids.size : 0;
+        const total = s.total || s.printedTotal || 0;
+        return { set: s, owned, total, value: b ? b.value : 0, pct: total ? Math.min(100, Math.round(owned / total * 100)) : 0 };
+    });
+
+    const started = rows.filter(r => r.owned > 0);
+    const list = (shelfShowAll ? rows : started).sort((a, b) =>
+        (b.owned > 0) - (a.owned > 0) || b.pct - a.pct || b.value - a.value || String(b.set.releaseDate || '').localeCompare(String(a.set.releaseDate || '')));
+
+    const totalUnique = started.reduce((a, r) => a + r.owned, 0);
+    const totalValue = started.reduce((a, r) => a + r.value, 0);
+    const complete = started.filter(r => r.total && r.owned >= r.total).length;
+
+    collectionProgress.innerHTML = `
+        <div class="album-set-title"><span>Estantería</span></div>
+        <div class="shelf-stats">
+            <span><b>${started.length}</b> ${started.length === 1 ? 'colección empezada' : 'colecciones empezadas'}</span>
+            <span><b>${complete}</b> ${complete === 1 ? 'completa' : 'completas'}</span>
+            <span><b>${totalUnique}</b> ${totalUnique === 1 ? 'carta distinta' : 'cartas distintas'}</span>
+            <span class="shelf-value">$${totalValue.toFixed(2)}</span>
+        </div>
+        <label class="shelf-toggle"><input type="checkbox" id="shelf-all" ${shelfShowAll ? 'checked' : ''}> Ver también las que no has empezado</label>
+    `;
+    document.getElementById('shelf-all').onchange = (e) => { shelfShowAll = e.target.checked; renderShelf(); };
+
+    if (!list.length) {
+        const p = document.createElement('p');
+        p.className = 'placeholder-text shelf-empty';
+        p.textContent = 'Todavía no tienes cartas. Abre tu primer sobre en el Mostrador y aparecerá aquí su colección.';
+        albumGrid.appendChild(p);
+        return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'shelf-grid';
+    list.forEach(r => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'shelf-tile';
+        if (r.owned === 0) tile.classList.add('is-new');
+        if (r.total && r.owned >= r.total) tile.classList.add('is-complete');
+        if (r.set.id === (albumSetId || setSelector.value)) tile.classList.add('is-current');
+
+        const logo = document.createElement('div');
+        logo.className = 'shelf-logo';
+        if (r.set.images?.logo) {
+            const img = document.createElement('img');
+            img.src = r.set.images.logo;
+            img.alt = '';
+            img.loading = 'lazy';
+            logo.appendChild(img);
+        } else {
+            logo.textContent = r.set.name;
+        }
+        const name = document.createElement('span');
+        name.className = 'shelf-name';
+        name.textContent = r.set.name;
+        const meta = document.createElement('span');
+        meta.className = 'shelf-meta';
+        meta.textContent = [r.set.series, r.set.releaseDate?.slice(0, 4)].filter(Boolean).join(' · ');
+        const bar = document.createElement('div');
+        bar.className = 'shelf-bar';
+        const fill = document.createElement('i');
+        fill.style.width = `${r.pct}%`;
+        bar.appendChild(fill);
+        const foot = document.createElement('div');
+        foot.className = 'shelf-foot';
+        const cnt = document.createElement('span');
+        cnt.textContent = r.total ? `${r.owned} / ${r.total} · ${r.pct}%` : `${r.owned} cartas`;
+        const val = document.createElement('b');
+        val.textContent = `$${r.value.toFixed(2)}`;
+        foot.append(cnt, val);
+        tile.append(logo, name, meta, bar, foot);
+        if (r.total && r.owned >= r.total) {
+            const stamp = document.createElement('span');
+            stamp.className = 'shelf-stamp';
+            stamp.textContent = 'Completa';
+            tile.appendChild(stamp);
+        }
+        tile.onclick = () => openAlbumSet(r.set.id);
+        grid.appendChild(tile);
+    });
+    albumGrid.appendChild(grid);
+}
+
+async function openAlbumSet(setId) {
+    activeAlbum = 'normal';
+    binderSpread = 0;
+    // La colección del Expositor ya está cargada: no hace falta pedirla
+    if (setId === setSelector.value && currentSetData) {
+        albumSetId = null; albumSetCards = null;
+        renderAlbum();
+        return;
+    }
+    syncAlbumTabs();
+    document.getElementById('binder-wrap')?.remove();
+    albumGrid.innerHTML = '<div class="shelf-loading-box"><div class="loader"></div><span>Abriendo la carpeta…</span></div>';
+    try {
+        const res = await fetchSetData(setId);
+        const cards = Array.isArray(res) ? res : (res?.data || []);
+        if (!cards.length) throw new Error('La API no devuelve cartas de esta colección');
+        albumSetId = setId;
+        albumSetCards = cards;
+        renderAlbum();
+    } catch (err) {
+        console.error(err);
+        activeAlbum = 'shelf';
+        renderAlbum();
+        showToast(`❌ No se pudo abrir la colección: ${err.message || 'error'}`, 'warning');
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  TIENDA DE SOBRES · PÁGINA DE PRODUCTO · BOOSTER BOX
+// ═══════════════════════════════════════════════════════════════════
+var storeScreen = document.getElementById('store-screen');
+var storeState = { q: '', era: 'all', sort: 'new', onlyBox: false, onlyStarted: false, product: null };
+var SERIES_ES = {
+    'Mega Evolution': 'Mega Evolución', 'Scarlet & Violet': 'Escarlata y Púrpura', 'Sword & Shield': 'Espada y Escudo',
+    'Sun & Moon': 'Sol y Luna', 'XY': 'XY', 'Black & White': 'Negro y Blanco', 'HeartGold & SoulSilver': 'HeartGold y SoulSilver',
+    'Platinum': 'Platino', 'Diamond & Pearl': 'Diamante y Perla', 'EX': 'EX', 'E-Card': 'e-Card', 'Neo': 'Neo',
+    'Gym': 'Gym', 'Base': 'Clásicas (Wizards)', 'POP': 'POP', 'NP': 'Promos Nintendo', 'Other': 'Otras',
+};
+var eraName = s => SERIES_ES[s] || s || 'Otras';
+var norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+var money2 = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+var mkEl = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+};
+var getCardsArr = () => (Array.isArray(currentSetData) ? currentSetData : (currentSetData?.data || null));
+
+async function getSetsList() {
+    try {
+        const raw = await fetchAllSets();
+        return Array.isArray(raw) ? raw : (raw?.data || []);
+    } catch (e) { return []; }
+}
+
+// Cartas distintas que tienes de cada colección (id de carta = "<set>-<número>")
+function ownedBySet() {
+    const data = getInventoryData();
+    const by = {};
+    const setOf = id => String(id).slice(0, String(id).lastIndexOf('-'));
+    Object.entries(data.owned_cards || {}).forEach(([id, it]) => {
+        if (!it || !(it.quantity > 0)) return;
+        (by[setOf(id)] = by[setOf(id)] || new Set()).add(id);
+    });
+    (data.psa_cards || []).forEach(s => { if (s?.cardId) (by[setOf(s.cardId)] = by[setOf(s.cardId)] || new Set()).add(s.cardId); });
+    return by;
+}
+
+// ── Pastilla de colección actual en la barra ─────────────────────────
+function updateSetChip() {
+    const chip = document.getElementById('current-set-chip');
+    if (!chip) return;
+    const logo = chip.querySelector('.set-chip-logo');
+    const name = chip.querySelector('.set-chip-text b');
+    logo.innerHTML = '';
+    if (currentSetInfo?.images?.symbol || currentSetInfo?.images?.logo) {
+        const img = document.createElement('img');
+        img.src = currentSetInfo.images.symbol || currentSetInfo.images.logo;
+        img.alt = '';
+        logo.appendChild(img);
+    }
+    name.textContent = currentSetInfo ? `${currentSetInfo.name} · $${currentPackPrice.toFixed(2)}` : 'Elige en la Tienda';
+}
+
+function showStore(productId) {
+    if (productId !== undefined) storeState.product = productId;
+    setActiveNav('nav-store');
+    packContainer.style.display = 'none';
+    albumScreen.style.display = 'none';
+    shopScreen.style.display = 'none';
+    storeScreen.style.display = 'block';
+    window.scrollTo(0, 0);
+    if (storeState.product) renderProduct(storeState.product);
+    else renderStoreList();
+}
+document.getElementById('nav-store')?.addEventListener('click', () => showStore(null));
+document.getElementById('current-set-chip')?.addEventListener('click', () => showStore(null));
+
+// ── Lista de colecciones ─────────────────────────────────────────────
+async function renderStoreList() {
+    storeScreen.innerHTML = '';
+    const page = mkEl('div', 'st-page');
+    const top = mkEl('div', 'st-top');
+    const h1 = mkEl('h1', 'st-title', 'Tienda de sobres');
+    const count = mkEl('span', 'st-count', 'Cargando colecciones…');
+    const spacer = mkEl('div', 'st-spacer');
+    const search = mkEl('label', 'st-search');
+    search.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+    const q = document.createElement('input');
+    q.type = 'search';
+    q.placeholder = 'Buscar colección… (ej. Evolving)';
+    q.setAttribute('aria-label', 'Buscar colección');
+    q.value = storeState.q;
+    search.appendChild(q);
+    const sort = document.createElement('select');
+    sort.className = 'st-sort';
+    sort.setAttribute('aria-label', 'Ordenar');
+    [['new', 'Novedades primero'], ['old', 'Más antiguas primero'], ['price-asc', 'Precio: menor a mayor'],
+     ['price-desc', 'Precio: mayor a menor'], ['progress', 'Mi progreso'], ['name', 'Nombre A-Z']].forEach(([v, t]) => {
+        const o = document.createElement('option'); o.value = v; o.textContent = t; if (v === storeState.sort) o.selected = true; sort.appendChild(o);
+    });
+    top.append(h1, count, spacer, search, sort);
+
+    const eras = mkEl('div', 'st-eras');
+    const checks = mkEl('div', 'st-checks');
+    const mkCheck = (label, key) => {
+        const l = mkEl('label', 'st-check');
+        const c = document.createElement('input');
+        c.type = 'checkbox';
+        c.checked = storeState[key];
+        c.onchange = () => { storeState[key] = c.checked; drawGrid(); };
+        l.append(c, document.createTextNode(` ${label}`));
+        return l;
+    };
+    checks.append(mkCheck('Solo con caja disponible', 'onlyBox'), mkCheck('Solo empezadas', 'onlyStarted'));
+    const pending = mkEl('div', 'st-pending');
+    const grid = mkEl('div', 'st-grid');
+    grid.appendChild(mkEl('div', 'st-loading', 'Cargando colecciones…'));
+    page.append(top, eras, checks, pending, grid);
+    storeScreen.appendChild(page);
+
+    const pend = pendingBoxNotice();
+    if (pend) pending.appendChild(pend);
+
+    const sets = await getSetsList();
+    if (!isStoreVisible() || storeState.product) return;
+    if (!sets.length) {
+        grid.innerHTML = '';
+        grid.appendChild(mkEl('p', 'placeholder-text', 'No se pudo cargar la lista de colecciones (la API está fallando). Recarga en unos segundos.'));
+        count.textContent = '';
+        return;
+    }
+    count.textContent = `${sets.length} colecciones`;
+    const owned = ownedBySet();
+    const newest = [...sets].sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate))).slice(0, 3).map(s => s.id);
+    const boxesBySet = {};
+    loadBoxes().forEach(b => { if (b.packs.some(p => !p.opened)) boxesBySet[b.setId] = true; });
+
+    // Pestañas por era (de la más nueva a la más antigua)
+    const seriesOrder = [];
+    [...sets].sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate))).forEach(s => {
+        if (s.series && !seriesOrder.includes(s.series)) seriesOrder.push(s.series);
+    });
+    const drawEras = () => {
+        eras.innerHTML = '';
+        [['all', 'Todas'], ...seriesOrder.map(s => [s, eraName(s)])].forEach(([v, t]) => {
+            const b = mkEl('button', `st-era${storeState.era === v ? ' is-active' : ''}`, t);
+            b.type = 'button';
+            b.onclick = () => { storeState.era = v; drawEras(); drawGrid(); };
+            eras.appendChild(b);
+        });
+    };
+
+    const drawGrid = () => {
+        const term = norm(storeState.q.trim());
+        let list = sets.filter(s => {
+            if (storeState.era !== 'all' && s.series !== storeState.era) return false;
+            if (storeState.onlyBox && !boxAvailable(s)) return false;
+            if (storeState.onlyStarted && !(owned[s.id]?.size)) return false;
+            if (term && !norm(`${s.name} ${s.series} ${eraName(s.series)} ${s.id}`).includes(term)) return false;
+            return true;
+        });
+        const prog = s => (owned[s.id]?.size || 0) / (s.total || 1);
+        list.sort((a, b) => {
+            switch (storeState.sort) {
+                case 'old': return String(a.releaseDate).localeCompare(String(b.releaseDate));
+                case 'price-asc': return getPackPrice(a) - getPackPrice(b);
+                case 'price-desc': return getPackPrice(b) - getPackPrice(a);
+                case 'progress': return prog(b) - prog(a);
+                case 'name': return a.name.localeCompare(b.name);
+                default: return String(b.releaseDate).localeCompare(String(a.releaseDate));
+            }
+        });
+        grid.innerHTML = '';
+        if (!list.length) {
+            grid.appendChild(mkEl('p', 'st-empty', 'No hay colecciones con ese filtro.'));
+            return;
+        }
+        list.forEach(s => grid.appendChild(storeTile(s, owned[s.id]?.size || 0, newest.includes(s.id), !!boxesBySet[s.id])));
+    };
+
+    let t = null;
+    q.addEventListener('input', () => { storeState.q = q.value; clearTimeout(t); t = setTimeout(drawGrid, 120); });
+    sort.onchange = () => { storeState.sort = sort.value; drawGrid(); };
+    drawEras();
+    drawGrid();
+}
+
+function storeTile(s, ownedCount, isNew, hasPendingBox) {
+    const total = s.total || s.printedTotal || 0;
+    const pct = total ? Math.min(100, Math.round(ownedCount / total * 100)) : 0;
+    const tile = mkEl('button', 'st-tile');
+    tile.type = 'button';
+    if (total && ownedCount >= total) tile.classList.add('is-complete');
+    if (s.id === setSelector.value && currentSetData) tile.classList.add('is-current');
+
+    const art = mkEl('div', 'st-art');
+    if (s.images?.logo) {
+        const img = document.createElement('img');
+        img.src = s.images.logo;
+        img.alt = '';
+        img.loading = 'lazy';
+        art.appendChild(img);
+    } else art.appendChild(mkEl('span', 'st-art-name', s.name));
+    const name = mkEl('span', 'st-name', s.name);
+    const meta = mkEl('span', 'st-meta', [eraName(s.series), s.releaseDate?.slice(0, 4)].filter(Boolean).join(' · '));
+    const prices = mkEl('div', 'st-prices');
+    const pk = mkEl('span', null, 'Sobre ');
+    pk.appendChild(mkEl('b', 'st-pack-price', money2(getPackPrice(s))));
+    const bx = mkEl('span', null, boxAvailable(s) ? 'Caja ' : 'Sin caja');
+    if (boxAvailable(s)) bx.appendChild(mkEl('b', 'st-box-price', money2(getBoxPrice(s))));
+    prices.append(pk, bx);
+    const bar = mkEl('div', 'st-bar');
+    const fill = document.createElement('i');
+    fill.style.width = `${pct}%`;
+    bar.appendChild(fill);
+    const prog = mkEl('span', 'st-progress', ownedCount ? (total ? `Tienes ${ownedCount} / ${total}` : `Tienes ${ownedCount}`) : 'Sin empezar');
+    tile.append(art, name, meta, prices, bar, prog);
+
+    let tag = null;
+    if (hasPendingBox) tag = ['Caja a medias', 'is-box'];
+    else if (total && ownedCount >= total) tag = ['Completa', 'is-done'];
+    else if (isNew) tag = ['Nuevo', 'is-new'];
+    if (tag) tile.appendChild(mkEl('span', `st-tag ${tag[1]}`, tag[0]));
+    tile.onclick = () => showStore(s.id);
+    return tile;
+}
+
+// ── Página de producto ───────────────────────────────────────────────
+async function renderProduct(setId) {
+    storeScreen.innerHTML = '';
+    const sets = await getSetsList();
+    if (!isStoreVisible() || storeState.product !== setId) return;
+    const set = sets.find(s => s.id === setId) || { id: setId, name: setId };
+    const total = set.total || set.printedTotal || 0;
+    const ownedCount = ownedBySet()[setId]?.size || 0;
+    const packPrice = getPackPrice(set);
+    const hasBox = boxAvailable(set);
+
+    const page = mkEl('div', 'pr-page');
+    const crumbs = mkEl('nav', 'pr-crumbs');
+    crumbs.setAttribute('aria-label', 'Ruta');
+    const back = mkEl('button', 'pr-crumb', 'Tienda');
+    back.type = 'button';
+    back.onclick = () => showStore(null);
+    crumbs.append(back, document.createTextNode(` › ${eraName(set.series)} › `), mkEl('span', 'pr-crumb-here', set.name));
+
+    // Escaparate: sobre + caja en 3D
+    const stage = mkEl('div', 'pr-stage');
+    const packArt = mkEl('div', 'pr-pack');
+    packArt.appendChild(mkEl('i', 'pr-pack-crimp'));
+    if (set.images?.logo) { const img = document.createElement('img'); img.src = set.images.logo; img.alt = ''; packArt.appendChild(img); }
+    else packArt.appendChild(mkEl('span', 'pr-pack-name', set.name));
+    packArt.appendChild(mkEl('span', 'pr-pack-sub', '11 cartas'));
+    const packCol = mkEl('div', 'pr-item');
+    packCol.append(packArt, mkEl('span', 'pr-item-label', 'Sobre'));
+    stage.appendChild(packCol);
+    if (hasBox) {
+        const boxCol = mkEl('div', 'pr-item');
+        boxCol.append(build3DBox(set), mkEl('span', 'pr-item-label', 'Booster box · muévela con el ratón'));
+        stage.appendChild(boxCol);
+    }
+
+    // Panel de compra
+    const aside = mkEl('aside', 'pr-panel');
+    aside.appendChild(mkEl('span', 'pr-kicker', [eraName(set.series), set.releaseDate?.slice(0, 4), total ? `${total} cartas` : null].filter(Boolean).join(' · ')));
+    aside.appendChild(mkEl('h1', 'pr-title', set.name));
+    const progLine = mkEl('span', 'pr-prog', ownedCount ? `Tu colección: ${ownedCount}${total ? ` / ${total} (${Math.round(ownedCount / total * 100)} %)` : ''} · ` : 'Aún no tienes cartas de esta colección · ');
+    const folder = mkEl('button', 'pr-link', 'Ver carpeta');
+    folder.type = 'button';
+    folder.onclick = () => { viewAlbumBtn.click(); openAlbumSet(setId); };
+    progLine.appendChild(folder);
+    aside.appendChild(progLine);
+    const status = mkEl('div', 'pr-status', 'Cargando cartas de la colección…');
+    aside.appendChild(status);
+
+    const single = mkEl('div', 'pr-section');
+    const row = mkEl('div', 'pr-row');
+    const rowText = mkEl('div', 'pr-row-text');
+    rowText.append(mkEl('b', null, 'Sobre suelto'), mkEl('span', null, '11 cartas · la rara al final'));
+    const buy1 = mkEl('button', 'pr-btn', 'Comprar y abrir');
+    buy1.type = 'button';
+    row.append(rowText, mkEl('span', 'pr-price', money2(packPrice)), buy1);
+    const multi = mkEl('div', 'pr-multi');
+    const buy5 = mkEl('button', 'pr-btn-ghost', `x5 · ${money2(packPrice * 5)}`);
+    const buy10 = mkEl('button', 'pr-btn-ghost', `x10 · ${money2(packPrice * 10)}`);
+    buy5.type = buy10.type = 'button';
+    multi.append(buy5, buy10);
+    single.append(row, multi);
+    aside.appendChild(single);
+
+    const buyBtns = [buy1, buy5, buy10];
+    let boxBtn = null, guaranteeList = null;
+    if (hasBox) {
+        const boxCard = mkEl('div', 'pr-box');
+        boxCard.appendChild(mkEl('span', 'pr-box-tag', `−${Math.round(BOX_DISCOUNT * 100)} %`));
+        const head = mkEl('div', 'pr-box-head');
+        head.append(mkEl('b', null, `Booster box · ${BOX_PACKS} sobres`), mkEl('s', null, money2(packPrice * BOX_PACKS)), mkEl('span', 'pr-box-price', money2(getBoxPrice(set))));
+        guaranteeList = mkEl('div', 'pr-box-list');
+        guaranteeList.appendChild(mkEl('span', null, 'Calculando garantías…'));
+        boxBtn = mkEl('button', 'pr-btn pr-btn-big', `Comprar caja · ${money2(getBoxPrice(set))}`);
+        boxBtn.type = 'button';
+        boxCard.append(head, guaranteeList);
+        const pend = loadBoxes().find(b => b.setId === setId && b.packs.some(p => !p.opened));
+        if (pend) {
+            const cont = mkEl('button', 'pr-btn-ghost', `Continuar tu caja (${pend.packs.filter(p => p.opened).length}/${BOX_PACKS} abiertos)`);
+            cont.type = 'button';
+            cont.onclick = () => showBoxView(pend.id);
+            boxCard.appendChild(cont);
+        }
+        boxCard.appendChild(boxBtn);
+        buyBtns.push(boxBtn);
+        aside.appendChild(boxCard);
+    } else {
+        aside.appendChild(mkEl('p', 'pr-nobox', 'Esta colección no se vendía en booster box: solo sobres sueltos.'));
+    }
+    const oddsSlot = mkEl('div', 'pr-odds');
+    aside.appendChild(oddsSlot);
+
+    const main = mkEl('div', 'pr-main');
+    const left = mkEl('div', 'pr-left');
+    left.append(crumbs, stage);
+    main.append(left, aside);
+    page.appendChild(main);
+    storeScreen.appendChild(page);
+
+    // Cargar las cartas de la colección (pasa a ser la colección actual)
+    buyBtns.forEach(b => { b.disabled = true; });
+    if (setSelector.value !== setId || !currentSetData) {
+        setSelector.value = setId;
+        await initSet();
+    }
+    if (!isStoreVisible() || storeState.product !== setId) return;
+    if (!currentSetData || setSelector.value !== setId) {
+        status.textContent = 'No se pudieron cargar las cartas (la API a veces falla un momento). ';
+        const retry = mkEl('button', 'pr-link', 'Reintentar');
+        retry.type = 'button';
+        retry.onclick = () => renderProduct(setId);
+        status.appendChild(retry);
+        status.classList.add('is-error');
+        return;
+    }
+    status.remove();
+    const cards = getCardsArr();
+    buyBtns.forEach(b => { b.disabled = false; });
+    buy1.onclick = () => doOpenPacks(1);
+    buy5.onclick = () => doOpenPacks(5);
+    buy10.onclick = () => doOpenPacks(10);
+    if (boxBtn) {
+        boxBtn.onclick = () => buyBox();
+        guaranteeList.innerHTML = '';
+        getBoxGuarantees(cards, setId).forEach(g => {
+            const line = mkEl('span');
+            line.append(mkEl('b', null, 'Garantizado: '), document.createTextNode(`${g.min} o más · ${g.label}`));
+            guaranteeList.appendChild(line);
+        });
+        guaranteeList.appendChild(mkEl('span', null, 'Los sobres que no abras se guardan para seguir luego.'));
+    }
+    oddsSlot.appendChild(buildOddsBox());
+}
+
+// Caja 3D hecha con CSS (se inclina siguiendo el ratón o el dedo)
+function build3DBox(set) {
+    const scene = mkEl('div', 'bx3d');
+    const cube = mkEl('div', 'bx3d-cube');
+    const face = (cls, withLogo, text) => {
+        const f = mkEl('div', `bx3d-face ${cls}`);
+        if (withLogo && set.images?.logo) { const img = document.createElement('img'); img.src = set.images.logo; img.alt = ''; f.appendChild(img); }
+        else if (withLogo) f.appendChild(mkEl('span', 'bx3d-name', set.name));
+        if (text) f.appendChild(mkEl('span', 'bx3d-text', text));
+        return f;
+    };
+    cube.append(
+        face('bx3d-front', true, `BOOSTER BOX · ${BOX_PACKS} SOBRES`),
+        face('bx3d-back', false),
+        face('bx3d-right', false, `${BOX_PACKS} × 11`),
+        face('bx3d-left', false, set.name),
+        face('bx3d-top', true),
+        face('bx3d-bottom', false)
+    );
+    scene.appendChild(cube);
+    const move = (x, y) => {
+        const r = scene.getBoundingClientRect();
+        const nx = (x - r.left) / r.width - 0.5, ny = (y - r.top) / r.height - 0.5;
+        cube.style.setProperty('--ry', `${-32 + nx * 70}deg`);
+        cube.style.setProperty('--rx', `${-20 - ny * 30}deg`);
+    };
+    scene.addEventListener('pointermove', e => move(e.clientX, e.clientY));
+    scene.addEventListener('pointerleave', () => { cube.style.removeProperty('--ry'); cube.style.removeProperty('--rx'); });
+    return scene;
+}
+
+// ── Cajas guardadas ──────────────────────────────────────────────────
+var BOX_KEY = 'pokesim_boxes';
+function loadBoxes() { try { return JSON.parse(localStorage.getItem(BOX_KEY) || '[]'); } catch (e) { return []; } }
+function saveBoxes(list) { try { localStorage.setItem(BOX_KEY, JSON.stringify(list)); } catch (e) { console.warn('No se pudo guardar la caja', e); } }
+function getBox(id) { return loadBoxes().find(b => b.id === id) || null; }
+function updateBox(box) {
+    const all = loadBoxes();
+    const i = all.findIndex(b => b.id === box.id);
+    if (i >= 0) all[i] = box; else all.push(box);
+    saveBoxes(all);
+}
+function removeBox(id) { saveBoxes(loadBoxes().filter(b => b.id !== id)); }
+
+function pendingBoxNotice() {
+    const list = loadBoxes().filter(b => b.packs.some(p => !p.opened));
+    if (!list.length) return null;
+    const box = mkEl('div', 'pending-boxes');
+    box.appendChild(mkEl('span', 'pending-title', list.length === 1 ? 'Tienes una caja a medias' : `Tienes ${list.length} cajas a medias`));
+    list.forEach(b => {
+        const btn = mkEl('button', 'pending-btn', `${b.setName} · ${b.packs.filter(p => p.opened).length}/${BOX_PACKS} abiertos · Continuar`);
+        btn.type = 'button';
+        btn.onclick = () => showBoxView(b.id);
+        box.appendChild(btn);
+    });
+    return box;
+}
+
+function bumpBoxHistory(boxId, value) {
+    const h = packHistory.find(e => e.boxId === boxId);
+    if (!h) return;
+    h.profit += value;
+    h.net = h.profit - h.cost;
+}
+
+async function buyBox() {
+    const cards = getCardsArr();
+    const set = currentSetInfo;
+    if (!cards || !set || !boxAvailable(set) || packOpenInProgress) return;
+    const cost = getBoxPrice(set);
+    if (getInventoryData().wallet < cost) {
+        alert(`¡Saldo insuficiente! La caja cuesta ${money2(cost)}.`);
+        return;
+    }
+    if (!confirm(`¿Comprar la booster box de ${set.name} (${BOX_PACKS} sobres) por ${money2(cost)}?`)) return;
+    updateWallet(-cost);
+    refreshUI();
+    const { packs, guarantees } = generateBoosterBox(cards, set.id);
+    const box = {
+        id: `${set.id}-${Date.now()}`,
+        setId: set.id,
+        setName: set.name,
+        logo: set.images?.logo || '',
+        cost,
+        packCost: cost / BOX_PACKS,
+        createdAt: Date.now(),
+        guarantees,
+        packs: packs.map(p => ({ ids: p.map(c => c.id), god: !!p.isGodPack, opened: false, value: 0, best: null, tiers: [] })),
+    };
+    updateBox(box);
+    packHistory.unshift({ cantidad: BOX_PACKS, setId: set.id, cost, profit: 0, net: -cost, box: true, boxId: box.id, godPack: false, date: new Date().toLocaleTimeString() });
+    if (packHistory.length > 20) packHistory.pop();
+    showBoxView(box.id, { intro: true });
+}
+
+async function ensureBoxCards(box) {
+    if (setSelector.value !== box.setId || !currentSetData) {
+        setSelector.value = box.setId;
+        await initSet();
+    }
+    const cards = getCardsArr();
+    if (!cards || setSelector.value !== box.setId) throw new Error('No se pudieron cargar las cartas de la colección');
+    return new Map(cards.map(c => [c.id, c]));
+}
+
+function boxLoading(text) {
+    packContainer.innerHTML = '';
+    const l = mkEl('div', 'bx-loading');
+    l.append(mkEl('div', 'loader'), mkEl('span', null, text));
+    packContainer.appendChild(l);
+}
+
+async function showBoxView(id, opts = {}) {
+    const box = getBox(id);
+    if (!box) { showStore(null); return; }
+    setActiveNav('nav-counter');
+    albumScreen.style.display = 'none';
+    shopScreen.style.display = 'none';
+    packContainer.style.display = 'flex';
+    window.scrollTo(0, 0);
+    try {
+        if (setSelector.value !== box.setId || !currentSetData) { boxLoading('Cargando la colección de la caja…'); await ensureBoxCards(box); }
+    } catch (e) {
+        showToast(`❌ ${e.message}`, 'warning');
+    }
+    renderBoxView(getBox(id) || box, opts);
+}
+
+function renderBoxView(box, opts = {}) {
+    if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+    flipNextCard = null;
+    packContainer.innerHTML = '';
+    const opened = box.packs.filter(p => p.opened);
+    const done = opened.length >= box.packs.length;
+    const nextIdx = box.packs.findIndex(p => !p.opened);
+
+    const view = mkEl('div', 'bx-view');
+    const stage = mkEl('div', 'bx-stage');
+    const crate = mkEl('div', `bx-crate${opts.intro ? ' is-sealed' : ''}`);
+    const lid = mkEl('div', 'bx-lid');
+    if (box.logo) { const img = document.createElement('img'); img.src = box.logo; img.alt = ''; lid.appendChild(img); }
+    else lid.appendChild(mkEl('span', 'bx-lid-name', box.setName));
+    const tray = mkEl('div', 'bx-tray');
+    box.packs.forEach((p, i) => {
+        const b = mkEl('button', `bx-pack${p.opened ? ' is-open' : ''}${i === nextIdx ? ' is-next' : ''}`);
+        b.type = 'button';
+        b.style.setProperty('--i', i);
+        if (!p.opened && box.logo) b.style.setProperty('--logo', `url("${box.logo}")`);
+        b.setAttribute('aria-label', p.opened ? `Sobre ${i + 1}: abierto` : `Abrir el sobre ${i + 1}`);
+        b.disabled = p.opened;
+        if (!p.opened) b.onclick = () => openBoxPack(box.id, i);
+        tray.appendChild(b);
+    });
+    crate.append(lid, tray);
+    if (opts.intro) {
+        crate.appendChild(mkEl('span', 'bx-wrap-sheen'));
+        setTimeout(() => crate.classList.remove('is-sealed'), 900);
+    }
+    stage.append(crate, mkEl('span', 'bx-hint', done ? 'Caja vacía' : 'Toca un sobre de la caja para sacarlo · los huecos ya están abiertos'));
+
+    // Panel
+    const panel = mkEl('aside', 'bx-panel');
+    panel.appendChild(mkEl('span', 'pr-kicker', `Booster box · ${box.setName}`));
+    if (done) panel.appendChild(mkEl('h2', 'bx-done-title', '¡Caja terminada!'));
+    const cnt = mkEl('div', 'bx-count');
+    cnt.append(mkEl('b', null, `${opened.length} / ${box.packs.length}`), mkEl('span', null, 'sobres abiertos'));
+    const bar = mkEl('div', 'bx-bar');
+    const fill = document.createElement('i');
+    fill.style.width = `${Math.round(opened.length / box.packs.length * 100)}%`;
+    bar.appendChild(fill);
+    panel.append(cnt, bar);
+
+    if (box.guarantees?.length) {
+        const g = mkEl('div', 'bx-block');
+        g.appendChild(mkEl('span', 'bx-block-title', 'Garantías de la caja'));
+        box.guarantees.forEach(gg => {
+            const n = opened.filter(p => (p.tiers || []).some(t => gg.tiers.includes(t))).length;
+            const line = mkEl('div', 'bx-line');
+            line.append(mkEl('span', null, gg.label), mkEl('b', n >= gg.min ? 'ok' : 'todo', `${n} / ${gg.min}`));
+            g.appendChild(line);
+        });
+        panel.appendChild(g);
+    }
+
+    const bests = opened.filter(p => p.best).map(p => p.best).sort((a, b) => b.price - a.price).slice(0, done ? 5 : 3);
+    if (bests.length) {
+        const b = mkEl('div', 'bx-block');
+        b.appendChild(mkEl('span', 'bx-block-title', done ? 'Mejores cartas de la caja' : 'Mejores cartas hasta ahora'));
+        bests.forEach(x => {
+            const line = mkEl('div', 'bx-line');
+            line.append(mkEl('span', null, x.name), mkEl('b', null, money2(x.price)));
+            b.appendChild(line);
+        });
+        panel.appendChild(b);
+    }
+    const gods = opened.filter(p => p.god).length;
+    if (gods) panel.appendChild(mkEl('div', 'bx-god', gods > 1 ? `✦ ${gods} GOD PACKS ✦` : '✦ GOD PACK ✦'));
+
+    const value = opened.reduce((a, p) => a + (p.value || 0), 0);
+    const totals = mkEl('div', 'bx-totals');
+    const v1 = mkEl('span', null, 'Valor sacado ');
+    v1.appendChild(mkEl('b', null, money2(value)));
+    const v2 = mkEl('span', null, 'Coste ');
+    v2.appendChild(mkEl('b', null, money2(box.cost)));
+    totals.append(v1, v2);
+    panel.appendChild(totals);
+    if (done) {
+        const net = value - box.cost;
+        panel.appendChild(mkEl('div', `bx-net ${net >= 0 ? 'pos' : 'neg'}`, `Neto ${net >= 0 ? '+' : '−'}${money2(Math.abs(net))}`));
+    }
+
+    const actions = mkEl('div', 'bx-actions');
+    if (!done) {
+        const next = mkEl('button', 'pr-btn pr-btn-big', 'Abrir siguiente sobre');
+        next.type = 'button';
+        next.onclick = () => openBoxPack(box.id);
+        const all = mkEl('button', 'pr-btn-ghost', 'Abrir todos (rápido)');
+        all.type = 'button';
+        all.onclick = () => openAllBox(box.id);
+        const later = mkEl('button', 'pr-btn-ghost', 'Seguir luego');
+        later.type = 'button';
+        later.onclick = () => showStore(null);
+        const row = mkEl('div', 'pr-multi');
+        row.append(all, later);
+        actions.append(next, row);
+    } else {
+        const album = mkEl('button', 'pr-btn-ghost', 'Ver álbum');
+        album.type = 'button';
+        album.onclick = () => viewAlbumBtn.click();
+        const store = mkEl('button', 'pr-btn pr-btn-big', 'Volver a la tienda');
+        store.type = 'button';
+        store.onclick = () => showStore(null);
+        actions.append(store, album);
+        // Caja terminada: se quita de "pendientes" y se marca en el historial
+        const h = packHistory.find(e => e.boxId === box.id);
+        if (h && gods) h.godPack = true;
+        removeBox(box.id);
+    }
+    panel.appendChild(actions);
+
+    view.append(stage, panel);
+    packContainer.appendChild(view);
+    updateOpenButton();
+    setSelector.disabled = false;
+}
+
+async function openBoxPack(id, idx) {
+    if (packOpenInProgress) return;
+    packOpenInProgress = true;
+    try {
+        const box = getBox(id);
+        if (!box) return;
+        if (idx == null) idx = box.packs.findIndex(p => !p.opened);
+        if (idx < 0 || box.packs[idx].opened) { renderBoxView(box); return; }
+        const cards = await ensureBoxCards(box);
+        const pk = box.packs[idx];
+        const pack = pk.ids.map(i => cards.get(i)).filter(Boolean);
+        if (pack.length !== pk.ids.length) throw new Error('Faltan cartas de este sobre en la colección');
+        setActiveNav('nav-counter');
+        packContainer.style.display = 'flex';
+        pk.opened = true;
+        pk.tiers = [...new Set(pack.map(cardTier).filter(Boolean))];
+        updateBox(box);
+        pack.isGodPack = pk.god;
+
+        boxLoading('Comprobando precios del sobre…');
+        await refreshCardPrices(pack);
+        await ensurePrices(pack);
+        currentPackProfit = 0;
+        openBtn.disabled = true;
+        setMultiButtonsEnabled(false);
+        renderPack(pack, {
+            cost: box.packCost,
+            box: {
+                nextLabel: () => {
+                    const b = getBox(id);
+                    const left = b ? b.packs.filter(p => !p.opened).length : 0;
+                    return left ? `Siguiente sobre (quedan ${left})` : 'Ver resumen de la caja';
+                },
+                onDone: ({ value, best }) => {
+                    const b = getBox(id);
+                    if (!b) return;
+                    b.packs[idx].value = value;
+                    b.packs[idx].best = { name: best.card.name, price: best.price, id: best.card.id };
+                    updateBox(b);
+                    bumpBoxHistory(id, value);
+                },
+                onNext: () => {
+                    const b = getBox(id);
+                    if (b && b.packs.some(p => !p.opened)) openBoxPack(id);
+                    else if (b) renderBoxView(b);
+                    else showStore(null);
+                },
+                onBack: () => { const b = getBox(id); if (b) renderBoxView(b); else showStore(null); },
+            },
+        });
+        if (window.matchMedia('(max-width: 680px)').matches) packContainer.scrollIntoView({ block: 'start' });
+    } catch (e) {
+        console.error(e);
+        showToast(`❌ ${e.message || 'No se pudo abrir el sobre'}`, 'warning');
+        const b = getBox(id);
+        if (b) renderBoxView(b);
+    } finally {
+        packOpenInProgress = false;
+    }
+}
+
+async function openAllBox(id) {
+    if (packOpenInProgress) return;
+    const box = getBox(id);
+    if (!box) return;
+    const rem = box.packs.filter(p => !p.opened);
+    if (!rem.length) return;
+    if (!confirm(`¿Abrir de golpe los ${rem.length} sobres que quedan en la caja?`)) return;
+    packOpenInProgress = true;
+    try {
+        const cards = await ensureBoxCards(box);
+        const all = rem.flatMap(p => p.ids.map(i => cards.get(i)).filter(Boolean));
+        boxLoading(`Comprobando precios de ${all.length} cartas…`);
+        await refreshCardPrices(all, { timeoutMs: 15000 });
+        await ensurePrices(all, { maxMs: 15000 });
+        let total = 0;
+        rem.forEach(p => {
+            const pc = p.ids.map(i => cards.get(i)).filter(Boolean);
+            let v = 0, best = null;
+            pc.forEach(c => {
+                const price = getBestPrice(c);
+                v += price;
+                addCardToInventory(c.id, price);
+                if (!best || price > best.price) best = { name: c.name, price, id: c.id };
+            });
+            p.opened = true;
+            p.value = v;
+            p.best = best;
+            p.tiers = [...new Set(pc.map(cardTier).filter(Boolean))];
+            total += v;
+        });
+        updateBox(box);
+        bumpBoxHistory(id, total);
+        refreshUI();
+        if (rem.some(p => p.god)) { sfx.play('epic'); showToast('✦ ¡Ha salido un GOD PACK en la caja! ✦', 'gold', 5000); }
+    } catch (e) {
+        console.error(e);
+        showToast(`❌ ${e.message || 'Error abriendo la caja'}`, 'warning');
+    } finally {
+        packOpenInProgress = false;
+    }
+    const b = getBox(id);
+    if (b) renderBoxView(b);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  GRADEO PSA: albarán de envío, laboratorio animado, cinta de gradeo
+//  múltiple y regradeo
+// ═══════════════════════════════════════════════════════════════════
+var GRADE_FEE = 15;
+function psaMult(g) {
+    if (g >= 10) return 10;
+    if (g === 9) return 3;
+    if (g === 8) return 1.5;
+    if (g === 7) return 1;
+    if (g === 6) return 0.85;
+    if (g === 5) return 0.7;
+    if (g === 4) return 0.5;
+    return 0.3;
+}
+var gradeLabel = g => (g >= 10 ? 'GEM MT' : g === 9 ? 'MINT' : g === 8 ? 'NM-MT' : g === 7 ? 'NM' : g === 6 ? 'EX-MT' : g === 5 ? 'EX' : g === 4 ? 'VG-EX' : 'GOOD');
+var gradeTier = g => (g >= 10 ? 'g10' : g === 9 ? 'g9' : g >= 7 ? 'g8' : 'glow');
+var SUB_LABELS = ['Centrado', 'Esquinas', 'Bordes', 'Superficie'];
+
+// Subnotas coherentes con la nota final (la más baja manda)
+function makeSubs(g) {
+    let vals;
+    if (g >= 10) vals = [10, 10, 10, Math.random() < 0.5 ? 10 : 9.5];
+    else {
+        const opts = [g, g + 0.5, g + 1].map(v => Math.min(10, v));
+        vals = [g, ...Array.from({ length: 3 }, () => opts[Math.floor(Math.random() * opts.length)])];
+    }
+    vals.sort(() => Math.random() - 0.5);
+    return SUB_LABELS.map((label, i) => ({ label, value: vals[i] }));
+}
+
+function cardPriceOf(card) {
+    const it = getInventoryData().owned_cards[card.id];
+    return it?.lastPrice || getBestPrice(card) || 0;
+}
+
+// ── Albarán de envío (sustituye al confirm del navegador) ─────────────
+function openShipForm(cards, opts = {}) {
+    document.querySelector('.ship-overlay')?.remove();
+    const total = cards.length * GRADE_FEE;
+    const ov = document.createElement('div');
+    ov.className = 'ship-overlay';
+    const form = document.createElement('div');
+    form.className = 'ship-form';
+    form.setAttribute('role', 'dialog');
+    const row = (a, b, cls) => `<div class="ship-row ${cls || ''}"><span>${a}</span><b>${b}</b></div>`;
+    const money = v => `$${(Number(v) || 0).toFixed(2)}`;
+    let body = '';
+    if (cards.length === 1) {
+        const c = cards[0];
+        const price = opts.price || cardPriceOf(c);
+        const qty = getInventoryData().owned_cards[c.id]?.quantity || 0;
+        body = row('Carta', `${escapeHtml(c.name)} #${escapeHtml(c.number || '')}`) +
+            row('Colección', escapeHtml(c.set?.name || '')) +
+            row('Copias tras el envío', Math.max(0, qty - 1)) +
+            `<div class="ship-block">${row('Valor actual', money(price))}${row('Si sale PSA 10 (x10)', money(price * 10), 'good')}${row('Si sale PSA 9 (x3)', money(price * 3))}${row('Si sale PSA 6 o menos', money(price * 0.85), 'bad')}</div>`;
+    } else {
+        const value = cards.reduce((a, c) => a + cardPriceOf(c), 0);
+        body = row('Cartas', cards.length) +
+            `<div class="ship-list">${cards.slice(0, 8).map(c => `<span>${escapeHtml(c.name)} <i>#${escapeHtml(c.number || '')}</i></span>`).join('')}${cards.length > 8 ? `<span>… y ${cards.length - 8} más</span>` : ''}</div>` +
+            `<div class="ship-block">${row('Valor actual', money(value))}${row('Si todas salen PSA 10', money(value * 10), 'good')}</div>`;
+    }
+    form.innerHTML = `
+        <div class="ship-head"><span>ALBARÁN DE ENVÍO</span><i>PSA</i></div>
+        ${body}
+        ${row(cards.length === 1 ? 'Tarifa de gradeo' : `Tarifa (${cards.length} × $${GRADE_FEE})`, money(total), 'big')}
+        <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar al laboratorio</button></div>
+        <span class="ship-note">Se envía 1 copia de cada carta · la nota sale de 4 subnotas</span>`;
+    ov.appendChild(form);
+    document.body.appendChild(ov);
+    const close = () => ov.remove();
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    form.querySelector('.ship-cancel').onclick = close;
+    form.querySelector('.ship-send').onclick = () => {
+        if (getInventoryData().wallet < total) { showToast(`Saldo insuficiente — necesitas ${money(total)}`, 'warning', 3000); return; }
+        close();
+        modalOverlay.style.display = 'none';
+        opts.onSend?.();
+        if (cards.length === 1) runGradeLab(cards[0]);
+        else runGradeConveyor(cards);
+    };
+    form.querySelector('.ship-send').focus();
+}
+
+function escapeHtml(t) {
+    return String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+// Gradea una carta con la lógica de siempre (gradeCard) y le añade las subnotas
+function gradeOne(card) {
+    const before = (getInventoryData().psa_cards || []).length;
+    const res = gradeCard(card);
+    if (!res?.success) return { ok: false, msg: res?.msg || 'No se pudo gradear' };
+    const data = getInventoryData();
+    const list = data.psa_cards || [];
+    const idx = list.length > before ? list.length - 1 : list.findIndex(s => s.cardId === card.id && !s.subs);
+    const slab = list[idx];
+    const subs = makeSubs(res.grade);
+    if (slab) { slab.subs = subs; saveInventoryData(data); }
+    return { ok: true, grade: res.grade, subs, idx, slab, price: slab?.basePrice ?? cardPriceOf(card) };
+}
+
+function sparkBurst(host, n, colors) {
+    const box = document.createElement('div');
+    box.className = 'lab-sparks';
+    for (let i = 0; i < n; i++) {
+        const sp = document.createElement('i');
+        const ang = Math.random() * Math.PI * 2, dist = 120 + Math.random() * 200;
+        sp.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+        sp.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+        sp.style.setProperty('--d', `${0.8 + Math.random() * 0.8}s`);
+        sp.style.background = colors[i % colors.length];
+        box.appendChild(sp);
+    }
+    host.appendChild(box);
+    setTimeout(() => box.remove(), 1800);
+}
+
+// ── Laboratorio: animación de una carta (gradeo o regradeo) ───────────
+function runGradeLab(card, opts = {}) {
+    const regrade = opts.regrade || null;      // { oldGrade, newGrade, improved, attemptsLeft }
+    let result;
+    if (regrade) result = { ok: true, grade: regrade.newGrade, subs: regrade.subs, price: regrade.basePrice };
+    else result = gradeOne(card);
+    if (!result.ok) { showToast(`❌ ${result.msg}`, 'warning'); return; }
+    refreshUI();
+    if (albumScreen.style.display === 'block') renderAlbum();
+
+    const g = result.grade;
+    const img = card.images?.large || card.images?.small || '';
+    const ov = document.createElement('div');
+    ov.className = `psa-lab ${regrade ? 'is-regrade' : ''} st-inspect`;
+    ov.innerHTML = `
+        <div class="lab-box">
+            <div class="lab-steps"><span class="s1">1 · Inspección</span><span class="s2">2 · Encapsulado</span><span class="s3">3 · La nota</span></div>
+            <div class="lab-scene">
+                <div class="lab-slab">
+                    <div class="lab-label">
+                        <div class="lab-label-text"><b></b><span></span><em></em></div>
+                        <div class="lab-label-grade"><small></small><strong>${regrade ? regrade.oldGrade : '?'}</strong></div>
+                    </div>
+                    <div class="lab-card" style="background-image:url('${img}')"></div>
+                </div>
+                <div class="lab-scan"></div>
+                <div class="lab-lupa"><i></i></div>
+            </div>
+            <div class="lab-subs">${result.subs.map(s => `<div class="lab-sub"><span>${s.label}</span><b>…</b></div>`).join('')}</div>
+            <div class="lab-result" hidden></div>
+            <button type="button" class="lab-skip">Saltar animación</button>
+        </div>`;
+    document.body.appendChild(ov);
+    const q = sel => ov.querySelector(sel);
+    if (regrade) q('.lab-steps .s1').textContent = '1 · Revisión';
+    q('.lab-label-text b').textContent = `${(card.set?.releaseDate || '').slice(0, 4)} ${card.set?.name || card.setName || ''}`.trim().toUpperCase();
+    q('.lab-label-text span').textContent = `${card.name}${card.number ? ` #${card.number}` : ''}`.toUpperCase();
+    q('.lab-label-text em').textContent = (card.rarity || '').toUpperCase();
+
+    const timers = [];
+    const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+    const subEls = [...ov.querySelectorAll('.lab-sub')];
+    let finished = false;
+
+    const showSub = i => { subEls[i].querySelector('b').textContent = result.subs[i].value; subEls[i].classList.add('on'); };
+    const reveal = () => {
+        if (finished) return;
+        finished = true;
+        timers.forEach(clearTimeout);
+        subEls.forEach((_, i) => showSub(i));
+        ov.classList.remove('st-inspect', 'st-encase');
+        ov.classList.add('st-encase', 'st-reveal', `lab-${gradeTier(g)}`);
+        q('.lab-label-grade strong').textContent = g;
+        q('.lab-label-grade small').textContent = gradeLabel(g);
+        q('.lab-skip').hidden = true;
+        if (g >= 10) { sfx.play('epic'); sparkBurst(q('.lab-scene'), 40, ['#FFE066', '#FFCB05', '#FFFFFF']); }
+        else if (g === 9) { sfx.play('rare'); sparkBurst(q('.lab-scene'), 18, ['#FFFFFF', '#CFD8FF']); }
+        else if (g >= 7) sfx.play('hit');
+        else sfx.play('place');
+
+        const price = result.price || 0;
+        const res = q('.lab-result');
+        let title;
+        if (regrade) title = regrade.improved ? `¡Sube a PSA ${g}!` : `Se mantiene en PSA ${g}`;
+        else title = g >= 10 ? '¡PSA 10!' : `PSA ${g}`;
+        res.innerHTML = `
+            <span class="lab-title">${title}</span>
+            <span class="lab-value">$${price.toFixed(2)} → <b>$${(price * psaMult(g)).toFixed(2)}</b></span>
+            ${regrade ? `<span class="lab-note">${regrade.attemptsLeft === 1 ? 'Te queda 1 regradeo' : regrade.attemptsLeft ? `Te quedan ${regrade.attemptsLeft} regradeos` : 'Ya no quedan regradeos'}</span>` : ''}
+            <div class="lab-actions"><button type="button" class="lab-again">${regrade ? 'Cerrar' : 'Gradear otra'}</button><button type="button" class="lab-vault">Ver en la Cámara</button></div>`;
+        res.hidden = false;
+        res.querySelector('.lab-again').onclick = () => ov.remove();
+        res.querySelector('.lab-vault').onclick = () => {
+            ov.remove();
+            activeAlbum = 'psa';
+            viewAlbumBtn.click();
+        };
+    };
+
+    // Línea de tiempo: inspección (subnotas) → encapsulado → tragaperras de la nota
+    sfx.play('flip');
+    result.subs.forEach((_, i) => at(600 + i * 550, () => showSub(i)));
+    at(2900, () => { ov.classList.remove('st-inspect'); ov.classList.add('st-encase'); sfx.play('place'); });
+    at(4100, () => {
+        const strong = q('.lab-label-grade strong');
+        ov.classList.add('st-roll');
+        let n = 0;
+        const iv = setInterval(() => { strong.textContent = 1 + Math.floor(Math.random() * 10); if (++n > 12) clearInterval(iv); }, 70);
+        timers.push(iv);
+    });
+    at(5100, reveal);
+    q('.lab-skip').onclick = reveal;
+    ov.addEventListener('click', e => { if (e.target === ov && finished) ov.remove(); });
+}
+
+// ── Gradeo múltiple: cinta transportadora ─────────────────────────────
+function runGradeConveyor(cards) {
+    const results = cards.map(c => ({ card: c, valueBefore: cardPriceOf(c), ...gradeOne(c) })).filter(r => r.ok);
+    refreshUI();
+    if (albumScreen.style.display === 'block') renderAlbum();
+    if (!results.length) { showToast('❌ No se pudo gradear ninguna carta', 'warning'); return; }
+    showConveyor(results, {});
+}
+
+// results: { card, grade, price (precio base), valueBefore, oldGrade?, improved? }
+function showConveyor(results, opts = {}) {
+    const regrade = !!opts.regrade;
+
+    const ov = document.createElement('div');
+    ov.className = 'psa-belt';
+    ov.innerHTML = `
+        <div class="belt-head">
+            <div><span class="belt-kicker">${regrade ? 'REVISIÓN PSA · REGRADEO' : 'LABORATORIO PSA'}</span><h2 class="belt-title"></h2></div>
+            <div class="belt-chips"><span class="c10">PSA 10 · <b>0</b></span><span class="c9">PSA 9 · <b>0</b></span><span class="c8">PSA 7–8 · <b>0</b></span><span class="clow">≤ 6 · <b>0</b></span></div>
+            <button type="button" class="belt-skip">Saltar al resumen</button>
+        </div>
+        <div class="belt-stage"><div class="belt-track"></div><div class="belt-band"></div></div>
+        <div class="belt-summary" hidden></div>`;
+    document.body.appendChild(ov);
+    const track = ov.querySelector('.belt-track');
+    const title = ov.querySelector('.belt-title');
+    const counts = { c10: 0, c9: 0, c8: 0, clow: 0 };
+    let i = 0, timer = null, done = false;
+
+    const slabEl = (r, hidden) => {
+        const el = document.createElement('div');
+        el.className = `belt-slab ${hidden ? '' : gradeTier(r.grade)}${!hidden && regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
+        const shown = hidden ? (regrade ? r.oldGrade : '?') : r.grade;
+        el.innerHTML = `<div class="belt-label"><span></span><b>${shown}</b></div><div class="belt-img" style="background-image:url('${r.card.images?.small || ''}')"></div>${regrade && !hidden ? `<i class="belt-delta">${r.improved ? `▲ ${r.oldGrade} → ${r.grade}` : `= ${r.grade}`}</i>` : ''}`;
+        el.querySelector('.belt-label span').textContent = r.card.name.toUpperCase();
+        return el;
+    };
+    const bump = g => {
+        const k = g >= 10 ? 'c10' : g === 9 ? 'c9' : g >= 7 ? 'c8' : 'clow';
+        counts[k]++;
+        ov.querySelector(`.${k} b`).textContent = counts[k];
+    };
+    const step = () => {
+        if (done) return;
+        if (i >= results.length) { setTimeout(summary, 900); return; }
+        const r = results[i++];
+        const noun = regrade ? (results.length === 1 ? 'slab' : 'slabs') : (results.length === 1 ? 'carta' : 'cartas');
+        title.textContent = `${regrade ? 'Revisando' : 'Gradeando'} ${results.length} ${noun} · ${i} / ${results.length}`;
+        const el = slabEl(r, true);
+        track.appendChild(el);
+        while (track.children.length > 7) track.firstElementChild.remove();
+        setTimeout(() => {
+            if (done) return;
+            el.className = `belt-slab ${gradeTier(r.grade)} is-in${regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
+            el.querySelector('.belt-label b').textContent = r.grade;
+            if (regrade) {
+                const d = document.createElement('i');
+                d.className = 'belt-delta';
+                d.textContent = r.improved ? `▲ ${r.oldGrade} → ${r.grade}` : `= ${r.grade}`;
+                el.appendChild(d);
+            }
+            bump(r.grade);
+            const big = regrade ? r.improved : r.grade >= 10;
+            if (r.grade >= 10 && (!regrade || r.improved)) { sfx.play('epic'); sparkBurst(el, 22, ['#FFE066', '#FFCB05', '#FFF']); }
+            else if (regrade && r.improved) sfx.play('rare');
+            else if (!regrade && r.grade === 9) sfx.play('rare');
+            else sfx.play('flip');
+            el.dataset.big = big ? '1' : '';
+        }, 380);
+        timer = setTimeout(step, (regrade ? r.improved : r.grade >= 10) ? 1700 : 850);
+    };
+    const summary = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        ov.classList.add('is-done');
+        ov.querySelector('.belt-skip').hidden = true;
+        const ups = results.filter(r => r.improved).length;
+        title.textContent = regrade
+            ? `${results.length} slab${results.length === 1 ? '' : 's'} revisado${results.length === 1 ? '' : 's'} · ${ups} ${ups === 1 ? 'sube' : 'suben'} de nota`
+            : `${results.length} cartas gradeadas`;
+        const sorted = [...results].sort((a, b) => (regrade ? (b.improved - a.improved) : 0) || b.grade - a.grade || b.price - a.price);
+        const before = results.reduce((a, r) => a + (r.valueBefore || 0), 0);
+        const after = results.reduce((a, r) => a + (r.price || 0) * psaMult(r.grade), 0);
+        const avg = results.reduce((a, r) => a + r.grade, 0) / results.length;
+        Object.keys(counts).forEach(k => { counts[k] = 0; });
+        results.forEach(r => bump(r.grade));
+        const sum = ov.querySelector('.belt-summary');
+        sum.innerHTML = `
+            <div class="belt-grid"></div>
+            <div class="belt-foot">
+                <span>Nota media <b>${avg.toFixed(1)}</b></span>
+                <span>Valor <b>$${before.toFixed(2)}</b> → <b class="up">$${after.toFixed(2)}</b></span>
+                <div class="belt-actions"><button type="button" class="belt-close">Cerrar</button><button type="button" class="belt-vault">Ver en la Cámara</button></div>
+            </div>`;
+        const grid = sum.querySelector('.belt-grid');
+        sorted.forEach(r => grid.appendChild(slabEl(r, false)));
+        ov.querySelector('.belt-stage').hidden = true;
+        sum.hidden = false;
+        sum.querySelector('.belt-close').onclick = () => ov.remove();
+        sum.querySelector('.belt-vault').onclick = () => { ov.remove(); activeAlbum = 'psa'; viewAlbumBtn.click(); };
+    };
+    ov.querySelector('.belt-skip').onclick = summary;
+    step();
+}
+
+// ── Regradeo de un slab ───────────────────────────────────────────────
+function openRegradeForm(index) {
+    const data = getInventoryData();
+    const slab = data.psa_cards[index];
+    if (!slab) return;
+    const attempts = slab.attempts || 1;
+    if (attempts >= 3) { showToast('Este slab ya no tiene regradeos', 'warning'); return; }
+    if (slab.grade >= 10) { showToast('Este slab ya tiene la nota máxima (PSA 10)', 'gold'); return; }
+    document.querySelector('.ship-overlay')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'ship-overlay';
+    ov.innerHTML = `
+        <div class="ship-form" role="dialog">
+            <div class="ship-head"><span>SOLICITUD DE REGRADEO</span><i>PSA</i></div>
+            <div class="ship-row"><span>Carta</span><b></b></div>
+            <div class="ship-row"><span>Nota actual</span><b>PSA ${slab.grade}</b></div>
+            <div class="ship-row"><span>Regradeos usados</span><b>${attempts - 1} / 2</b></div>
+            <div class="ship-block"><div class="ship-row"><span>Si sube la nota</span><b>se actualiza</b></div><div class="ship-row"><span>Si no sube</span><b>se queda igual</b></div></div>
+            <div class="ship-row big"><span>Tarifa</span><b>$${GRADE_FEE.toFixed(2)}</b></div>
+            <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar a revisión</button></div>
+        </div>`;
+    ov.querySelector('.ship-row b').textContent = slab.cardDetails?.name || '';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+    ov.querySelector('.ship-cancel').onclick = () => ov.remove();
+    ov.querySelector('.ship-send').onclick = () => {
+        const d = getInventoryData();
+        const s = d.psa_cards[index];
+        if (d.wallet < GRADE_FEE) { showToast(`Saldo insuficiente — necesitas $${GRADE_FEE.toFixed(2)}`, 'warning'); return; }
+        d.wallet -= GRADE_FEE;
+        s.attempts = (s.attempts || 1) + 1;
+        // Mismas probabilidades que antes; solo se actualiza si mejora
+        const rand = Math.random() * 100;
+        let rolled;
+        if (rand > 90) rolled = 10;
+        else if (rand > 70) rolled = 9;
+        else if (rand > 40) rolled = 8;
+        else rolled = Math.floor(Math.random() * 7) + 1;
+        const oldGrade = s.grade;
+        const improved = rolled > oldGrade;
+        if (improved) { s.grade = rolled; s.subs = makeSubs(rolled); }
+        else if (!s.subs) s.subs = makeSubs(oldGrade);
+        saveInventoryData(d);
+        ov.remove();
+        modalOverlay.style.display = 'none';
+        if (typeof removePSAParticles === 'function') removePSAParticles();
+        runGradeLab(s.cardDetails, { regrade: { oldGrade, newGrade: s.grade, improved, attemptsLeft: 3 - s.attempts, subs: s.subs, basePrice: s.basePrice } });
+    };
+}
+
+// ── Cámara PSA: vitrina con baldas iluminadas ─────────────────────────
+function renderVitrine(slabs, data, orderType) {
+    albumGrid.innerHTML = '';
+    const cab = document.createElement('div');
+    cab.className = 'vitrine';
+    if (!slabs.length) {
+        const p = document.createElement('p');
+        p.className = 'vitrine-empty';
+        p.textContent = (data.psa_cards || []).length
+            ? 'No hay slabs con este filtro.'
+            : 'Tu vitrina está vacía. Amplía una carta del álbum y pulsa "Enviar a PSA" para gradear la primera.';
+        cab.appendChild(p);
+        albumGrid.appendChild(cab);
+        return;
+    }
+    const shelf = (label, cls, list) => {
+        const sh = document.createElement('section');
+        sh.className = `vitrine-shelf ${cls}`;
+        if (label) {
+            const tag = document.createElement('span');
+            tag.className = 'vitrine-tag';
+            tag.textContent = label;
+            sh.appendChild(tag);
+        }
+        const row = document.createElement('div');
+        row.className = 'vitrine-row';
+        list.forEach(slab => {
+            const idx = data.psa_cards.indexOf(slab);
+            const el = createPSASlot(slab.cardDetails, slab, idx);
+            el.classList.add(`vit-${gradeTier(slab.grade)}`);
+            const spot = document.createElement('div');
+            spot.className = 'vitrine-item';
+            spot.appendChild(el);
+            row.appendChild(spot);
+        });
+        const plank = document.createElement('div');
+        plank.className = 'vitrine-plank';
+        sh.append(row, plank);
+        cab.appendChild(sh);
+    };
+
+    if (orderType === 'grade-desc' || orderType === 'grade-asc') {
+        // Una balda por nota: cuanto más nota, más arriba (o al revés si se elige)
+        const groups = [
+            { key: 'g10', label: 'BALDA DE HONOR · PSA 10', test: s => s.grade >= 10 },
+            { key: 'g9', label: 'PSA 9', test: s => s.grade === 9 },
+            { key: 'g8', label: 'PSA 8', test: s => s.grade === 8 },
+            { key: 'g7', label: 'PSA 7', test: s => s.grade === 7 },
+            { key: 'glow', label: 'PSA 6 O MENOS', test: s => s.grade <= 6 },
+        ];
+        if (orderType === 'grade-asc') groups.reverse();
+        groups.forEach(gr => {
+            const list = slabs.filter(gr.test).sort((a, b) => b.basePrice * psaMult(b.grade) - a.basePrice * psaMult(a.grade));
+            if (list.length) shelf(`${gr.label} · ${list.length}`, `shelf-${gr.key}`, list);
+        });
+    } else {
+        // Orden libre: se reparten por baldas en el orden elegido
+        const per = Math.max(2, Math.floor(((albumGrid.clientWidth || 1000) - 60) / 168));
+        for (let i = 0; i < slabs.length; i += per) shelf(i === 0 ? ({ 'price-desc': 'POR PRECIO', 'price-asc': 'POR PRECIO (MENOR)', recent: 'MÁS RECIENTES', roi: 'MÁS RENTABLES' }[orderType] || '') : '', 'shelf-free', slabs.slice(i, i + per));
+    }
+    albumGrid.appendChild(cab);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  FICHA DEL SLAB (holográfica) y CASA DE SUBASTAS
+// ═══════════════════════════════════════════════════════════════════
+window.openZoomPSA = function(card, slab, index) { openSlabSheet(index); };
+window.handleAuctionPSA = function(index) { openAuctionCatalog(index); };
+
+var slabEsc = null;
+function closeSlabSheet() {
+    document.querySelector('.slab-ov')?.remove();
+    if (slabEsc) { document.removeEventListener('keydown', slabEsc); slabEsc = null; }
+}
+
+function openSlabSheet(index) {
+    closeSlabSheet();
+    const data = getInventoryData();
+    const slab = data.psa_cards?.[index];
+    if (!slab) return;
+    // Los slabs antiguos no tenían subnotas: se crean una vez y se guardan
+    if (!slab.subs) { slab.subs = makeSubs(slab.grade); saveInventoryData(data); }
+    const c = slab.cardDetails || {};
+    const g = slab.grade;
+    const tier = gradeTier(g);
+    const value = slab.basePrice * psaMult(g);
+    const attempts = slab.attempts || 1;
+    const canRegrade = attempts < 3 && g < 10;
+
+    const ov = document.createElement('div');
+    ov.className = `slab-ov slab-${tier}`;
+    ov.innerHTML = `
+        <div class="slab-rays"></div>
+        <div class="slab-dots"></div>
+        <div class="slab-stage">
+            <div class="slab-3d">
+                <div class="slab-label">
+                    <div class="slab-label-text"><b></b><span></span><em></em></div>
+                    <div class="slab-label-grade"><small>${gradeLabel(g)}</small><strong>${g}</strong></div>
+                </div>
+                <div class="slab-window">
+                    <div class="slab-card" style="background-image:url('${c.images?.large || c.images?.small || ''}')"></div>
+                    <div class="slab-holo"></div>
+                    <div class="slab-sparkle"></div>
+                </div>
+                <div class="slab-glare"></div>
+            </div>
+            <span class="slab-hint">${window.matchMedia('(pointer: coarse)').matches ? 'Desliza el dedo para girar el slab' : 'Mueve el ratón para girar el slab'}</span>
+        </div>
+        <aside class="slab-panel" role="dialog" aria-label="Ficha del slab">
+            <div class="slab-badges"><span class="slab-badge">PSA ${g} · ${gradeLabel(g)}</span><span class="slab-cert">CERT #${slab.certNumber || '—'}</span></div>
+            <h2 class="slab-name"></h2>
+            <span class="slab-set"></span>
+            <div class="slab-subs">${slab.subs.map(s => `<div class="slab-sub"><div><span>${s.label}</span><b>${s.value}</b></div><i><u style="width:${Math.round(s.value * 10)}%"></u></i></div>`).join('')}</div>
+            <div class="slab-value"><span>Valor estimado <small>($${slab.basePrice.toFixed(2)} × ${psaMult(g)})</small></span><b>$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
+            <div class="slab-regrades"><span>Regradeos</span>${[1, 2].map(n => `<i class="${attempts - 1 >= n ? 'used' : ''}"></i>`).join('')}<small>${g >= 10 ? 'nota máxima, no hace falta' : attempts >= 3 ? 'sin regradeos' : `te ${3 - attempts === 1 ? 'queda 1' : 'quedan 2'}`}</small></div>
+            <button type="button" class="slab-auction">Subastar carta</button>
+            <button type="button" class="slab-regrade" ${canRegrade ? '' : 'disabled'}>${g >= 10 ? 'Regradear · no disponible en PSA 10' : attempts >= 3 ? 'Regradear · sin intentos' : 'Regradear · $15'}</button>
+            <button type="button" class="slab-close">Cerrar</button>
+        </aside>`;
+    document.body.appendChild(ov);
+    ov.querySelector('.slab-name').textContent = c.name || '';
+    ov.querySelector('.slab-set').textContent = [c.setName || c.set?.name, c.rarity].filter(Boolean).join(' · ');
+    ov.querySelector('.slab-label-text b').textContent = (c.setName || c.set?.name || '').toUpperCase();
+    ov.querySelector('.slab-label-text span').textContent = `${c.name || ''}${c.number ? ` #${c.number}` : ''}`.toUpperCase();
+    ov.querySelector('.slab-label-text em').textContent = `CERT ${slab.certNumber || ''}`;
+
+    // Chispas flotando alrededor (solo 9 y 10)
+    if (g >= 9) {
+        const dots = ov.querySelector('.slab-dots');
+        for (let i = 0; i < (g >= 10 ? 26 : 14); i++) {
+            const d = document.createElement('i');
+            d.style.left = `${Math.random() * 100}%`;
+            d.style.top = `${Math.random() * 100}%`;
+            d.style.setProperty('--s', `${3 + Math.random() * 5}px`);
+            d.style.setProperty('--t', `${3 + Math.random() * 4}s`);
+            d.style.animationDelay = `${-Math.random() * 6}s`;
+            dots.appendChild(d);
+        }
+    }
+
+    // Inclinación 3D + capa holográfica que sigue al ratón o al dedo
+    const card3d = ov.querySelector('.slab-3d');
+    const stage = ov.querySelector('.slab-stage');
+    const move = (x, y) => {
+        const r = stage.getBoundingClientRect();
+        const nx = Math.min(1, Math.max(0, (x - r.left) / r.width));
+        const ny = Math.min(1, Math.max(0, (y - r.top) / r.height));
+        card3d.style.setProperty('--ry', `${(nx - 0.5) * 30}deg`);
+        card3d.style.setProperty('--rx', `${(0.5 - ny) * 22}deg`);
+        card3d.style.setProperty('--mx', `${nx * 100}%`);
+        card3d.style.setProperty('--my', `${ny * 100}%`);
+    };
+    ov.addEventListener('pointermove', e => move(e.clientX, e.clientY));
+    ov.addEventListener('pointerleave', () => ['--ry', '--rx', '--mx', '--my'].forEach(v => card3d.style.removeProperty(v)));
+
+    ov.addEventListener('click', e => { if (e.target === ov || e.target.classList.contains('slab-stage')) closeSlabSheet(); });
+    ov.querySelector('.slab-close').onclick = closeSlabSheet;
+    ov.querySelector('.slab-auction').onclick = () => { closeSlabSheet(); openAuctionCatalog(index); };
+    ov.querySelector('.slab-regrade').onclick = () => { if (!canRegrade) return; closeSlabSheet(); openRegradeForm(index); };
+    slabEsc = e => { if (e.key === 'Escape') closeSlabSheet(); };
+    document.addEventListener('keydown', slabEsc);
+    if (g >= 10) sfx.play('rare');
+}
+
+// ── Ficha de subasta (catálogo) ───────────────────────────────────────
+var lotCounter = Math.floor(Math.random() * 80) + 10;
+function openAuctionCatalog(index) {
+    const data = getInventoryData();
+    const slab = data.psa_cards?.[index];
+    if (!slab) return;
+    const c = slab.cardDetails || {};
+    const value = slab.basePrice * psaMult(slab.grade);
+    const lot = ++lotCounter;
+    const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    document.querySelector('.ship-overlay')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'ship-overlay';
+    ov.innerHTML = `
+        <div class="auc-catalog" role="dialog" aria-label="Ficha de subasta">
+            <div class="auc-cat-side">
+                <span class="auc-lot">LOTE Nº ${String(lot).padStart(3, '0')}</span>
+                <div class="auc-mini ${gradeTier(slab.grade)}"><div class="auc-mini-label"><span></span><b>${slab.grade}</b></div><div class="auc-mini-img" style="background-image:url('${c.images?.small || ''}')"></div></div>
+            </div>
+            <div class="auc-cat-main">
+                <span class="auc-house">CASA DE SUBASTAS POKEVAULT</span>
+                <h2 class="auc-title"></h2>
+                <div class="auc-prices"><div><span>Precio de salida</span><b>${money(value * 0.7)}</b></div><div><span>Estimación</span><b>${money(value * 0.9)} – ${money(value * 1.2)}</b></div></div>
+                <div class="auc-odds">
+                    <span class="auc-odds-title">CÓMO PUEDE TERMINAR</span>
+                    <div class="auc-odd"><b>70 %</b><i><u style="width:70%"></u></i><span>Precio normal (90–120 %)</span></div>
+                    <div class="auc-odd bad"><b>25 %</b><i><u style="width:25%"></u></i><span>Por debajo (70–90 %)</span></div>
+                    <div class="auc-odd good"><b>5 %</b><i><u style="width:5%"></u></i><span>Guerra de pujas (~x2)</span></div>
+                </div>
+                <span class="auc-warn">Una vez empieza la subasta no se puede cancelar: la carta sale de tu Cámara.</span>
+                <div class="auc-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="auc-start">Empezar subasta</button></div>
+            </div>
+        </div>`;
+    ov.querySelector('.auc-title').textContent = `${c.name || ''} · PSA ${slab.grade}`;
+    ov.querySelector('.auc-mini-label span').textContent = (c.name || '').toUpperCase();
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+    ov.querySelector('.ship-cancel').onclick = () => ov.remove();
+    ov.querySelector('.auc-start').onclick = () => { ov.remove(); runAuction(index, lot); };
+    ov.querySelector('.auc-start').focus();
+}
+
+// ── Casa de subastas ──────────────────────────────────────────────────
+var BIDDERS = ['Coleccionista_MAD', 'KantoVault', 'RetroCards_BCN', 'PikaInvest', 'SlabHunter', 'Trainer_99', 'HoloKing', 'GemMintGuy', 'VintageVLC', 'CardShark_SEV', 'NeoCollector', 'MewtwoFan'];
+var BIDDER_COLORS = ['#FFD54A', '#9CC4E4', '#E79BE0', '#7EE0A1', '#F2A65A', '#C9B8FF', '#FF9C9C', '#A6E3E9'];
+
+function runAuction(index, lot) {
+    const data = getInventoryData();
+    const slab = data.psa_cards?.[index];
+    if (!slab) return;
+    const c = slab.cardDetails || {};
+    const value = slab.basePrice * psaMult(slab.grade);
+
+    // Resultado (mismas probabilidades que antes)
+    const roll = Math.random();
+    let outcome, factor;
+    if (roll < 0.05) { outcome = 'jackpot'; factor = 1.8 + Math.random() * 0.4; }
+    else if (roll < 0.30) { outcome = 'bajo'; factor = 0.7 + Math.random() * 0.2; }
+    else { outcome = 'normal'; factor = 0.9 + Math.random() * 0.3; }
+    const finalBid = Math.round(value * factor * 100) / 100;
+
+    // La subasta es irrevocable: se quita el slab y se cobra ya (así no se pierde si se cierra la página)
+    data.psa_cards.splice(index, 1);
+    data.wallet += finalBid;
+    saveInventoryData(data);
+    refreshUI();
+    if (albumScreen.style.display === 'block') renderAlbum();
+
+    // Pujas que suben desde el precio de salida hasta el final
+    const start = value * 0.7;
+    const nBids = outcome === 'jackpot' ? 14 : outcome === 'bajo' ? 6 : 9;
+    const nPeople = Math.min(BIDDERS.length, outcome === 'jackpot' ? 6 : outcome === 'bajo' ? 3 : 4);
+    const people = [...BIDDERS].sort(() => Math.random() - 0.5).slice(0, nPeople).map((n, i) => ({ n, p: String(Math.floor(Math.random() * 40) + 1).padStart(2, '0'), c: BIDDER_COLORS[i % BIDDER_COLORS.length] }));
+    const bids = [];
+    let last = -1;
+    for (let i = 1; i <= nBids; i++) {
+        const t = i / nBids;
+        const amount = i === nBids ? finalBid : start + (finalBid - start) * Math.pow(t, outcome === 'jackpot' ? 1.6 : 1) * (0.94 + Math.random() * 0.06);
+        let who;
+        do { who = Math.floor(Math.random() * people.length); } while (who === last && people.length > 1);
+        last = who;
+        bids.push({ ...people[who], amount });
+    }
+    const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const ov = document.createElement('div');
+    ov.className = 'auc-ov';
+    ov.innerHTML = `
+        <div class="auc-room">
+            <div class="auc-spot"></div>
+            <span class="auc-kicker">EN CURSO · LOTE Nº ${String(lot).padStart(3, '0')}</span>
+            <div class="auc-slab ${gradeTier(slab.grade)}"><div class="auc-mini-label"><span></span><b>${slab.grade}</b></div><div class="auc-mini-img" style="background-image:url('${c.images?.large || c.images?.small || ''}')"></div></div>
+            <div class="auc-pedestal"></div>
+            <div class="auc-board">
+                <div><span>PUJA ACTUAL</span><strong class="auc-current">${money(start)}</strong></div>
+                <div class="auc-ring"><div><b class="auc-secs">8</b></div></div>
+            </div>
+            <span class="auc-call"></span>
+            <div class="auc-feed"></div>
+            <button type="button" class="auc-skip">Saltar al resultado</button>
+        </div>`;
+    ov.querySelector('.auc-slab .auc-mini-label span').textContent = (c.name || '').toUpperCase();
+    document.body.appendChild(ov);
+
+    const cur = ov.querySelector('.auc-current');
+    const feed = ov.querySelector('.auc-feed');
+    const ring = ov.querySelector('.auc-ring');
+    const secs = ov.querySelector('.auc-secs');
+    const call = ov.querySelector('.auc-call');
+    const timers = [];
+    let done = false;
+    const DURATION = 8000;
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = () => {
+        const left = Math.max(0, DURATION - (performance.now() - t0));
+        ring.style.setProperty('--p', `${(left / DURATION) * 100}%`);
+        secs.textContent = Math.ceil(left / 1000);
+        if (left > 0 && !done) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    bids.forEach((b, i) => {
+        timers.push(setTimeout(() => {
+            if (done) return;
+            cur.textContent = money(b.amount);
+            cur.classList.remove('bump'); void cur.offsetWidth; cur.classList.add('bump');
+            const row = document.createElement('div');
+            row.className = 'auc-bid';
+            row.innerHTML = `<span class="auc-av" style="background:${b.c}">${b.n[0]}</span><span class="auc-who"><b></b> · paleta ${b.p}</span><strong>${money(b.amount)}</strong>`;
+            row.querySelector('.auc-who b').textContent = b.n;
+            feed.prepend(row);
+            while (feed.children.length > 5) feed.lastElementChild.remove();
+            sfx.play('place');
+        }, 400 + (i * (DURATION - 2200)) / nBids));
+    });
+    timers.push(setTimeout(() => { if (!done) call.textContent = 'A la una…'; }, DURATION - 1600));
+    timers.push(setTimeout(() => { if (!done) call.textContent = 'A las dos…'; }, DURATION - 800));
+    timers.push(setTimeout(() => finish(), DURATION));
+
+    function finish() {
+        if (done) return;
+        done = true;
+        timers.forEach(clearTimeout);
+        cancelAnimationFrame(raf);
+        sfx.play(outcome === 'jackpot' ? 'epic' : 'hit');
+        const sold = outcome !== 'bajo';
+        const factorTxt = `x${factor.toFixed(1)}`;
+        const tag = outcome === 'jackpot' ? `Guerra de pujas · ${factorTxt} sobre el valor`
+            : outcome === 'bajo' ? `Por debajo del valor · ${factorTxt}` : `Precio de mercado · ${factorTxt}`;
+        ov.innerHTML = `
+            <div class="auc-result-wrap">
+                <span class="auc-kicker">RESULTADO</span>
+                <div class="auc-result ${outcome}">
+                    <div class="auc-stamp">${sold ? '¡ADJUDICADO!' : 'VENDIDO'}</div>
+                    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true" class="auc-gavel"><rect x="10" y="14" width="30" height="16" rx="3" transform="rotate(-35 25 22)" fill="#6A4A30"/><rect x="26" y="26" width="6" height="30" rx="3" transform="rotate(-35 29 41)" fill="#8C6A44"/><rect x="34" y="52" width="24" height="6" rx="2" fill="#3B271A"/></svg>
+                    <span class="auc-sold-line"></span>
+                    <strong class="auc-final">${money(finalBid)}</strong>
+                    <span class="auc-tag">${tag}</span>
+                    <div class="auc-meta"><span>Valor estimado ${money(value)}</span><span>${nBids} pujas · ${nPeople} postores</span></div>
+                    <div class="auc-actions"><button type="button" class="auc-back">Volver a la Cámara</button><button type="button" class="auc-more">Subastar otra</button></div>
+                </div>
+            </div>`;
+        ov.querySelector('.auc-sold-line').textContent = `${c.name || ''} · PSA ${slab.grade} vendido por`;
+        if (outcome === 'jackpot') sparkBurst(ov.querySelector('.auc-result'), 30, ['#FFE066', '#7EE0A1', '#FFF']);
+        const back = () => {
+            ov.remove();
+            activeAlbum = 'psa';
+            if (albumScreen.style.display === 'block') renderAlbum(); else viewAlbumBtn.click();
+        };
+        ov.querySelector('.auc-back').onclick = back;
+        ov.querySelector('.auc-more').onclick = back;
+    }
+    ov.querySelector('.auc-skip').onclick = finish;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  INSTALAR COMO APLICACIÓN (PWA)
+// ═══════════════════════════════════════════════════════════════════
+(() => {
+    const btn = document.getElementById('install-btn');
+    const standalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    let deferred = null;
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW no registrado', err)));
+    }
+    if (!btn || standalone()) return;
+
+    // Chrome / Edge / Android: el navegador avisa cuando se puede instalar
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferred = e;
+        btn.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => {
+        btn.hidden = true;
+        deferred = null;
+        showToast('📲 PokeVault instalada: ya la tienes con su icono', 'gold', 4000);
+    });
+    // iPhone / iPad: no hay aviso automático, se explica cómo hacerlo desde Safari
+    if (isIOS) btn.hidden = false;
+
+    btn.addEventListener('click', async () => {
+        if (deferred) {
+            deferred.prompt();
+            const choice = await deferred.userChoice.catch(() => null);
+            if (choice?.outcome === 'accepted') btn.hidden = true;
+            deferred = null;
+            return;
+        }
+        showInstallHelp(isIOS);
+    });
+
+    function showInstallHelp(ios) {
+        document.querySelector('.ship-overlay')?.remove();
+        const ov = document.createElement('div');
+        ov.className = 'ship-overlay';
+        ov.innerHTML = `
+            <div class="install-sheet" role="dialog" aria-label="Instalar PokeVault">
+                <img src="icons/icon-192.png" alt="" width="72" height="72">
+                <h2>Instala PokeVault</h2>
+                ${ios ? `<ol>
+                    <li>Abre esta página en <b>Safari</b>.</li>
+                    <li>Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li>
+                    <li>Elige <b>"Añadir a pantalla de inicio"</b> y pulsa <b>Añadir</b>.</li>
+                </ol>` : `<p>Abre el menú del navegador (⋮) y elige <b>"Instalar aplicación"</b> o <b>"Añadir a pantalla de inicio"</b>.</p>`}
+                <p class="install-note">Tendrás PokeVault con su icono y a pantalla completa. En iPhone, la app instalada guarda su propia partida, separada de la de Safari.</p>
+                <button type="button" class="install-ok">Entendido</button>
+            </div>`;
+        document.body.appendChild(ov);
+        ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+        ov.querySelector('.install-ok').onclick = () => ov.remove();
+    }
+})();
