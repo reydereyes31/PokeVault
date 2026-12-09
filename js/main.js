@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.03';
+var APP_VERSION = '1.04';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -215,6 +215,30 @@ const sfx = {
             }
         });
         this._unlocked = true;
+    },
+
+    // «Tilín» suave de dos notas para una carta NUEVA sin valor (se genera, no es un mp3)
+    _ctx: null,
+    playNew() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            this._ctx = this._ctx || new Ctx();
+            const ctx = this._ctx;
+            if (ctx.state === 'suspended') ctx.resume();
+            const t0 = ctx.currentTime;
+            [[1318.5, 0], [1975.5, 0.09]].forEach(([f, d]) => {
+                const o = ctx.createOscillator(), g = ctx.createGain();
+                o.type = 'sine';
+                o.frequency.value = f;
+                g.gain.setValueAtTime(0, t0 + d);
+                g.gain.linearRampToValueAtTime(0.07, t0 + d + 0.015);
+                g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.45);
+                o.connect(g).connect(ctx.destination);
+                o.start(t0 + d);
+                o.stop(t0 + d + 0.5);
+            });
+        } catch (_) {}
     },
 
     play(sound) {
@@ -1284,8 +1308,11 @@ async function doOpenPacksInner(cantidad) {
         await ensurePrices(packs.flat(), { maxMs: 12000 });
         openBtn.innerText = `Abriendo ${cantidad}...`;
 
+        const ownedBefore = getInventoryData().owned_cards || {};
+        const newIds = new Set();
         for (const pack of packs) {
             pack.forEach(card => {
+                if (!((ownedBefore[card.id]?.quantity || 0) > 0)) newIds.add(card.id);
                 const price = getBestPrice(card);
                 totalProfit += price;
                 addCardToInventory(card.id, price);
@@ -1297,6 +1324,7 @@ async function doOpenPacksInner(cantidad) {
             });
         }
         resumen.total = totalProfit;
+        resumen.newCount = newIds.size;
 
         packHistory.unshift({
             cantidad,
@@ -1479,6 +1507,7 @@ function renderMultiPackSummary(resumen, cantidad, totalCost) {
                 <div style="font-size:0.8rem;color:#aaa;margin-top:4px;">
                     ${cantidad * 11} cartas añadidas al álbum
                 </div>
+                ${resumen.newCount ? `<div class="multi-new">${resumen.newCount === 1 ? '1 carta nueva' : `${resumen.newCount} cartas nuevas`} para tu colección</div>` : ''}
                 ${resumen.godPacks ? `<div class="multi-god">✦ ${resumen.godPacks > 1 ? resumen.godPacks + ' GOD PACKS' : 'GOD PACK'} ✦</div>` : ''}
             </div>
 
@@ -1709,6 +1738,15 @@ function renderPack(pack, opts = {}) {
         .map(card => { const info = resolveCardPrice(card); return { card, price: info.price, estimated: info.estimated }; })
         .sort((a, b) => a.price - b.price);
 
+    // ¿Carta nueva? Se mira el álbum ANTES de abrir el sobre; si sale repetida
+    // en el mismo sobre, solo la primera cuenta como nueva
+    const ownedBefore = getInventoryData().owned_cards || {};
+    const seenNow = new Set();
+    items.forEach(it => {
+        it.isNew = !((ownedBefore[it.card.id]?.quantity || 0) > 0) && !seenNow.has(it.card.id);
+        seenNow.add(it.card.id);
+    });
+
     const boxCtx = opts.box || null;          // sobre sacado de una booster box
     const packCost = opts.cost ?? currentPackPrice;
     const setInfo  = items[0]?.card?.set || {};
@@ -1769,7 +1807,9 @@ function renderPack(pack, opts = {}) {
     const stageBack = el('div', 'pv-face pv-face-back');
     const stageFront = el('div', 'pv-face pv-face-front');
     stageInner.append(stageBack, stageFront);
-    stageCard.append(stageAura, stageInner);
+    const stageNew = el('span', 'pv-new', 'Nueva');
+    stageNew.hidden = true;
+    stageCard.append(stageAura, stageInner, stageNew);
 
     const stageInfo = el('div', 'pv-stage-info');
     const infoName = el('div', 'pv-info-name', '');
@@ -1834,6 +1874,7 @@ function renderPack(pack, opts = {}) {
         stageIndex = k;
         stageFront.style.backgroundImage = `url('${it.card.images?.large || it.card.images?.small || ''}')`;
         stageCard.className = `pv-stage-card pv-tier-${tierOf(it.price)}`;
+        stageNew.hidden = !it.isNew;
 
         infoName.textContent = it.card.name || '';
         infoRarity.textContent = it.card.rarity || 'Sin rareza';
@@ -1885,7 +1926,7 @@ function renderPack(pack, opts = {}) {
 
     // Efectos al girar: sonido, chispas y sacudida según el precio
     function onFlip(it, tier) {
-        if (tier === 0) { sfx.play('flip'); return; }
+        if (tier === 0) { if (it.isNew) sfx.playNew(); else sfx.play('flip'); return; }
         if (tier >= 3) {
             sfx.play('epic');
             document.body.style.transition = 'background-color 0.1s';
@@ -1938,6 +1979,7 @@ function renderPack(pack, opts = {}) {
         s.style.backgroundImage = `url('${it.card.images?.small || it.card.images?.large || ''}')`;
         s.setAttribute('aria-label', `${it.card.name}, ${fmt(it)}`);
         s.appendChild(el('span', 'pv-slot-price', fmt(it)));
+        if (it.isNew) s.appendChild(el('span', 'pv-slot-new', 'Nueva'));
         s.onclick = () => { paintStage(k, false); markActiveSlot(k); };
         // En móvil la bandeja es una tira: llevar la última carta a la vista
         const left = s.offsetLeft - (tray.clientWidth - s.offsetWidth) / 2;
@@ -2071,6 +2113,8 @@ function renderPack(pack, opts = {}) {
         againBtn.type = 'button';
         actions.append(saveBtn, againBtn);
         if (boxCtx) boxCtx.onDone({ value: currentPackProfit, best, items });
+        const newCount = items.filter(x => x.isNew).length;
+        if (newCount) summary.append(el('div', 'pv-sum-new', newCount === 1 ? '1 carta nueva para tu colección' : `${newCount} cartas nuevas para tu colección`));
         summary.append(stats, actions);
         summary.hidden = false;
         hint.hidden = true;
