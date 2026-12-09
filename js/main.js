@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.02';
+var APP_VERSION = '1.03';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -807,7 +807,7 @@ function renderAlbum() {
         }
 
         // Contar cuántas slabs tienen intentos restantes
-        const slabsConIntentos = (data.psa_cards || []).filter(s => (s.attempts || 1) < 3).length;
+        const slabsConIntentos = (data.psa_cards || []).filter(s => (s.attempts || 1) < 3 && s.grade < 10).length;
 
         if (multiSelectMode === 'regrade') {
             multiRegradeToggle.style.background = 'rgba(99,102,241,0.35)';
@@ -946,7 +946,18 @@ function createPSASlot(card, slab, index) {
         </div>
     `;
     
-    const hasAttemptsLeft = (slab.attempts || 1) < 3;
+    const hasAttemptsLeft = (slab.attempts || 1) < 3 && slab.grade < 10;
+    // Insignia pequeña con los regradeos que quedan (no sale si no queda ninguno o es PSA 10)
+    if (hasAttemptsLeft && multiSelectMode !== 'auction') {
+        const left = 3 - (slab.attempts || 1);
+        const rb = document.createElement('span');
+        rb.className = 'regrade-badge';
+        rb.title = `Te ${left === 1 ? 'queda 1 regradeo' : `quedan ${left} regradeos`}`;
+        rb.setAttribute('aria-label', rb.title);
+        rb.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>${left}`;
+        const hdr = slot.querySelector('.psa-card-header');
+        if (hdr) hdr.firstElementChild.after(rb); else slot.appendChild(rb);
+    }
 
     if (multiSelectMode === 'auction') {
         const isSelected = selectedPSAIdxs.has(index);
@@ -979,19 +990,7 @@ function createPSASlot(card, slab, index) {
         const isSelected = selectedRegradeIdxs.has(index);
         if (isSelected) slot.classList.add('multi-selected-regrade');
 
-        // Badge de intentos restante siempre visible en este modo
-        const attemptsBadge = document.createElement('div');
-        const attemptsLeft = 3 - (slab.attempts || 1);
-        attemptsBadge.style.cssText = `
-            position:absolute; bottom:5px; left:5px; z-index:10;
-            background:${canRegrade ? 'rgba(99,102,241,0.85)' : 'rgba(100,100,100,0.7)'};
-            color:white; font-size:9px; font-weight:bold;
-            padding:2px 6px; border-radius:4px;
-        `;
-        attemptsBadge.innerText = canRegrade ? `${attemptsLeft} intento${attemptsLeft !== 1 ? 's' : ''}` : 'Sin intentos';
-        slot.style.position = 'relative';
-        slot.appendChild(attemptsBadge);
-
+        // Los intentos que quedan ya se ven en la insignia de la esquina
         if (canRegrade) {
             const cb = document.createElement('div');
             cb.style.cssText = `
@@ -2260,6 +2259,9 @@ function updateOpenButton() {
 }
 
 function openZoom(card, price, canSell) {
+    // Quitamos la ficha anterior ANTES de reutilizar botones: si se cerró pulsando fuera,
+    // el «Vender» viejo seguía dentro y el nuevo «Enviar a PSA» se perdía con ella.
+    document.getElementById('sheet-panel')?.remove();
 
     const psaActions = document.getElementById('psa-actions');
     if (psaActions) psaActions.remove();
@@ -5286,47 +5288,96 @@ function cardPriceOf(card) {
 // ── Albarán de envío (sustituye al confirm del navegador) ─────────────
 function openShipForm(cards, opts = {}) {
     document.querySelector('.ship-overlay')?.remove();
-    const total = cards.length * GRADE_FEE;
+    const inv0 = getInventoryData();
+    // Cada carta con cuántas copias tienes (máximo a enviar) y cuántas mandas (n)
+    const items = cards.map(c => ({ card: c, max: Math.max(1, inv0.owned_cards[c.id]?.quantity || 1), n: 1 }));
+    const single = items.length === 1;
+    const anyMulti = items.some(it => it.max > 1);
     const ov = document.createElement('div');
     ov.className = 'ship-overlay';
     const form = document.createElement('div');
     form.className = 'ship-form';
     form.setAttribute('role', 'dialog');
+    form.setAttribute('aria-label', 'Albarán de envío a PSA');
     const row = (a, b, cls) => `<div class="ship-row ${cls || ''}"><span>${a}</span><b>${b}</b></div>`;
     const money = v => `$${(Number(v) || 0).toFixed(2)}`;
+    const stepper = (i, it) => it.max > 1
+        ? `<div class="ship-qty" data-i="${i}">
+              <button type="button" class="q-btn q-minus" aria-label="Una copia menos">−</button>
+              <output class="q-val" aria-live="polite">${it.n}</output>
+              <button type="button" class="q-btn q-plus" aria-label="Una copia más">+</button>
+              <button type="button" class="q-all" aria-label="Enviar todas las copias">Todas (${it.max})</button>
+           </div>`
+        : `<span class="q-one">x1</span>`;
+
     let body = '';
-    if (cards.length === 1) {
-        const c = cards[0];
+    if (single) {
+        const it = items[0], c = it.card;
         const price = opts.price || cardPriceOf(c);
-        const qty = getInventoryData().owned_cards[c.id]?.quantity || 0;
         body = row('Carta', `${escapeHtml(c.name)} #${escapeHtml(c.number || '')}`) +
             row('Colección', escapeHtml(c.set?.name || '')) +
-            row('Copias tras el envío', Math.max(0, qty - 1)) +
-            `<div class="ship-block">${row('Valor actual', money(price))}${row('Si sale PSA 10 (x10)', money(price * 10), 'good')}${row('Si sale PSA 9 (x3)', money(price * 3))}${row('Si sale PSA 6 o menos', money(price * 0.85), 'bad')}</div>`;
+            (it.max > 1 ? `<div class="ship-row ship-row-qty"><span>Copias a enviar</span>${stepper(0, it)}</div>` : '') +
+            `<div class="ship-row"><span>Copias tras el envío</span><b class="js-left"></b></div>` +
+            `<div class="ship-block">${row(it.max > 1 ? 'Valor por copia' : 'Valor actual', money(price))}${row('Si sale PSA 10 (x10)', money(price * 10), 'good')}${row('Si sale PSA 9 (x3)', money(price * 3))}${row('Si sale PSA 6 o menos', money(price * 0.85), 'bad')}</div>`;
     } else {
-        const value = cards.reduce((a, c) => a + cardPriceOf(c), 0);
-        body = row('Cartas', cards.length) +
-            `<div class="ship-list">${cards.slice(0, 8).map(c => `<span>${escapeHtml(c.name)} <i>#${escapeHtml(c.number || '')}</i></span>`).join('')}${cards.length > 8 ? `<span>… y ${cards.length - 8} más</span>` : ''}</div>` +
-            `<div class="ship-block">${row('Valor actual', money(value))}${row('Si todas salen PSA 10', money(value * 10), 'good')}</div>`;
+        body = `<div class="ship-row"><span>Cartas</span><b>${items.length} distintas · <span class="js-copies"></span></b></div>` +
+            `<div class="ship-list ship-list-qty">${items.map((it, i) => `
+                <div class="ship-item"><span class="ship-item-name">${escapeHtml(it.card.name)} <i>#${escapeHtml(it.card.number || '')}</i></span>${stepper(i, it)}</div>`).join('')}</div>` +
+            `<div class="ship-block"><div class="ship-row"><span>Valor actual</span><b class="js-value"></b></div><div class="ship-row good"><span>Si todas salen PSA 10</span><b class="js-value10"></b></div></div>`;
     }
     form.innerHTML = `
         <div class="ship-head"><span>ALBARÁN DE ENVÍO</span><i>PSA</i></div>
         ${body}
-        ${row(cards.length === 1 ? 'Tarifa de gradeo' : `Tarifa (${cards.length} × $${GRADE_FEE})`, money(total), 'big')}
+        <div class="ship-row big"><span class="js-fee-label"></span><b class="js-fee"></b></div>
         <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar al laboratorio</button></div>
-        <span class="ship-note">Se envía 1 copia de cada carta · la nota sale de 4 subnotas</span>`;
+        <span class="ship-note">${anyMulti ? 'Elige cuántas copias de cada carta quieres enviar · ' : 'Se envía 1 copia · '}la nota sale de 4 subnotas</span>`;
     ov.appendChild(form);
     document.body.appendChild(ov);
+
+    const totalN = () => items.reduce((a, it) => a + it.n, 0);
+    const update = () => {
+        const n = totalN(), fee = n * GRADE_FEE;
+        form.querySelector('.js-fee-label').textContent = n === 1 ? 'Tarifa de gradeo' : `Tarifa (${n} × $${GRADE_FEE})`;
+        form.querySelector('.js-fee').textContent = money(fee);
+        form.querySelectorAll('.ship-qty').forEach(q => {
+            const it = items[+q.dataset.i];
+            q.querySelector('.q-val').textContent = it.n;
+            q.querySelector('.q-minus').disabled = it.n <= 1;
+            q.querySelector('.q-plus').disabled = it.n >= it.max;
+            q.querySelector('.q-all').classList.toggle('is-on', it.n === it.max);
+        });
+        if (single) form.querySelector('.js-left').textContent = items[0].max - items[0].n;
+        else {
+            const value = items.reduce((a, it) => a + cardPriceOf(it.card) * it.n, 0);
+            form.querySelector('.js-copies').textContent = `${n} ${n === 1 ? 'copia' : 'copias'}`;
+            form.querySelector('.js-value').textContent = money(value);
+            form.querySelector('.js-value10').textContent = money(value * 10);
+        }
+        const send = form.querySelector('.ship-send');
+        const short = getInventoryData().wallet < fee;
+        send.textContent = short ? `Caja insuficiente (${money(fee)})` : (n === 1 ? 'Enviar al laboratorio' : `Enviar ${n} copias`);
+        send.disabled = short;
+    };
+    form.querySelectorAll('.ship-qty').forEach(q => {
+        const it = items[+q.dataset.i];
+        q.querySelector('.q-minus').onclick = () => { it.n = Math.max(1, it.n - 1); update(); };
+        q.querySelector('.q-plus').onclick = () => { it.n = Math.min(it.max, it.n + 1); update(); };
+        q.querySelector('.q-all').onclick = () => { it.n = it.n === it.max ? 1 : it.max; update(); };
+    });
+    update();
+
     const close = () => ov.remove();
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     form.querySelector('.ship-cancel').onclick = close;
     form.querySelector('.ship-send').onclick = () => {
+        const total = totalN() * GRADE_FEE;
         if (getInventoryData().wallet < total) { showToast(`Saldo insuficiente — necesitas ${money(total)}`, 'warning', 3000); return; }
         close();
         modalOverlay.style.display = 'none';
         opts.onSend?.();
-        if (cards.length === 1) runGradeLab(cards[0]);
-        else runGradeConveyor(cards);
+        const batch = items.flatMap(it => Array(it.n).fill(it.card));
+        if (batch.length === 1) runGradeLab(batch[0]);
+        else runGradeConveyor(batch);
     };
     form.querySelector('.ship-send').focus();
 }
