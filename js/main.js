@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.07';
+var APP_VERSION = '1.08';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2386,6 +2386,7 @@ function openZoom(card, price, canSell) {
     // Quitamos la ficha anterior ANTES de reutilizar botones: si se cerró pulsando fuera,
     // el «Vender» viejo seguía dentro y el nuevo «Enviar a PSA» se perdía con ella.
     document.getElementById('sheet-panel')?.remove();
+    document.getElementById('zoom-close-btn')?.remove();
 
     const psaActions = document.getElementById('psa-actions');
     if (psaActions) psaActions.remove();
@@ -2541,6 +2542,14 @@ function openZoom(card, price, canSell) {
         close.onclick = () => { modalOverlay.style.display = 'none'; };
         panel.appendChild(close);
         modalContent.appendChild(panel);
+    } else {
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.id = 'zoom-close-btn';
+        x.className = 'zoom-close';
+        x.textContent = 'Cerrar';
+        x.onclick = () => { modalOverlay.style.display = 'none'; };
+        modalContent.appendChild(x);
     }
 }
 
@@ -2959,7 +2968,7 @@ function renderShopDeal(shopData) {
         <button type="button" class="tr-deal-x" aria-label="Cerrar trato">×</button>
         <div class="tr-deal-head"><span>Trato</span><small>nº ${String((shopData.generatedAt / 1000 | 0) % 10000).padStart(4, '0')}</small></div>
         <div class="tr-deal-card">
-          <div class="tr-deal-img"><img src="${item.card.images.small}" alt=""></div>
+          <button type="button" class="tr-deal-img" aria-label="Ver ${shopEsc(item.card.name)} en grande" title="Ver en grande"><img src="${item.card.images.small}" alt=""><span class="tr-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg></span></button>
           <div><b>${shopEsc(item.card.name)}</b><span>${shopEsc(item.card.rarity || '')} · quedan ${item.stock}</span>${stamp}</div>
         </div>
         <div class="tr-row"><span>Valor de mercado</span><b>$${item.basePrice.toFixed(2)}</b></div>
@@ -2977,6 +2986,8 @@ function renderShopDeal(shopData) {
     };
     const btn = wrap.querySelector('.tr-deal-btn');
     if (!short) btn.onclick = () => buyShopItem(shopSel);
+    // Ver la carta en grande (como en el álbum), sin opción de vender
+    wrap.querySelector('.tr-deal-img').onclick = () => openZoom(item.card, item.basePrice, false);
 }
 
 function buyShopItem(itemKey) {
@@ -3591,6 +3602,13 @@ function showMultiRegradeResults(results) {
 
 // Eventos Finales
 modalOverlay.addEventListener('click', (e) => { if(e.target === modalOverlay) modalOverlay.style.display = 'none'; });
+// Escape cierra la carta ampliada (si no hay otra ventana encima)
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || modalOverlay.style.display !== 'flex') return;
+    if (document.querySelector('.ship-overlay, .psa-lab, .psa-belt:not([hidden])')) return;
+    modalOverlay.style.display = 'none';
+    if (typeof removePSAParticles === 'function') removePSAParticles();
+});
 modalOverlay.addEventListener('mousemove', (e) => {
     if (modalOverlay.style.display !== 'flex') return;
     const xRotation = ((e.clientY / window.innerHeight) - 0.5) * -30;
