@@ -12,7 +12,7 @@ import { updateWallet, addCardToInventory, getInventoryData, sellCard, saveInven
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.08';
+var APP_VERSION = '1.10';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -6777,3 +6777,496 @@ function openSoundPanel() {
 document.getElementById('sound-btn')?.addEventListener('click', openSoundPanel);
 updateSoundUI();
 
+// ═══════════════════════════════════════════════════════════════════
+//  VENTANILLA — clientes que vienen a comprar o a vender cartas
+//  Tablón con todos → «Atender» abre la ventanilla con ese cliente
+//  Sprites: assets/clients/cliente-01.png, cliente-02.png… (si no hay, monigote pixel art)
+// ═══════════════════════════════════════════════════════════════════
+var CL_KEY = 'pokesim_clients';
+var CL_FAME = [0, 40, 120, 250, 450, 700, 1000];
+var CL_HAGGLE = { facil: 0.7, normal: 0.5, duro: 0.25 };
+var clView = { mode: 'tablon', id: null, flash: null };
+var clTimer = null;
+
+function clRand(a, b) { return a + Math.random() * (b - a); }
+function clPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function clLoad() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(CL_KEY) || 'null'); } catch (_) {}
+    return st || { list: [], nextAt: 0, xp: 0, served: 0, lost: 0, seq: 1, seeded: false };
+}
+function clSave(st) { try { localStorage.setItem(CL_KEY, JSON.stringify(st)); } catch (_) {} }
+function clLevel(xp) { let l = 1; CL_FAME.forEach((t, i) => { if (xp >= t) l = i + 1; }); return Math.min(l, CL_FAME.length); }
+function clMax(st) { return Math.min(6, 3 + Math.floor((clLevel(st.xp) - 1) / 2)); }
+function clFmt(ms) {
+    ms = Math.max(0, ms);
+    const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000);
+    if (m >= 60) return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+function clOwned(id) { return getInventoryData().owned_cards?.[id]?.quantity || 0; }
+function clSnap(c) { return { id: c.id, name: c.name, rarity: c.rarity, images: c.images, set: { name: c.set?.name || '' }, number: c.number }; }
+
+// ── Personajes por grupo (el nombre del PNG dice el grupo: chico-01.png, senora-02.png…)
+var CL_GROUPS = {
+    chico:  [['Leo', 'estudiante · colecciona fantasmas', 'facil'], ['Hugo', 'streamer', 'facil'], ['Nico', 'repartidor', 'facil'], ['Iker', 'jugador de torneos', 'normal'], ['Óscar', 'youtuber de aperturas', 'normal'], ['Rober', 'camionero', 'normal'], ['Javi', 'informático', 'normal'], ['Samuel', 'coleccionista de holos', 'normal'], ['Pablo', 'padre de un fan', 'facil'], ['Bruno', 'mercader de cartas', 'duro'], ['Dani', 'barista', 'facil'], ['Álex', 'estudiante de diseño', 'facil'], ['Sergio', 'revendedor', 'duro'], ['Marcos', 'dueño de un bar', 'normal']],
+    chica:  [['Marta', 'inversora', 'duro'], ['Lucía', 'ilustradora', 'facil'], ['Carla', 'cosplayer', 'normal'], ['Inés', 'veterinaria', 'facil'], ['Elena', 'fotógrafa', 'facil'], ['Rocío', 'enfermera de noche', 'facil'], ['Valeria', 'organiza torneos', 'normal'], ['Bea', 'dueña de una tienda rival', 'duro'], ['Yuki', 'estudiante de intercambio', 'facil'], ['Sara', 'streamer', 'normal'], ['Nerea', 'abogada', 'duro'], ['Paula', 'coleccionista de holos', 'normal'], ['Irene', 'profesora de inglés', 'normal'], ['La Rubia', 'revendedora', 'duro']],
+    senor:  [['Don Anselmo', 'anticuario', 'duro'], ['El Tasador', 'compra y vende lotes', 'duro'], ['Tomás', 'profesor de mates jubilado', 'normal'], ['Gonzalo', 'tasador de seguros', 'duro'], ['Paco', 'el del quiosco', 'normal'], ['El Gallego', 'feriante', 'duro'], ['Don Julián', 'coleccionista de toda la vida', 'normal'], ['Abuelo Manolo', 'regalo para su nieto', 'facil'], ['Ramón', 'taxista', 'normal']],
+    senora: [['Doña Remedios', 'coleccionista jubilada', 'normal'], ['Abuela Pili', 'regalo para su nieto', 'facil'], ['Sra. Kimura', 'viajera', 'normal'], ['Doña Carmen', 'dueña de una mercería', 'duro'], ['Maruja', 'vecina del barrio', 'facil'], ['Doña Elvira', 'anticuaria', 'duro']],
+    nino:   [['Mateo', 'niño con su paga', 'facil'], ['Lucas', 'fan de los dragones', 'facil'], ['Pablito', 'va con su padre', 'facil'], ['Hugo', 'fan de Pikachu', 'facil']],
+    nina:   [['Martina', 'niña con su paga', 'facil'], ['Sofía', 'fan de las Eevee', 'facil'], ['Alba', 'va con su madre', 'facil'], ['Lucía', 'colecciona brillantes', 'facil']]
+};
+var CL_ALL = Object.values(CL_GROUPS).flat();
+// Oficios que se reconocen en el nombre del archivo (opción 2): masculino / femenino y carácter
+var CL_JOBS = {
+    policia: ['policía fuera de servicio', 'policía fuera de servicio', 'duro'], medico: ['médico', 'médica', 'normal'],
+    entrenador: ['entrenador Pokémon', 'entrenadora Pokémon', 'normal'], entrenadora: ['entrenador Pokémon', 'entrenadora Pokémon', 'normal'],
+    profesor: ['profesor', 'profesora', 'normal'], enfermero: ['enfermero', 'enfermera', 'facil'], bombero: ['bombero', 'bombera', 'normal'],
+    cocinero: ['cocinero', 'cocinera', 'facil'], camionero: ['camionero', 'camionera', 'normal'], abogado: ['abogado', 'abogada', 'duro'],
+    cientifico: ['científico', 'científica', 'normal'], detective: ['detective', 'detective', 'duro'], pirata: ['pirata', 'pirata', 'duro'],
+    cartero: ['cartero', 'cartera', 'facil'], granjero: ['granjero', 'granjera', 'facil'], mecanico: ['mecánico', 'mecánica', 'normal'],
+    mercader: ['mercader de cartas', 'mercader de cartas', 'duro'], streamer: ['streamer', 'streamer', 'facil'], youtuber: ['youtuber', 'youtuber', 'normal'],
+    estudiante: ['estudiante', 'estudiante', 'facil'], militar: ['militar de permiso', 'militar de permiso', 'duro'], monja: ['monja', 'monja', 'facil'],
+    cura: ['cura del barrio', 'cura del barrio', 'facil'], futbolista: ['futbolista', 'futbolista', 'normal'], artista: ['artista', 'artista', 'facil']
+};
+var CL_GROUP_KEYS = ['chico', 'chica', 'senor', 'senora', 'nino', 'nina'];
+var CL_FEM = { chica: 1, senora: 1, nina: 1 };
+var clLooks = null;            // imágenes encontradas: [{src, group, name?, job?, pers?}]
+var clLooksPromise = null;
+
+// Busca las imágenes: grupo-01.png, grupo-02.png… (hasta el primer hueco) y la lista opcional clientes.json
+function clProbeSprites() {
+    if (clLooksPromise) return clLooksPromise;
+    const probe = src => new Promise(res => { const i = new Image(); i.onload = () => res(true); i.onerror = () => res(false); i.src = src; });
+    const series = async prefix => {
+        const out = [];
+        for (let n = 1; n < 100; n++) {
+            const src = `assets/clients/${prefix}-${String(n).padStart(2, '0')}.png`;
+            if (!(await probe(src))) break;
+            out.push(src);
+        }
+        return out;
+    };
+    clLooksPromise = (async () => {
+        const looks = [];
+        const found = await Promise.all(CL_GROUP_KEYS.map(g => series(g)));
+        found.forEach((list, i) => list.forEach(src => looks.push({ src, group: CL_GROUP_KEYS[i] })));
+        (await series('cliente')).forEach(src => looks.push({ src, group: null }));   // nombres antiguos
+        // Opción 2: assets/clients/clientes.json  →  ["policia-chica-01.png", {"archivo": "...", "nombre": "...", "oficio": "...", "grupo": "chica"}]
+        try {
+            const r = await fetch('assets/clients/clientes.json', { cache: 'no-cache' });
+            if (r.ok) {
+                const list = await r.json();
+                (Array.isArray(list) ? list : list.clientes || []).forEach(e => {
+                    const file = typeof e === 'string' ? e : (e.archivo || e.file);
+                    if (!file) return;
+                    const parts = file.replace(/\.[a-z]+$/i, '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[-_ ]+/);
+                    const jobKey = parts.find(p => CL_JOBS[p]);
+                    const saysFem = parts.some(p => ['mujer', 'femenino', 'femenina', 'chica', 'senora', 'nina'].includes(p)) || jobKey === 'entrenadora';
+                    // Si el archivo no dice el grupo, se deduce: mujer → «chica», si no → «chico»
+                    const group = (typeof e === 'object' && e.grupo) || parts.find(p => CL_GROUP_KEYS.includes(p)) || (saysFem ? 'chica' : 'chico');
+                    const fem = !!CL_FEM[group];
+                    const look = { src: `assets/clients/${file}`, group };
+                    if (jobKey) { look.job = CL_JOBS[jobKey][fem ? 1 : 0]; look.pers = CL_JOBS[jobKey][2]; }
+                    if (typeof e === 'object') {
+                        if (e.nombre) look.name = e.nombre;
+                        if (e.oficio) look.job = e.oficio;
+                        if (e.caracter) look.pers = { facil: 'facil', 'fácil': 'facil', normal: 'normal', duro: 'duro' }[e.caracter] || look.pers;
+                    }
+                    looks.push(look);
+                });
+            }
+        } catch (_) {}
+        // Si una imagen está en clientes.json, manda su ficha (no se usa además con nombres al azar)
+        const special = new Set(looks.filter(l => l.name || l.job).map(l => l.src));
+        clLooks = looks.filter(l => l.name || l.job || !special.has(l.src));
+        clSpritesReady();
+        return looks;
+    })();
+    return clLooksPromise;
+}
+// Elige imagen + nombre + oficio coherentes (una chica nunca se llamará Leo)
+function clCast() {
+    if (clLooks && clLooks.length) {
+        const look = clPick(clLooks);
+        const pool = look.group ? CL_GROUPS[look.group] : CL_ALL;
+        const [n, j, p] = clPick(pool);
+        return { look: look.src, group: look.group, name: look.name || n, job: look.job || j, pers: look.pers || p };
+    }
+    const g = clPick(CL_GROUP_KEYS.slice(0, 4));
+    const [n, j, p] = clPick(CL_GROUPS[g]);
+    return { look: null, group: g, name: n, job: j, pers: p };
+}
+function clSpritesReady() {
+    if (!clLooks || !clLooks.length) return;
+    const st = clLoad();
+    let ch = false;
+    // Los clientes que ya esperaban reciben una imagen de su grupo (o se vuelven a «vestir» si no hay)
+    st.list.forEach(c => {
+        if (c.look && clLooks.some(l => l.src === c.look)) return;
+        const same = clLooks.filter(l => l.group && l.group === c.group && !l.name && !l.job);
+        if (same.length) { c.look = clPick(same).src; ch = true; }
+        else { const cast = clCast(); Object.assign(c, cast); ch = true; }
+    });
+    if (ch) clSave(st);
+    if (clientsScreen.style.display === 'block') renderClients();
+}
+
+// Monigote pixel art de reserva (colores distintos por cliente)
+var CL_PIX = ['................', '.....######.....', '....########....', '...##########...', '...#hhhhhhhh#...', '...hssssssssh...', '...ssweessews...', '...ssssssssss...', '....ssssmmss....', '.....ssssss.....', '....cccccccc....', '...cccccccccc...', '..cccccbbccccc..', '..cccccccccccc..', '..cc.cccccc.cc..', '................'];
+function clFallbackSvg(seed, group) {
+    const hairs = ['#5A3A22', '#2A1E14', '#B0A8A0', '#E0C040', '#8A3A22', '#6B4A2A', '#1A1A1A', '#C46A2A'];
+    const skins = ['#F2C9A0', '#E8B48A', '#C68A5E', '#8D5A3B', '#F5D5B8'];
+    const coats = ['#3E6B7A', '#7A3E5B', '#4F6B3A', '#A2402A', '#2A2A3A', '#5A4330', '#3A5A9C', '#8A6D2E'];
+    const r = k => Math.abs(Math.sin(seed * 9301 + k * 49297)) % 1;
+    const greys = ['#B0A8A0', '#D8D2CC', '#8C8680'];
+    const hair = (group === 'senor' || group === 'senora') ? greys[Math.floor(r(1) * greys.length)] : hairs[Math.floor(r(1) * hairs.length)];
+    const col = { '#': hair, h: hair, s: skins[Math.floor(r(2) * skins.length)], w: '#ffffff', e: '#1A120C', m: '#A2402A', c: coats[Math.floor(r(3) * coats.length)], b: '#C9A227' };
+    let rects = '';
+    CL_PIX.forEach((row, y) => [...row].forEach((ch, x) => { if (col[ch]) rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${col[ch]}"/>`; }));
+    return `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+function clFace(c, cls = '') {
+    const bgs = ['#B9D3C2', '#E3CFC4', '#D4C6A8', '#C9C3D9', '#F0D8B0', '#CFC7B8', '#C8DCE4'];
+    const bg = bgs[c.seed % bgs.length];
+    if (c.look) return `<span class="cl-face ${cls}" style="background:${bg}"><img src="${c.look}" alt="" loading="lazy"></span>`;
+    return `<span class="cl-face ${cls}" style="background:${bg}">${clFallbackSvg(c.seed, c.group)}</span>`;
+}
+
+// ── Generar un cliente
+function clMake(st, at) {
+    const pool = getShopCardPool();
+    if (pool.length < 10) return null;
+    const cast = clCast();
+    const { name, job, pers } = cast;
+    const lvl = clLevel(st.xp);
+    const owned = getInventoryData().owned_cards || {};
+    const priced = pool.map(c => ({ c, p: getBestPrice(c) })).filter(x => x.p >= 0.3);
+    if (!priced.length) return null;
+    let kind = Math.random() < 0.6 ? 'compra' : 'vende';
+    let pick, pct, life, multi = 1;
+    if (kind === 'compra') {
+        const mine = priced.filter(x => (owned[x.c.id]?.quantity || 0) > 0);
+        if (mine.length && Math.random() < 0.55) {
+            pick = clPick(mine);
+            pct = clRand(0.15, 0.45);
+            life = clRand(25, 60) * 60000;
+        } else {
+            const want = priced.filter(x => x.p >= 0.5 && !(owned[x.c.id]?.quantity > 0));
+            pick = clPick(want.length ? want : priced);
+            pct = clRand(0.3, 0.7);
+            life = clRand(60, 240) * 60000;
+        }
+        pct += 0.02 * (lvl - 1);
+    } else {
+        const goods = priced.filter(x => x.p >= 1);
+        pick = clPick(goods.length ? goods : priced);
+        multi = Math.random() < 0.75 ? clRand(0.65, 0.92) : clRand(1.05, 1.3);
+        life = clRand(20, 60) * 60000;
+    }
+    const seq = st.seq++;
+    return {
+        id: `c${Date.now().toString(36)}${seq}`, seed: seq * 7 + Math.floor(Math.random() * 1000), name, job, pers, kind,
+        card: clSnap(pick.c), market: Math.max(0.25, pick.p), pct, multi, haggled: false,
+        arrivedAt: at, expiresAt: at + life,
+        look: cast.look, group: cast.group
+    };
+}
+function clLine(c) {
+    const n = `<b>${shopEsc(c.card.name)}</b>`;
+    const L = c.kind === 'compra'
+        ? { facil: [`¡Hola! ¿Tienes un ${n}? Lo necesito para mi mazo.`, `Busco ${n}… ¡te pago bien, de verdad!`],
+            normal: [`Buenas. Ando buscando ${n}. ¿Te queda alguno?`, `Me han dicho que aquí podría encontrar ${n}.`],
+            duro: [`${n}. Si lo tienes, hablamos de números.`, `Vengo a por ${n}. No tengo todo el día.`] }
+        : { facil: [`Me sobra este ${n}, ¿te interesa?`, `Mira lo que me ha tocado: ${n}. ¡Te lo dejo bien!`],
+            normal: [`Traigo ${n}. Precio justo, ¿lo quieres?`, `Vendo ${n}. ¿Cerramos trato?`],
+            duro: [`${n}. El precio es el que es.`, `Vengo de una feria. Este ${n} vuela si no lo coges.`] };
+    return L[c.pers][c.seed % 2];
+}
+function clPrice(c) { return c.kind === 'compra' ? c.market * (1 + c.pct) : c.market * c.multi; }
+
+// ── Llegadas y despedidas (también cuenta el tiempo que la web estuvo cerrada)
+function clTick(silent = false) {
+    const st = clLoad();
+    const now = Date.now();
+    let changed = false, arrived = 0;
+    const before = st.list.length;
+    st.list = st.list.filter(c => {
+        if (c.expiresAt > now) return true;
+        st.lost++; st.xp = Math.max(0, st.xp - 4);
+        return false;
+    });
+    if (st.list.length !== before) changed = true;
+    if (!st.seeded) {
+        for (let i = 0; i < 3; i++) { const c = clMake(st, now); if (c) st.list.push(c); }
+        st.seeded = st.list.length > 0;
+        st.nextAt = now + clRand(10, 20) * 60000;
+        changed = true;
+    }
+    let guard = 0;
+    while (st.seeded && st.nextAt <= now && guard++ < 8) {
+        if (st.list.length < clMax(st)) {
+            const c = clMake(st, Math.max(st.nextAt, now - 30 * 60000));
+            if (c && c.expiresAt > now) { st.list.push(c); arrived++; }
+        }
+        st.nextAt += clRand(10, 20) * 60000;
+        changed = true;
+    }
+    if (st.nextAt <= now) st.nextAt = now + clRand(10, 20) * 60000;
+    if (changed) clSave(st);
+    clBadge(st);
+    if (arrived && !silent && clientsScreen.style.display !== 'block')
+        showToast(arrived === 1 ? 'Ha llegado un cliente a la Ventanilla' : `Han llegado ${arrived} clientes a la Ventanilla`, 'info', 4000);
+    return st;
+}
+function clBadge(st) {
+    const b = document.querySelector('#nav-clients .cl-badge');
+    if (!b) return;
+    const n = (st || clLoad()).list.length;
+    b.textContent = n;
+    b.hidden = n === 0;
+}
+
+// ── Pantalla
+const clientsScreen = document.createElement('section');
+clientsScreen.id = 'clients-screen';
+clientsScreen.style.display = 'none';
+shopScreen.insertAdjacentElement('afterend', clientsScreen);
+
+const clientsBtn = document.createElement('button');
+clientsBtn.id = 'nav-clients';
+clientsBtn.className = 'nav-link';
+clientsBtn.type = 'button';
+clientsBtn.innerHTML = 'Ventanilla <span class="cl-badge" hidden>0</span>';
+clientsBtn.addEventListener('click', () => showClients());
+(document.getElementById('nav-counter') || viewAlbumBtn).insertAdjacentElement('afterend', clientsBtn);
+
+function showClients(mode = 'tablon', id = null) {
+    setActiveNav('nav-clients');
+    packContainer.style.display = 'none';
+    albumScreen.style.display = 'none';
+    shopScreen.style.display = 'none';
+    clientsScreen.style.display = 'block';
+    clView = { mode, id, flash: null };
+    clProbeSprites();
+    renderClients();
+}
+// Al ir a otra pestaña, se oculta la Ventanilla
+var _clSetActiveNav = setActiveNav;
+setActiveNav = function (id) {
+    _clSetActiveNav(id);
+    if (id !== 'nav-clients') { clientsScreen.style.display = 'none'; if (clTimer) { clearInterval(clTimer); clTimer = null; } }
+};
+
+function clFameHtml(st) {
+    const lvl = clLevel(st.xp);
+    const lo = CL_FAME[lvl - 1] ?? 0, hi = CL_FAME[lvl] ?? lo;
+    const pctBar = hi > lo ? Math.round((st.xp - lo) / (hi - lo) * 100) : 100;
+    const stars = Math.min(5, lvl);
+    return `<div class="cl-fame" title="Atender clientes sube la fama; dejar que se vayan la baja">
+        <span class="cl-fame-k">Fama de la tienda</span>
+        <span class="cl-stars" aria-label="${stars} de 5 estrellas">${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}</span>
+        <span class="cl-fame-bar"><i style="width:${pctBar}%"></i></span>
+        <span class="cl-fame-l">nivel ${lvl}</span></div>`;
+}
+
+function renderClients() {
+    const st = clTick(true);
+    if (clView.mode === 'ventanilla' && !st.list.find(c => c.id === clView.id)) clView = { mode: st.list.length ? 'ventanilla' : 'tablon', id: st.list[0]?.id || null, flash: null };
+    if (clView.mode === 'ventanilla') renderVentanilla(st); else renderTablon(st);
+    if (!clTimer) clTimer = setInterval(() => {
+        if (clientsScreen.style.display !== 'block') return;
+        const now = Date.now();
+        let expired = false;
+        clientsScreen.querySelectorAll('[data-exp]').forEach(el => {
+            const left = +el.dataset.exp - now;
+            if (left <= 0) expired = true;
+            el.textContent = `⏱ ${clFmt(left)}`;
+            el.classList.toggle('is-urgent', left < 5 * 60000);
+        });
+        const nx = clientsScreen.querySelector('[data-next]');
+        if (nx) { const left = +nx.dataset.next - now; nx.textContent = clFmt(left); if (left <= 0) expired = true; }
+        if (expired && !clientsScreen.querySelector('.cl-busy')) renderClients();
+    }, 1000);
+}
+
+function clTag(c) {
+    const q = clOwned(c.card.id);
+    if (c.kind === 'compra') return q > 0 ? `<span class="cl-ink good">La tienes · x${q}</span>` : `<span class="cl-ink bad">No la tienes</span>`;
+    return q > 0 ? `<span class="cl-ink mid">Ya la tienes · x${q}</span>` : `<span class="cl-ink good">Nueva para ti</span>`;
+}
+function clPctTxt(c) {
+    if (c.kind === 'compra') return `+${Math.round(c.pct * 100)} %`;
+    const d = Math.round((c.multi - 1) * 100);
+    return `${d < 0 ? '−' : '+'}${Math.abs(d)} %`;
+}
+
+function renderTablon(st) {
+    const pool = getShopCardPool();
+    const list = [...st.list].sort((a, b) => a.expiresAt - b.expiresAt);
+    let body;
+    if (pool.length < 10 && !list.length) {
+        body = `<div class="cl-empty"><b>Aún no viene nadie</b><span>Abre algunos sobres primero: los clientes preguntan por cartas de las colecciones que conoces.</span></div>`;
+    } else if (!list.length) {
+        body = `<div class="cl-empty"><b>No hay nadie en la ventanilla</b><span>Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b></span></div>`;
+    } else {
+        body = `<div class="cl-board">${list.map((c, i) => {
+            const pay = clPrice(c);
+            return `<article class="cl-note" style="--rot:${[-1, 1, -.5, .8, -1.2, .6][i % 6]}deg">
+                <span class="cl-tape" aria-hidden="true"></span>
+                <div class="cl-note-top">${clFace(c)}<div class="cl-who"><b>${shopEsc(c.name)}</b><span>${shopEsc(c.job)}</span></div><span class="cl-time" data-exp="${c.expiresAt}">⏱ ${clFmt(c.expiresAt - Date.now())}</span></div>
+                <div class="cl-note-mid"><div><span class="cl-k">${c.kind === 'compra' ? 'Busca' : 'Vende'}</span><b>${shopEsc(c.card.name)}</b></div>${clTag(c)}</div>
+                <div class="cl-note-pay"><span>${c.kind === 'compra' ? 'Paga' : 'Pide'} <b class="${c.kind === 'vende' && c.multi > 1 ? 'bad' : 'good'}">${clPctTxt(c)}</b></span><span class="cl-hand ${c.kind === 'vende' && c.multi > 1 ? 'bad' : ''}">$${pay.toFixed(2)}</span></div>
+                <button type="button" class="cl-attend" data-id="${c.id}">Atender</button>
+            </article>`;
+        }).join('')}</div>`;
+    }
+    clientsScreen.innerHTML = `
+      <div class="cl-wrap">
+        <div class="cl-head">
+          <div><span class="cl-kicker">${list.length ? `Clientes esperando · ${list.length}` : 'Sin clientes ahora mismo'}</span><h2 class="cl-title">La Ventanilla</h2></div>
+          ${clFameHtml(st)}
+        </div>
+        ${body}
+        ${list.length ? `<p class="cl-foot">Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b> · caben ${clMax(st)} a la vez · atendidos: ${st.served}</p>` : ''}
+      </div>`;
+    clientsScreen.querySelectorAll('.cl-attend').forEach(b => b.onclick = () => { clView = { mode: 'ventanilla', id: b.dataset.id, flash: null }; renderClients(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+}
+
+function renderVentanilla(st) {
+    const c = st.list.find(x => x.id === clView.id);
+    if (!c) { clView.mode = 'tablon'; return renderTablon(st); }
+    const others = st.list.filter(x => x.id !== c.id).sort((a, b) => a.expiresAt - b.expiresAt);
+    const price = clPrice(c);
+    const q = clOwned(c.card.id);
+    const wallet = getInventoryData().wallet;
+    const isBuy = c.kind === 'compra';
+    const canDo = isBuy ? q > 0 : wallet >= price;
+    const diff = isBuy ? price - c.market : c.market - price;
+    const flash = clView.flash;
+    const speech = flash?.text || clLine(c);
+    const rows = isBuy
+        ? `<div class="tr-row"><span>Valor de mercado</span><b>$${c.market.toFixed(2)}</b></div>
+           <div class="tr-row good"><span>Te ofrece</span><b>${clPctTxt(c)}</b></div>
+           <div class="tr-row good"><span>Ganas sobre mercado</span><b>+$${diff.toFixed(2)}</b></div>`
+        : `<div class="tr-row"><span>Valor de mercado</span><b>$${c.market.toFixed(2)}</b></div>
+           <div class="tr-row ${c.multi > 1 ? 'bad' : 'good'}"><span>Pide</span><b>${clPctTxt(c)}</b></div>
+           <div class="tr-row ${diff >= 0 ? 'good' : 'bad'}"><span>${diff >= 0 ? 'Ahorras' : 'Pagas de más'}</span><b>$${Math.abs(diff).toFixed(2)}</b></div>
+           <div class="tr-row ${wallet < price ? 'bad' : ''}"><span>${wallet < price ? 'Te faltan' : 'Tu caja tras pagar'}</span><b>$${Math.abs(wallet - price).toFixed(2)}</b></div>`;
+    const mainLabel = isBuy ? (q > 0 ? 'Vender' : 'No la tienes') : (wallet >= price ? 'Comprar' : 'Caja insuficiente');
+    clientsScreen.innerHTML = `
+      <div class="cl-wrap cl-v">
+        <div class="cl-head">
+          <button type="button" class="cl-back">← Tablón</button>
+          ${clFameHtml(st)}
+        </div>
+        <div class="cl-v-main">
+          <div class="cl-window">
+            <div class="cl-glass">
+              <div class="cl-sign"><span class="cl-dot"></span>Ventanilla · abierto</div>
+              <div class="cl-person ${flash?.mood ? 'is-' + flash.mood : ''}">${clFace(c, 'cl-face-big')}</div>
+              <div class="cl-speech">${speech}</div>
+            </div>
+            <div class="cl-counter"><div class="cl-name"><b>${shopEsc(c.name)}</b><span>${shopEsc(c.job)}</span></div></div>
+          </div>
+          <div class="tr-deal-wrap is-open cl-deal-wrap">
+            <div class="tr-string-long"></div>
+            <div class="tr-deal cl-deal is-swing">
+              <span class="tr-hole"></span>
+              <div class="tr-deal-head"><span>${isBuy ? 'Encargo · compra' : 'Oferta · venta'}</span><small data-exp="${c.expiresAt}">⏱ ${clFmt(c.expiresAt - Date.now())}</small></div>
+              <div class="tr-deal-card">
+                <button type="button" class="tr-deal-img" aria-label="Ver ${shopEsc(c.card.name)} en grande"><img src="${c.card.images?.small || ''}" alt=""><span class="tr-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg></span></button>
+                <div><b>${shopEsc(c.card.name)}</b><span>${shopEsc(c.card.rarity || '')}${c.card.set?.name ? ' · ' + shopEsc(c.card.set.name) : ''}</span>${clTag(c)}</div>
+              </div>
+              ${rows}
+              <div class="tr-pay"><span>${isBuy ? 'Te paga' : 'Pagas'}</span><b class="${!isBuy && c.multi > 1 ? 'bad' : 'good'}">$${price.toFixed(2)}</b></div>
+              <div class="cl-actions">
+                <button type="button" class="tr-deal-btn cl-do" ${canDo ? '' : 'disabled'}>${mainLabel}</button>
+                <button type="button" class="cl-haggle" ${c.haggled ? 'disabled' : ''}>${c.haggled ? 'Ya has regateado' : (isBuy ? 'Regatear +10 %' : 'Regatear −10 %')}</button>
+              </div>
+              <button type="button" class="cl-no">No, gracias</button>
+            </div>
+          </div>
+        </div>
+        ${others.length ? `<div class="cl-queue"><span class="cl-k">En cola · ${others.length}</span><div class="cl-queue-list">${others.map(o => `
+            <button type="button" class="cl-q" data-id="${o.id}">${clFace(o, 'cl-face-sm')}<span class="cl-q-t"><span class="cl-q-top"><b>${shopEsc(o.name)}</b><small data-exp="${o.expiresAt}">⏱ ${clFmt(o.expiresAt - Date.now())}</small></span><span class="cl-q-k ${o.kind}">${o.kind === 'compra' ? 'quiere comprar' : 'viene a vender'}</span></span></button>`).join('')}</div></div>` : ''}
+      </div>`;
+
+    const $ = s => clientsScreen.querySelector(s);
+    $('.cl-back').onclick = () => { clView = { mode: 'tablon', id: null }; renderClients(); };
+    $('.tr-deal-img').onclick = () => openZoom(c.card, c.market, false);
+    clientsScreen.querySelectorAll('.cl-q').forEach(b => b.onclick = () => { clView = { mode: 'ventanilla', id: b.dataset.id, flash: null }; renderClients(); });
+    $('.cl-no').onclick = () => clFinish(c.id, { xp: 0, text: '¡Otra vez será!', mood: 'meh' });
+    $('.cl-do').onclick = () => clDeal(c.id);
+    $('.cl-haggle').onclick = () => clHaggle(c.id);
+}
+
+// Cerrar trato
+function clDeal(id) {
+    const st = clLoad();
+    const c = st.list.find(x => x.id === id);
+    if (!c) return renderClients();
+    const price = clPrice(c);
+    if (c.kind === 'compra') {
+        if (clOwned(c.card.id) <= 0) { showToast('No tienes esa carta en el álbum', 'warning'); return; }
+        sellCard(c.card.id, price, 1);
+        showToast(`${price >= 0 ? '+' : ''}$${price.toFixed(2)} — ${c.name} se lleva ${c.card.name}`, 'gold', 3500);
+        clFinish(id, { xp: 10 + Math.round(c.pct * 20), served: true, text: '¡Genial, muchas gracias!', mood: 'happy' });
+    } else {
+        const inv = getInventoryData();
+        if (inv.wallet < price) { showToast(`Caja insuficiente: necesitas $${price.toFixed(2)}`, 'warning'); return; }
+        inv.wallet -= price;
+        saveInventoryData(inv);
+        addCardToInventory(c.card.id, c.market);
+        showToast(`«${c.card.name}» guardada en el álbum`, 'success', 3500);
+        clFinish(id, { xp: 8, served: true, text: '¡Trato hecho! Que la disfrutes.', mood: 'happy' });
+    }
+    sfx.play('hit');
+    refreshUI();
+}
+// Regatear: una vez por cliente; si sale mal, se va
+function clHaggle(id) {
+    const st = clLoad();
+    const c = st.list.find(x => x.id === id);
+    if (!c || c.haggled) return;
+    c.haggled = true;
+    const ok = Math.random() < (CL_HAGGLE[c.pers] || 0.5);
+    if (ok) {
+        if (c.kind === 'compra') c.pct += 0.10; else c.multi = Math.max(0.4, c.multi - 0.10);
+        clSave(st);
+        clView.flash = { text: clPick(['Vaaale… trato.', 'Está bien, tú ganas.', 'Hmm… de acuerdo.']), mood: 'happy' };
+        renderClients();
+        const d = clientsScreen.querySelector('.cl-deal');
+        if (d) d.insertAdjacentHTML('beforeend', '<span class="tr-done cl-ok">Aceptado</span>');
+        setTimeout(() => clientsScreen.querySelector('.cl-ok')?.remove(), 1100);
+    } else {
+        clSave(st);
+        clFinish(id, { xp: -3, text: clPick(['¡Pues me voy a otra tienda!', '¿Tú estás de broma? Adiós.', 'Así no hay manera…']), mood: 'angry', lost: true });
+    }
+}
+// El cliente se va (con su frase) y se pasa al siguiente o al tablón
+function clFinish(id, { xp = 0, served = false, lost = false, text = '', mood = '' } = {}) {
+    const st = clLoad();
+    const c = st.list.find(x => x.id === id);
+    if (!c) return renderClients();
+    st.xp = Math.max(0, st.xp + xp);
+    if (served) st.served++;
+    if (lost) st.lost++;
+    st.list = st.list.filter(x => x.id !== id);
+    clSave(st);
+    clBadge(st);
+    const sp = clientsScreen.querySelector('.cl-speech');
+    const person = clientsScreen.querySelector('.cl-person');
+    clientsScreen.querySelector('.cl-v')?.classList.add('cl-busy');
+    clientsScreen.querySelectorAll('.cl-deal button').forEach(b => b.disabled = true);
+    if (sp && text) sp.textContent = text;
+    if (person) person.classList.add('is-' + (mood || 'meh'), 'is-leaving');
+    setTimeout(() => {
+        const next = clLoad().list.sort((a, b) => a.expiresAt - b.expiresAt)[0];
+        clView = next ? { mode: 'ventanilla', id: next.id, flash: null } : { mode: 'tablon', id: null };
+        renderClients();
+    }, 1300);
+}
+
+clTick(true);
+setInterval(() => clTick(false), 30000);

@@ -1,0 +1,59 @@
+SPRITES DE CLIENTES (VENTANILLA)
+================================
+
+OPCIÓN 1 · Por grupo (la normal)
+--------------------------------
+Nombra cada imagen según el tipo de persona, numerando cada grupo por separado
+y sin saltarte números (si falta el 03, no se usarán el 04, 05...):
+
+  chico-01.png, chico-02.png ...    hombres jóvenes / adultos
+  chica-01.png, chica-02.png ...    mujeres jóvenes / adultas
+  senor-01.png, senor-02.png ...    hombres mayores
+  senora-01.png, senora-02.png ...  mujeres mayores
+  nino-01.png ...                   niños
+  nina-01.png ...                   niñas
+
+Cada grupo tiene sus propios nombres y oficios (una "chica" nunca se llamará
+Leo, ni un "senor" será estudiante).
+
+
+OPCIÓN 2 · Personajes especiales (opcional)
+-------------------------------------------
+Para personajes con oficio concreto (policía, médica, entrenador Pokémon...),
+pon la imagen con el nombre que quieras y apúntala en un archivo llamado
+clientes.json dentro de esta carpeta.
+
+El oficio y el sexo se leen del nombre del archivo:
+  policia-chico-01.png      ->  policía (hombre)
+  policia-chica-01.png      ->  policía (mujer)
+  entrenador-chico-01.png   ->  entrenador Pokémon
+  entrenadora-01.png        ->  entrenadora Pokémon
+  medico-senora-01.png      ->  médica (mujer mayor)
+
+Oficios que se reconocen solos: policia, medico, entrenador, entrenadora,
+profesor, enfermero, bombero, cocinero, camionero, abogado, cientifico,
+detective, pirata, cartero, granjero, mecanico, mercader, streamer, youtuber,
+estudiante, militar, monja, cura, futbolista, artista.
+
+Ejemplo de clientes.json (solo la lista de archivos):
+
+  ["policia-chica-01.png", "entrenador-chico-01.png", "medico-senor-01.png"]
+
+O, si quieres darle un nombre propio fijo:
+
+  [
+    "policia-chica-01.png",
+    { "archivo": "policia-chico-01.png", "nombre": "Agente Ruiz", "caracter": "duro" },
+    { "archivo": "pirata-chico-01.png", "nombre": "Capitán Merluza", "oficio": "pirata retirado" }
+  ]
+
+  caracter: "facil" (regatea fácil), "normal" o "duro" (casi nunca cede)
+
+Las imágenes de la opción 2 solo salen con su oficio/nombre, nunca al azar.
+
+
+CONSEJOS
+--------
+PNG cuadrados (por ejemplo 256x256), fondo transparente, el personaje de
+cintura para arriba mirando al frente. Se muestran en pixel art nítido.
+Mientras no haya imágenes, la web dibuja un monigote pixel art de colores.
