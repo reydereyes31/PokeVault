@@ -3289,6 +3289,13 @@ header.shop-header .set-chip {
     #modal-overlay.sheet-open .modal-content.card-sheet { margin: 0 auto; height: auto; display: flex; flex-direction: column; gap: 16px; }
     #modal-overlay.sheet-open .modal-content.card-sheet #zoomed-card { height: auto; aspect-ratio: 63 / 88; }
     .sheet-panel { position: static; transform: none; width: 100%; }
+    /* Móvil: sin la altura fija antigua; la carta grande arriba y la ficha debajo */
+    #modal-overlay.sheet-open .modal-content.card-sheet {
+        width: min(340px, calc(100vw - 32px)); max-width: none; height: auto; max-height: none; flex-shrink: 0;
+    }
+    #modal-overlay.sheet-open .modal-content.card-sheet #zoomed-card {
+        width: min(100%, calc((100vh - 120px) * 63 / 88)); max-width: 100%; min-height: 0; flex: 0 0 auto; align-self: center;
+    }
 }
 
 /* ── Albarán de envío ─────────────────────────────────────────────── */

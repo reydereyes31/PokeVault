@@ -5950,7 +5950,7 @@ function runAuction(index, lot) {
     let deferred = null;
 
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW no registrado', err)));
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => console.warn('SW no registrado', err)));
     }
     if (!btn || standalone()) return;
 
