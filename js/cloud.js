@@ -52,10 +52,10 @@ function deviceName() {
 function setStatus(s, msg = '') { state.status = s; state.msg = msg; emit(); }
 function emit() {
     listeners.forEach(f => { try { f(state); } catch (_) {} });
-    const b = document.getElementById('game-btn');
-    if (b) {
-        b.dataset.cloud = { synced: 'ok', saving: 'busy', pending: 'busy', syncing: 'busy', offline: 'warn', locked: 'warn', paused: 'warn', error: 'warn' }[state.status] || '';
-    }
+    const v = { synced: 'ok', saving: 'busy', pending: 'busy', syncing: 'busy', offline: 'warn', locked: 'warn', paused: 'warn', error: 'warn' }[state.status] || '';
+    // El puntito de sincronización va en el engranaje de Ajustes (y en el antiguo botón «Tu partida»)
+    ['game-btn', 'settings-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.dataset.cloud = v; });
+    document.querySelectorAll('.set-row-game').forEach(r => { r.dataset.cloud = v; });
 }
 export function onCloudChange(f) { listeners.add(f); f(state); return () => listeners.delete(f); }
 

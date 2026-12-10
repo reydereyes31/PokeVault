@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.43';
+var APP_VERSION = '1.44';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1397,8 +1397,8 @@ openBtn.addEventListener('click', () => doOpenPacks(1));
 
     openBtn.insertAdjacentElement('afterend', btn5);
     btn5.insertAdjacentElement('afterend', btn10);
-    // El historial va en la barra de navegación, junto a la Trastienda
-    (document.getElementById('view-shop-btn') || viewAlbumBtn).insertAdjacentElement('afterend', btnHistory);
+    // El historial (Tickets) ya no va en la barra: está en Ajustes › «Balance de la sesión actual»
+    void btnHistory;
 })();
 
 async function editPriceManually(cardId, modalPriceTag, sellBtn) {
@@ -1580,7 +1580,7 @@ function renderMultiPackSummary(resumen, cantidad, totalCost) {
 // ── Historial de sobres ──────────────────────────────────────
 function showPackHistory() {
     if (packHistory.length === 0) {
-        showToast('Aún no has abierto ningún sobre en esta sesión.', 'info');
+        showToast('Aún no has abierto ningún sobre en esta sesión: el balance aparecerá cuando abras alguno.', 'info');
         return;
     }
 
@@ -4353,8 +4353,10 @@ const TOUR_STEPS = [
       text: 'Aquí están todas las colecciones de Pokémon TCG. Búscalas por nombre o por era y compra sobres sueltos o una booster box de 36 sobres.' },
     { sel: ['#wallet-display'], title: 'Tu caja',
       text: 'Es el dinero que tienes. Cada sobre lo resta; lo que valen tus cartas lo ves al abrirlas y puedes venderlas desde el álbum.' },
-    { sel: ['#nav-counter', '#view-album-btn', '#view-shop-btn', '#history-btn'], title: 'Mostrador, Álbum, Trastienda y Tickets',
-      text: 'El Mostrador es la mesa donde se abren los sobres. En el Álbum guardas tus cartas, la Trastienda es el mercado negro y en Tickets tienes el historial.' },
+    { sel: ['#nav-counter', '#view-album-btn', '#view-shop-btn'], title: 'Mostrador, Álbum y Trastienda',
+      text: 'El Mostrador es la mesa donde se abren los sobres. En el Álbum guardas tus cartas y la Trastienda es el mercado negro.' },
+    { sel: ['#settings-btn'], title: 'Ajustes',
+      text: 'En el engranaje tienes tu partida (el puntito verde indica que está sincronizada), el sonido, el balance de la sesión, esta guía y la opción de instalar la app.' },
 ];
 
 function startTour() {
@@ -6878,7 +6880,7 @@ function openGameSheet() {
     const sheet = ov.querySelector('.game-sheet');
     renderCloudBlock(sheet.querySelector('.game-cloud'));
     const show = v => sheet.querySelectorAll('.game-view').forEach(x => x.hidden = x.dataset.view !== v);
-    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); document.getElementById('game-btn')?.focus(); };
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); document.getElementById('settings-btn')?.focus(); };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
@@ -7272,7 +7274,7 @@ function updateSoundUI() {
         btn.classList.toggle('is-muted', off);
         btn.setAttribute('aria-label', off ? 'Sonido (silenciado)' : 'Sonido');
     }
-    const panel = document.querySelector('.snd-panel');
+    const panel = document.querySelector('.snd-panel, .snd-inline');
     if (!panel) return;
     [['sfx', sfxVol()], ['music', musicVol()]].forEach(([k, v]) => {
         const row = panel.querySelector(`[data-k="${k}"]`);
@@ -7350,6 +7352,88 @@ function openSoundPanel() {
 }
 document.getElementById('sound-btn')?.addEventListener('click', openSoundPanel);
 updateSoundUI();
+
+// ═══════════════════════════════════════════════════════════════
+//  AJUSTES (engranaje) — reúne Tu partida, sonido, balance de la
+//  sesión, la guía e instalar la app. Papel como «Tu partida».
+// ═══════════════════════════════════════════════════════════════
+const SET_SYNC_TXT = { ok: 'Sincronizada en la nube', busy: 'Guardando en la nube…', warn: 'Sin sincronizar ahora mismo', '': 'Sin cuenta · solo en este navegador' };
+function openSettings() {
+    const existing = document.querySelector('.set-panel');
+    if (existing) { existing.remove(); document.getElementById('settings-btn')?.setAttribute('aria-expanded', 'false'); return; }
+    document.querySelector('.snd-panel')?.remove();
+    const btn = document.getElementById('settings-btn');
+    const inst = document.getElementById('install-btn');
+    const canInstall = !!inst && !inst.hidden;
+    const sync = btn?.dataset.cloud || '';
+    const p = document.createElement('div');
+    p.className = 'set-panel';
+    p.setAttribute('role', 'dialog');
+    p.setAttribute('aria-label', 'Ajustes');
+    const soundRow = (k, label) => `
+        <div class="snd-row" data-k="${k}">
+          <div class="snd-top"><span>${label}</span><span class="snd-val"></span></div>
+          <div class="snd-ctrl">
+            <button type="button" class="snd-mute" aria-label="Silenciar ${label.toLowerCase()}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="w" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="x" d="m16 9 5 6m0-6-5 6"/></svg>
+            </button>
+            <input type="range" min="0" max="100" step="1" aria-label="Volumen de ${label.toLowerCase()}">
+          </div>
+        </div>`;
+    p.innerHTML = `<span class="snd-tape" aria-hidden="true"></span>
+        <span class="snd-k">Ajustes</span>
+        <button type="button" class="set-row set-row-game" data-cloud="${sync}">
+          <span class="set-txt"><b>Tu partida</b><small class="set-sync">${SET_SYNC_TXT[sync] ?? ''}</small></span>
+          <i class="set-dot" aria-hidden="true"></i><span class="set-arrow" aria-hidden="true">›</span>
+        </button>
+        <div class="set-sec"><span class="set-sec-k">Sonido</span><div class="snd-inline">${soundRow('sfx', 'Efectos')}${soundRow('music', 'Música')}<p class="snd-hint" hidden></p></div></div>
+        <button type="button" class="set-row set-row-bal"><span class="set-txt"><b>Balance de la sesión actual</b><small>los sobres que has abierto desde que entraste</small></span><span class="set-arrow" aria-hidden="true">›</span></button>
+        <button type="button" class="set-row set-row-tour"><span class="set-txt"><b>Ver de nuevo el tutorial</b></span><span class="set-arrow" aria-hidden="true">›</span></button>
+        ${canInstall ? `<button type="button" class="set-row set-row-inst"><span class="set-txt"><b>Instalar aplicación</b><small>con su icono y a pantalla completa</small></span><span class="set-arrow" aria-hidden="true">›</span></button>` : ''}
+        <span class="set-ver">PokeVault v${APP_VERSION}</span>`;
+    document.body.appendChild(p);
+    const r = btn.getBoundingClientRect();
+    p.style.top = `${Math.round(r.bottom + 10)}px`;
+    p.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right - 8))}px`;
+
+    // Volumen (las mismas barras que tenía el botón de sonido)
+    p.querySelectorAll('.snd-row').forEach(rw => {
+        const k = rw.dataset.k;
+        const input = rw.querySelector('input');
+        input.addEventListener('input', () => {
+            audioPrefs[k] = input.value / 100;
+            if (audioPrefs[k] > 0) audioPrefs[k + 'Mute'] = false;
+            saveAudioPrefs();
+            if (k === 'music') { music.apply(); if (!music.started) music.start(); }
+            updateSoundUI();
+        });
+        if (k === 'sfx') input.addEventListener('change', () => sfx.play('flip'));
+        rw.querySelector('.snd-mute').onclick = () => {
+            audioPrefs[k + 'Mute'] = !audioPrefs[k + 'Mute'];
+            if (!audioPrefs[k + 'Mute'] && audioPrefs[k] === 0) audioPrefs[k] = 0.5;
+            saveAudioPrefs();
+            if (k === 'music') { music.apply(); if (!music.started) music.start(); }
+            updateSoundUI();
+        };
+    });
+    updateSoundUI();
+
+    btn.setAttribute('aria-expanded', 'true');
+    const close = () => {
+        p.remove();
+        btn.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('pointerdown', outside, true);
+        document.removeEventListener('keydown', onKey);
+    };
+    const outside = e => { if (!p.contains(e.target) && !btn.contains(e.target)) close(); };
+    const onKey = e => { if (e.key === 'Escape') { close(); btn.focus(); } };
+    setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', onKey); }, 0);
+    p.querySelector('.set-row-game').onclick = () => { close(); openGameSheet(); };
+    p.querySelector('.set-row-bal').onclick = () => { close(); showPackHistory(); };
+    p.querySelector('.set-row-tour').onclick = () => { close(); startTour(); };
+    p.querySelector('.set-row-inst')?.addEventListener('click', () => { close(); inst.click(); });
+}
+document.getElementById('settings-btn')?.addEventListener('click', openSettings);
 
 // ═══════════════════════════════════════════════════════════════════
 //  VENTANILLA — clientes que vienen a comprar o a vender cartas
