@@ -4850,3 +4850,10 @@ body.lg-lock #auto-reveal-btn.counter-auto, body.tour-open #auto-reveal-btn.coun
 .album-card-slot.missing.can-zoom { cursor: zoom-in; }
 #pack-container .idle-multi { flex-wrap: wrap; }
 #pack-container .idle-multi .idle-btn-box { flex: 1 1 100%; }
+/* «Cambiar de colección» como un botón más del papel, con línea de corte encima */
+#pack-container .idle-btn-store {
+    flex: 1 1 100%; min-height: 44px; margin-top: 6px; position: relative;
+    border-style: dashed; border-width: 2px; color: #6E5F47; font-size: 13px;
+}
+#pack-container .idle-btn-store::before { content: '←'; margin-right: 8px; font-weight: 800; }
+#pack-container .idle-btn-store:hover:not(:disabled) { color: var(--shop-ink); border-style: solid; }

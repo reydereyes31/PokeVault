@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.22';
+var APP_VERSION = '1.23';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4092,9 +4092,10 @@ function renderIdle(state, info = {}) {
             }
             actions.appendChild(multi);
         }
-        const toStore = mk('button', 'idle-link', 'Cambiar de colección en la Tienda');
+        // Lleva a la portada de la Tienda (todas las colecciones), no a la ficha de esta
+        const toStore = mk('button', 'idle-btn idle-btn-ghost idle-btn-store', 'Cambiar de colección · ir a la Tienda');
         toStore.type = 'button';
-        toStore.onclick = () => showStore();
+        toStore.onclick = () => showStore(null);
         actions.appendChild(toStore);
         if (currentSetData && !canAfford()) {
             actions.appendChild(mk('span', 'idle-warn', `No te llega la caja: el sobre cuesta ${money(currentPackPrice)}`));
