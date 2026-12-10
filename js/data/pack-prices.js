@@ -105,6 +105,74 @@ const specialPrices = {
 
 };
 
+// ═══════════════════════════════════════════════════════════════════
+//  CATÁLOGO: solo colecciones que se vendían en SOBRES
+// ═══════════════════════════════════════════════════════════════════
+// No eran sobres (promos, McDonald's, mazos, blísteres, carpetas…): fuera de la tienda
+const NOT_PACKS = new Set([
+    'svp', 'swshp', 'smp', 'xyp', 'bwp', 'hsp', 'dpp', 'np', 'basep',          // Black Star Promos
+    'mcd11', 'mcd12', 'mcd14', 'mcd15', 'mcd16', 'mcd17', 'mcd18', 'mcd19', 'mcd21', 'mcd22',
+    'tk1a', 'tk1b', 'tk2a', 'tk2b',                                            // Trainer Kits (mazos)
+    'fut20', 'bp', 'sve', 'ru1', 'si1', 'xy0',
+]);
+// Subcolecciones que salían DENTRO de los sobres de otra colección (madre)
+export const SUBSET_PARENT = {
+    swsh9tg: 'swsh9', swsh10tg: 'swsh10', swsh11tg: 'swsh11', swsh12tg: 'swsh12',   // Trainer Gallery
+    swsh12pt5gg: 'swsh12pt5',                                                        // Galarian Gallery
+    swsh45sv: 'swsh45', sma: 'sm115',                                                // Shiny Vault
+    cel25c: 'cel25', me55c: 'me55',                                                  // Classic Collection
+};
+// Probabilidad (aprox.) de que un sobre de la madre traiga una carta de la subcolección
+const SUBSET_CHANCE = { swsh9tg: 0.15, swsh10tg: 0.15, swsh11tg: 0.15, swsh12tg: 0.15, swsh12pt5gg: 0.28, swsh45sv: 0.25, sma: 0.25, cel25c: 0.3, me55c: 0.2 };
+export const subsetsOf = parentId => Object.keys(SUBSET_PARENT).filter(k => SUBSET_PARENT[k] === parentId);
+
+// Colección a la que pertenece una carta ("sma-SV12" → "sm115")
+export function setOfCardId(id) {
+    const s = String(id);
+    const raw = s.slice(0, s.lastIndexOf('-'));
+    return SUBSET_PARENT[raw] || raw;
+}
+
+// Lista de la tienda: quita las que no son sobres y suma a cada madre las cartas de sus subcolecciones
+export function curateSets(sets) {
+    if (!Array.isArray(sets)) return sets;
+    const byId = new Map(sets.map(s => [s.id, s]));
+    return sets
+        .filter(s => s && !NOT_PACKS.has(s.id) && !SUBSET_PARENT[s.id])
+        .map(s => {
+            const kids = subsetsOf(s.id).map(k => byId.get(k)).filter(Boolean);
+            if (!kids.length) return s;
+            return { ...s, total: (s.total || s.printedTotal || 0) + kids.reduce((a, k) => a + (k.total || k.printedTotal || 0), 0) };
+        });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  TAMAÑO REAL DEL SOBRE
+// ═══════════════════════════════════════════════════════════════════
+// Sobres especiales pequeños (todo holo o casi): N cartas distintas
+const SMALL_PACKS = { det1: 4, cel25: 4, dc1: 7, dv1: 5, pop1: 2, pop2: 2, pop3: 2, pop4: 2, pop5: 2, pop6: 2, pop7: 2, pop8: 2, pop9: 2 };
+// Composición por época: comunes, poco comunes, reverse holo y rara
+const ERA_LAYOUT = {
+    wotc:   { c: 7, u: 3, rev: 0, r: 1 },   // 11 · Base Set → Neo, Legendary Collection
+    ecard:  { c: 5, u: 2, rev: 1, r: 1 },   //  9 · e-Card y EX
+    modern: { c: 5, u: 3, rev: 1, r: 1 },   // 10 · Diamante y Perla → Espada y Escudo
+    sv:     { c: 4, u: 3, rev: 2, r: 1 },   // 10 · Escarlata y Púrpura, Megaevolución
+};
+function eraOf(setId) {
+    const id = String(setId || '');
+    if (/^(base|gym|neo)\d/.test(id)) return 'wotc';
+    if (/^(ecard|ex)\d/.test(id)) return 'ecard';
+    if (/^(sv|rsv|zsv|me)\d/.test(id)) return 'sv';
+    return 'modern';
+}
+// Cartas que trae un sobre de esa colección
+export function packSizeOf(setOrId) {
+    const id = typeof setOrId === 'string' ? setOrId : setOrId?.id;
+    if (SMALL_PACKS[id]) return SMALL_PACKS[id];
+    const L = ERA_LAYOUT[eraOf(id)];
+    return L.c + L.u + L.rev + L.r;
+}
+
 export function getPackPrice(set) {
     if (!set) return 5.00;
     if (specialPrices[set.id]) return specialPrices[set.id];
@@ -161,7 +229,7 @@ export function getPackPrice(set) {
     return 10.00; 
 }
 
-// --- LÓGICA DE GENERACIÓN (11 cartas) ---
+// --- LÓGICA DE GENERACIÓN (tamaño real según la época) ---
 
 // Probabilidad de que un sobre sea un GOD PACK (todas las cartas son "hits")
 export const GOD_PACK_CHANCE = 1 / 1000;
@@ -201,7 +269,7 @@ const isSpecial = c => /^[A-Za-z]+$/.test(String(c.number ?? '').trim());
 const lower = c => String(c?.rarity || '').toLowerCase();
 
 function classify(allCards, currentSetId) {
-    const setCards = allCards.filter(c => c && (c.set?.id === currentSetId || c.id.startsWith(currentSetId)));
+    const setCards = allCards.filter(c => c && (c.set?.id === currentSetId || c.id.startsWith(currentSetId + '-')));
     const specials = setCards.filter(isSpecial);
     const normalCards = setCards.filter(c => !isSpecial(c));
     const commons = normalCards.filter(c => lower(c).includes('common') && !lower(c).includes('uncommon'));
@@ -214,7 +282,10 @@ function classify(allCards, currentSetId) {
     // Raras agrupadas por categoría
     const byTier = {};
     rares.forEach(c => { const t = rareTierOf(c.rarity); (byTier[t] = byTier[t] || []).push(c); });
-    return { setCards, specials, commons, uncommons, rares, byTier };
+    // Cartas de sus subcolecciones (Trainer Gallery, Shiny Vault…): van aparte
+    const kids = subsetsOf(currentSetId);
+    const subsetCards = kids.length ? allCards.filter(c => c && kids.includes(c.set?.id || String(c.id).slice(0, String(c.id).lastIndexOf('-')))) : [];
+    return { setCards, specials, commons, uncommons, rares, byTier, subsetCards };
 }
 
 // Probabilidad real de cada categoría en ESTE set (normalizada a lo que existe)
@@ -254,13 +325,26 @@ export function getPackOdds(allCards, currentSetId) {
 
 export function generatePack(allCards, currentSetId) {
     const pack = [];
-    const { setCards, specials, commons, uncommons, rares, byTier } = classify(allCards, currentSetId);
+    const { setCards, specials, commons, uncommons, rares, byTier, subsetCards } = classify(allCards, currentSetId);
+    const size = packSizeOf(currentSetId);
+    // Carta de subcolección (Shiny Vault, Trainer Gallery…) según su probabilidad
+    const subsetHit = () => {
+        if (!subsetCards.length) return null;
+        const kid = subsetsOf(currentSetId).find(k => Math.random() < (SUBSET_CHANCE[k] || 0));
+        if (!kid) return null;
+        const pool = subsetCards.filter(c => (c.set?.id || '') === kid || String(c.id).startsWith(kid + '-'));
+        return pool.length ? pickOne(pool) : null;
+    };
 
-    // Si el set es muy pequeño (como algunas promos) y no hay suficientes comunes/raras,
-    // mezclamos lo que haya de ese set específico
-    if (commons.length < 1 || rares.length < 1) {
-        return [...setCards].sort(() => 0.5 - Math.random()).slice(0, 11);
+    // Sobres especiales pequeños (Celebrations, Detective Pikachu, POP…) o colecciones sin
+    // comunes/raras: N cartas distintas de la colección
+    if (SMALL_PACKS[currentSetId] || commons.length < 1 || rares.length < 1) {
+        const out = [...setCards].sort(() => 0.5 - Math.random()).slice(0, size);
+        const sub = subsetHit();
+        if (sub && out.length) out[out.length - 1] = sub;
+        return out.sort(() => 0.5 - Math.random());
     }
+    const L = ERA_LAYOUT[eraOf(currentSetId)];
 
     // ── GOD PACK: las 11 cartas son hits (IR, SIR, ex, Ultra…) ──
     const hitPool = HIT_TIERS.flatMap(k => byTier[k] || []);
@@ -268,7 +352,7 @@ export function generatePack(allCards, currentSetId) {
         const topPool = TOP_TIERS.flatMap(k => byTier[k] || []);
         const midPool = hitPool.filter(c => !topPool.includes(c));
         const fill = midPool.length ? midPool : hitPool;
-        for (let i = 0; i < 9; i++) pack.push(pickOne(fill));
+        for (let i = 0; i < size - 2; i++) pack.push(pickOne(fill));
         for (let i = 0; i < 2; i++) {
             if (specials.length && Math.random() < 0.1) pack.push(pickOne(specials));
             else pack.push(pickOne(topPool.length ? topPool : hitPool));
@@ -278,11 +362,20 @@ export function generatePack(allCards, currentSetId) {
         return god;
     }
 
-    // Rellenamos el sobre (11 cartas) solo con cartas de este set
-    for (let i = 0; i < 6; i++) pack.push(pickOne(commons));
+    // Rellenamos el sobre con la composición real de su época (comunes, poco comunes, reverse)
+    for (let i = 0; i < L.c; i++) pack.push(pickOne(commons));
     // Sets nuevos (p. ej. todo holo) pueden no tener "Uncommon": usamos las comunes en su lugar.
     const uncommonPool = uncommons.length > 0 ? uncommons : commons;
-    for (let i = 0; i < 4; i++) pack.push(pickOne(uncommonPool));
+    for (let i = 0; i < L.u; i++) pack.push(pickOne(uncommonPool));
+    // Reverse holo: cualquier carta normal de la colección (en la madre, a veces una de su subcolección)
+    const revPool = [...commons, ...uncommons, ...(byTier.base || []), ...(byTier.holo || [])];
+    let sub = subsetHit();
+    for (let i = 0; i < L.rev; i++) {
+        if (sub) { pack.push(sub); sub = null; continue; }
+        pack.push(pickOne(revPool.length ? revPool : commons));
+    }
+    // Sin hueco de reverse (época Wizards): la carta de subcolección sustituye a una común
+    if (sub) pack[0] = sub;
 
     // Hueco de rara: especial (1/300) o rara según la probabilidad de su categoría
     if (specials.length > 0 && Math.random() < SPECIAL_CHANCE) {
@@ -302,10 +395,12 @@ export const BOX_PACKS = 36;
 export const BOX_DISCOUNT = 0.15;
 
 // Colecciones especiales que en la realidad no se vendían en booster box
+const NO_BOX_IDS = new Set(['sv3pt5', 'sv4pt5', 'sv6pt5', 'sv8pt5', 'rsv10pt5', 'zsv10pt5', 'me2pt5', 'me55', 'swsh12pt5', 'swsh45', 'swsh35', 'cel25', 'pgo', 'sm115', 'sm35', 'sm75', 'g1', 'dc1', 'dv1', 'det1']);
 const NO_BOX_RE = /promo|mcdonald|trainer kit|futsal|best of game|pop series|rumble|southern islands|energies|trainer gallery|galarian gallery|shiny vault|classic collection|celebrations|hidden fates|shining fates|champion'?s path|crown zenith|paldean fates|prismatic evolutions|^151$|pok[eé]mon go|dragon vault|generations|detective pikachu|shining legends|dragon majesty|double crisis|kalos starter|radiant collection|black star|wizards|legendary collection$/i;
 
 export function boxAvailable(set) {
     if (!set) return false;
+    if (NO_BOX_IDS.has(set.id) || /^pop\d/.test(set.id || '')) return false;
     if (NO_BOX_RE.test(String(set.name || ''))) return false;
     const total = set.total || set.printedTotal || 0;
     return total >= 60;

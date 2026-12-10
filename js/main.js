@@ -5,7 +5,7 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
     return false;
 };
 
-import { getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
+import { packSizeOf, setOfCardId, getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
 import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.31';
+var APP_VERSION = '1.32';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -92,6 +92,9 @@ function syncValuableBtn() {
     b.textContent = inSpecialView() ? '← Volver a la colección' : '⭐ Ver más valiosas';
 }
 let currentPackProfit = 0;
+// Cartas que trae un sobre de la colección abierta (11, 10, 9… o 2-7 en los especiales)
+const packN = () => packSizeOf(currentSetInfo?.id || localStorage.getItem('pokesim_last_set') || '');
+const cartasTxt = n => `${n} carta${n === 1 ? '' : 's'}`;
 let packHistory = []; // historial de los últimos sobres abiertos
 
 // --- AUTO-REVEAL & SPACEBAR ---
@@ -685,7 +688,12 @@ function renderAlbum() {
                 default: { // number (las de número con letras, al final)
                     const na = parseInt(a.number), nb = parseInt(b.number);
                     const va = Number.isNaN(na) ? 1e6 : na, vb = Number.isNaN(nb) ? 1e6 : nb;
-                    return va - vb || String(a.number).localeCompare(String(b.number));
+                    if (va !== vb) return va - vb;
+                    // Subcolecciones (TG01, SV12, GG05…): por prefijo y luego por número
+                    const pa = String(a.number).replace(/\d.*$/, ''), pb = String(b.number).replace(/\d.*$/, '');
+                    if (pa !== pb) return pa.localeCompare(pb);
+                    const da = parseInt(String(a.number).replace(/^\D+/, '')) || 0, db = parseInt(String(b.number).replace(/^\D+/, '')) || 0;
+                    return da - db || String(a.number).localeCompare(String(b.number));
                 }
             }
         });
@@ -1145,7 +1153,7 @@ async function doOpenPacksInner(cantidad) {
 
     // Confirmación para x5 y x10 (anti-missclick)
     if (cantidad > 1) {
-        if (!(await pvAsk({ k: 'Mostrador', title: `¿Abrir ${cantidad} sobres?`, text: `${cantidad} sobres de ${currentSetInfo?.name || 'esta colección'} por $${totalCost.toFixed(2)}.`, ok: `Abrir ${cantidad} sobres · $${totalCost.toFixed(2)}`, cancel: 'Ahora no' }))) return;
+        if (!(await pvAsk({ k: 'Mostrador', title: `¿Abrir ${cantidad} sobres?`, text: `${cantidad} sobres de ${currentSetInfo?.name || 'esta colección'} (${cartasTxt(packN())} cada uno, ${cantidad * packN()} en total) por $${totalCost.toFixed(2)}.`, ok: `Abrir ${cantidad} sobres · $${totalCost.toFixed(2)}`, cancel: 'Ahora no' }))) return;
     }
 
     // Bloquear TODOS los controles
@@ -1174,7 +1182,7 @@ async function doOpenPacksInner(cantidad) {
         // Apertura normal con animación carta a carta
         // Los selectores se desbloquean en renderPack cuando se voltea la última carta
         const newPack = generatePack(cardsArray, setId);
-        // Comprobamos el precio ACTUAL de las 11 cartas que han tocado antes de repartirlas.
+        // Comprobamos el precio ACTUAL de las cartas que han tocado antes de repartirlas.
         // El valor que se enseña en el tapete es el mismo que se guarda al voltear la carta.
         openBtn.innerText = "Comprobando precios...";
         // TCGdex (principal) y pokemontcg.io a la vez: así no se espera a la que va lenta
@@ -1413,7 +1421,7 @@ function renderMultiPackSummary(resumen, cantidad, totalCost) {
                     ${cantidad} Sobres Abiertos
                 </div>
                 <div style="font-size:0.8rem;color:#aaa;margin-top:4px;">
-                    ${cantidad * 11} cartas añadidas al álbum
+                    ${cantidad * packN()} cartas añadidas al álbum
                 </div>
                 ${resumen.newCount ? `<div class="multi-new">${resumen.newCount === 1 ? '1 carta nueva' : `${resumen.newCount} cartas nuevas`} para tu colección</div>` : ''}
                 ${resumen.godPacks ? `<div class="multi-god">✦ ${resumen.godPacks > 1 ? resumen.godPacks + ' GOD PACKS' : 'GOD PACK'} ✦</div>` : ''}
@@ -4040,6 +4048,7 @@ function renderIdle(state, info = {}) {
             pack.appendChild(mk('span', 'idle-pack-name', currentSetInfo.name || 'PokeVault'));
         }
         pack.appendChild(mk('span', 'idle-pack-price', money(currentPackPrice)));
+        pack.appendChild(mk('span', 'idle-pack-n', `Incluye ${cartasTxt(packN())}`));
         slot.appendChild(pack);
     } else {
         slot.appendChild(mk('span', 'idle-slot-text', 'Aquí se pone el sobre que elijas'));
@@ -4064,7 +4073,7 @@ function renderIdle(state, info = {}) {
         slot.classList.add('is-preparing');
         const n = info.count || 1;
         const line = mk('div', 'idle-preparing-line');
-        line.append(mk('span', 'loader'), mk('span', null, n === 1 ? 'Comprobando el precio de las 11 cartas…' : `Comprobando precios de ${n} sobres…`));
+        line.append(mk('span', 'loader'), mk('span', null, n === 1 ? `Comprobando el precio de las ${packN()} cartas…` : `Comprobando precios de ${n} sobres…`));
         note.append(mk('span', 'idle-kicker', n === 1 ? 'Preparando tu sobre' : `Preparando ${n} sobres`),
             mk('h2', 'idle-title', currentSetInfo?.name || 'Tu sobre'), line);
         wrap.append(slot, note);
@@ -4078,7 +4087,7 @@ function renderIdle(state, info = {}) {
         check.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
         if (info.god) note.classList.add('idle-god');
         note.append(mk('span', 'idle-kicker', info.god ? '✦ GOD PACK ✦ · Ticket de compra' : 'Ticket de compra'), check,
-            mk('h2', 'idle-title', `${info.count || 11} cartas guardadas en tu álbum`));
+            mk('h2', 'idle-title', `${info.count || packN()} cartas guardadas en tu álbum`));
         const stats = mk('div', 'idle-stats');
         const stat = (label, value, cls) => {
             const b = mk('div', 'idle-stat');
@@ -4096,7 +4105,7 @@ function renderIdle(state, info = {}) {
         note.append(mk('span', 'idle-kicker', 'Sobre en el mostrador'),
             mk('h2', 'idle-title', currentSetInfo?.name || 'Colección lista'),
             steps([
-                [1, 'Pulsa <b>Comprar y abrir</b>: 11 cartas, la rara al final'],
+                [1, `Pulsa <b>Comprar y abrir</b>: este sobre trae <b>${cartasTxt(packN())}</b>`],
                 [2, 'Toca el mazo o la carta (o la <b>barra espaciadora</b>) para ir revelando'],
             ]));
         note.appendChild(buildOddsBox());
@@ -4214,10 +4223,10 @@ function buildOddsBox() {
         list.appendChild(r);
     };
     odds.rows.slice().sort((a, b) => a.p - b.p).forEach(r => row(r.label, `${r.count} carta${r.count === 1 ? '' : 's'}`, fmtP(r.p)));
-    if (odds.godPack) row('✦ God pack (11 hits)', null, fmtP(odds.godPack), 'is-god');
+    if (odds.godPack) row(`✦ God pack (${packN()} hits)`, null, fmtP(odds.godPack), 'is-god');
     const note = document.createElement('p');
     note.className = 'idle-odds-note';
-    note.textContent = 'Probabilidad por sobre del hueco de rara. Las otras 10 cartas son comunes y poco comunes.';
+    note.textContent = `Probabilidad por sobre del hueco de rara. Las otras ${Math.max(0, packN() - 1)} cartas son comunes, poco comunes y reverse.`;
     box.append(list, note);
     return box;
 }
@@ -4523,7 +4532,7 @@ async function renderShelf() {
 
     // Cartas únicas y valor por colección (id de carta = "<set>-<número>")
     const bySet = {};
-    const setOf = id => String(id).slice(0, String(id).lastIndexOf('-'));
+    const setOf = setOfCardId;   // las de subcolecciones cuentan en su madre
     Object.entries(data.owned_cards || {}).forEach(([id, it]) => {
         if (!it || !(it.quantity > 0)) return;
         const sid = setOf(id);
@@ -4772,7 +4781,7 @@ async function getSetsList() {
 function ownedBySet() {
     const data = getInventoryData();
     const by = {};
-    const setOf = id => String(id).slice(0, String(id).lastIndexOf('-'));
+    const setOf = setOfCardId;
     Object.entries(data.owned_cards || {}).forEach(([id, it]) => {
         if (!it || !(it.quantity > 0)) return;
         (by[setOf(id)] = by[setOf(id)] || new Set()).add(id);
@@ -4986,7 +4995,7 @@ async function renderProduct(setId) {
     packArt.appendChild(mkEl('i', 'pr-pack-crimp'));
     if (set.images?.logo) { const img = document.createElement('img'); img.src = set.images.logo; img.alt = ''; packArt.appendChild(img); }
     else packArt.appendChild(mkEl('span', 'pr-pack-name', set.name));
-    packArt.appendChild(mkEl('span', 'pr-pack-sub', '11 cartas'));
+    packArt.appendChild(mkEl('span', 'pr-pack-sub', cartasTxt(packSizeOf(set))));
     const packCol = mkEl('div', 'pr-item');
     packCol.append(packArt, mkEl('span', 'pr-item-label', 'Sobre'));
     stage.appendChild(packCol);
@@ -5012,7 +5021,7 @@ async function renderProduct(setId) {
     const single = mkEl('div', 'pr-section');
     const row = mkEl('div', 'pr-row');
     const rowText = mkEl('div', 'pr-row-text');
-    rowText.append(mkEl('b', null, 'Sobre suelto'), mkEl('span', null, '11 cartas · la rara al final'));
+    rowText.append(mkEl('b', null, 'Sobre suelto'), mkEl('span', null, `Incluye ${cartasTxt(packSizeOf(set))} · la mejor al final`));
     const buy1 = mkEl('button', 'pr-btn', 'Comprar y abrir');
     buy1.type = 'button';
     row.append(rowText, mkEl('span', 'pr-price', money2(packPrice)), buy1);
@@ -5117,7 +5126,7 @@ function build3DBox(set) {
     cube.append(
         face('bx3d-front', true, `BOOSTER BOX · ${BOX_PACKS} SOBRES`),
         face('bx3d-back', false),
-        face('bx3d-right', false, `${BOX_PACKS} × 11`),
+        face('bx3d-right', false, `${BOX_PACKS} × ${packSizeOf(set)}`),
         face('bx3d-left', false, set.name),
         face('bx3d-top', true),
         face('bx3d-bottom', false)
@@ -5599,7 +5608,7 @@ function renderBoxTicket(box, opts = {}) {
     const packs = box.packs;
     const value = packs.reduce((a, p) => a + (p.value || 0), 0);
     const net = value - (box.cost || 0);
-    const cardsN = packs.reduce((a, p) => a + (p.ids?.length || 11), 0);
+    const cardsN = packs.reduce((a, p) => a + (p.ids?.length || packSizeOf(box.setId)), 0);
     const bests = packs.filter(p => p.best).map(p => p.best).sort((a, b) => b.price - a.price).slice(0, 3);
     const joyas = packs.filter(p => (p.best?.price || 0) >= BOX_JOYA).length;
     const gods = packs.filter(p => p.god).length;

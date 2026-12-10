@@ -1,3 +1,4 @@
+import { curateSets, subsetsOf } from './data/pack-prices.js';
 // js/api.js
 
 const API_KEY = '87c51e43d0ad030821add2c09bc0768628d9747e94c04ce419eea3d2a4741532'; 
@@ -14,7 +15,14 @@ const SETS_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutos en memoria
 const SETS_LS_KEY     = 'pokesim_sets_cache';
 const SETS_LS_TTL_MS  = 24 * 60 * 60 * 1000; // 24 horas
 
+// Lista de colecciones que ve el juego: solo las que se vendían en sobres
+// (las subcolecciones van dentro de su madre)
 export async function fetchAllSets() {
+    const raw = await fetchAllSetsRaw();
+    return Array.isArray(raw) ? curateSets(raw) : raw;
+}
+
+async function fetchAllSetsRaw() {
     // 1. Memoria: la más rápida, sin parseo
     const now = Date.now();
     if (_setsMemoryCache && (now - _setsMemoryCacheTime) < SETS_CACHE_TTL_MS) {
@@ -147,7 +155,16 @@ function writeSetCache(setId, cards) {
     }
 }
 
+// Cartas de una colección + las de sus subcolecciones (Trainer Gallery, Shiny Vault…)
 export async function fetchSetData(setId) {
+    const main = await fetchSetDataOne(setId);
+    const kids = subsetsOf(setId);
+    if (!kids.length) return main;
+    const extra = await Promise.all(kids.map(k => fetchSetDataOne(k).catch(e => { console.warn(`API: sin subcolección ${k}`, e); return []; })));
+    return [...main, ...extra.flat()];
+}
+
+async function fetchSetDataOne(setId) {
     console.log(`API: Buscando cartas del set ${setId}...`);
 
     const cached = readSetCache(setId);

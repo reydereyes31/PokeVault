@@ -4976,3 +4976,6 @@ button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
 /* Zoom solo en los resúmenes: mientras se abren sobres, las cartas no se amplían */
 .mo:not(.is-done) .mo-card { cursor: default; }
 .pv-open.pv-can-zoom .pv-stage-card { cursor: zoom-in; }
+
+/* Cuántas cartas trae el sobre (cambia según la época y la colección) */
+.idle-pack-n { color: var(--shop-cream); font-family: var(--shop-narrow); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }

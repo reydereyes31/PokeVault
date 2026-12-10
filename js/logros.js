@@ -2,7 +2,7 @@
 // Un libro de verdad: portada, capítulos con pestañas, páginas que se pasan
 // y logros escritos a mano. Los secretos van tachados a lápiz hasta conseguirlos.
 import { getInventoryData, updateWallet } from './inventory.js';
-import { cardTier } from './data/pack-prices.js';
+import { cardTier, setOfCardId } from './data/pack-prices.js';
 
 const LG_KEY = 'pokesim_logros';
 const HOLO_TIERS = ['holo', 'double', 'shiny', 'ultra', 'ir', 'sir', 'hyper', 'special'];
@@ -172,7 +172,7 @@ function save() {
     });
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const setOf = id => String(id).slice(0, String(id).lastIndexOf('-'));
+const setOf = setOfCardId;   // las cartas de subcolecciones cuentan en su colección madre
 const numOf = id => { const m = String(id).slice(String(id).lastIndexOf('-') + 1); return /^\d+$/.test(m) ? +m : null; };
 
 // Primera vez: lo que ya tienes cuenta (sin cobrar recompensas en dinero)
