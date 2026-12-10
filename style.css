@@ -4972,3 +4972,7 @@ body.lg-lock #auto-reveal-btn.counter-auto, body.tour-open #auto-reveal-btn.coun
 button.bxt-card { border: 0; background: none; padding: 0; cursor: zoom-in; font: inherit; color: inherit; text-transform: none; }
 button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
 .bxt-img { transition: transform .15s; }
+
+/* Zoom solo en los resúmenes: mientras se abren sobres, las cartas no se amplían */
+.mo:not(.is-done) .mo-card { cursor: default; }
+.pv-open.pv-can-zoom .pv-stage-card { cursor: zoom-in; }

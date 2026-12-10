@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.30';
+var APP_VERSION = '1.31';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1865,7 +1865,7 @@ function renderPack(pack, opts = {}) {
         infoRarity.textContent = it.card.rarity || 'Sin rareza';
         infoPrice.textContent = fmt(it);
         infoPrice.className = `pv-info-price pv-tier-text-${tierOf(it.price)}`;
-        infoZoom.hidden = false;
+        infoZoom.hidden = !finished;
 
         if (infoTimer) clearTimeout(infoTimer);
         if (!animate) {
@@ -2064,6 +2064,7 @@ function renderPack(pack, opts = {}) {
         if (finished) return;
         for (let j = 0; j < TOTAL; j++) commitReveal(j);
         finished = true;
+        root.classList.add('pv-can-zoom');
         packSessionActive = false;
         if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
 
@@ -2156,12 +2157,12 @@ function renderPack(pack, opts = {}) {
         if (!finished && revealed < TOTAL) { revealNext(true); return; }
         // La última carta aún «avisando» con el borde: un toque la gira, NO la amplía
         if (teaseTimer) { clearTimeout(teaseTimer); flipNow && flipNow(); return; }
-        // Solo se amplía cuando ya ha terminado de girar
-        if (stageIndex >= 0 && committed.has(stageIndex)) openZoom(items[stageIndex].card, items[stageIndex].price, false);
+        // Solo se amplía en el resumen (con el sobre ya abierto entero): así no se vende nada a medias
+        if (finished && stageIndex >= 0) zoomGot(items[stageIndex].card, items[stageIndex].price);
     });
     stageCard.addEventListener('keydown', (e) => { if (e.key === 'Enter') stageCard.click(); });
     infoZoom.addEventListener('click', () => {
-        if (stageIndex >= 0 && committed.has(stageIndex)) openZoom(items[stageIndex].card, items[stageIndex].price, false);
+        if (finished && stageIndex >= 0) zoomGot(items[stageIndex].card, items[stageIndex].price);
     });
 
     // Barra espaciadora y botón Auto usan esta función
@@ -2307,6 +2308,13 @@ function updateOpenButton() {
     const btn10 = document.getElementById('open-10-btn');
     if (btn5)  { btn5.disabled  = false; btn5.innerText  = `5 sobres · $${(currentPackPrice * 5).toFixed(2)}`; }
     if (btn10) { btn10.disabled = false; btn10.innerText = `10 sobres · $${(currentPackPrice * 10).toFixed(2)}`; }
+}
+
+// Zoom de una carta que te ha tocado: si aún la tienes, con su ficha (vender · PSA · cerrar)
+function zoomGot(card, price) {
+    const own = getInventoryData().owned_cards?.[card.id];
+    const has = (own?.quantity || 0) > 0;
+    openZoom(card, (has && own.lastPrice) || price, has);
 }
 
 function openZoom(card, price, canSell, opts = {}) {
@@ -6782,7 +6790,8 @@ function renderMultiOpen(packs, ctx) {
         c.type = 'button';
         c.style.backgroundImage = `url('${it.card.images?.small || ''}')`;
         c.setAttribute('aria-label', `${it.card.name}, ${money(it.price)}`);
-        c.onclick = () => openZoom(it.card, it.price, false);
+        // Mientras se abren los sobres no se puede ampliar; en el resumen sí, con su ficha
+        c.onclick = () => { if (done) zoomGot(it.card, it.price); };
         return c;
     };
     const joyaSound = p => sfx.play(p >= 100 ? 'epic' : 'rare');
