@@ -4843,3 +4843,8 @@ body.lg-lock #auto-reveal-btn.counter-auto, body.tour-open #auto-reveal-btn.coun
 }
 .shelf-filters .st-era.is-active { background: var(--shop-brass); border-color: var(--shop-brass); color: #1E150C; font-weight: 700; }
 @media (max-width: 680px) { .shelf-frow .st-sort { flex: 1 1 100%; } }
+
+/* Zoom de una carta que no tienes: en blanco y negro, como en el álbum */
+#modal-overlay.is-missing #zoomed-card { filter: grayscale(1) brightness(.78) contrast(1.05); }
+#modal-overlay.is-missing #zoomed-card::before, #modal-overlay.is-missing #zoomed-card::after { display: none; }
+.album-card-slot.missing.can-zoom { cursor: zoom-in; }

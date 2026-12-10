@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.20';
+var APP_VERSION = '1.21';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -728,6 +728,10 @@ function renderAlbum() {
                     z-index:10; border:1px solid black;
                 `;
                 slot.appendChild(badge);
+                slot.onclick = () => {
+                    if (multiSelectMode === 'grade' || multiSelectMode === 'sell') return;
+                    openZoom(card, 0, false);
+                };
                 place(slot, card);
             } else {
                 const miss = createMissingSlot(card);
@@ -988,6 +992,15 @@ function createPSASlot(card, slab, index) {
 function createMissingSlot(card) {
     const slot = document.createElement('div');
     slot.className = 'album-card-slot missing';
+    // Se puede ampliar para verla de cerca (en gris, porque no la tienes)
+    if (card?.images?.large || card?.images?.small) {
+        slot.classList.add('can-zoom');
+        slot.title = card.name || '';
+        slot.onclick = () => {
+            if (multiSelectMode === 'grade' || multiSelectMode === 'sell') return;
+            openZoom({ ...card, images: { ...card.images, large: card.images.large || card.images.small } }, 0, false, { missing: true });
+        };
+    }
     slot.innerHTML = `
         <div class="album-card-img" style="background-image: url('${card.images.small}'); filter: brightness(0.3) grayscale(1);"></div>
         <div class="album-card-info">
@@ -2280,7 +2293,9 @@ function updateOpenButton() {
     if (btn10) { btn10.disabled = false; btn10.innerText = `10 sobres · $${(currentPackPrice * 10).toFixed(2)}`; }
 }
 
-function openZoom(card, price, canSell) {
+function openZoom(card, price, canSell, opts = {}) {
+    // Carta que no tienes: se ve igual de grande, pero en blanco y negro
+    modalOverlay.classList.toggle('is-missing', !!opts.missing);
     // Quitamos la ficha anterior ANTES de reutilizar botones: si se cerró pulsando fuera,
     // el «Vender» viejo seguía dentro y el nuevo «Enviar a PSA» se perdía con ella.
     document.getElementById('sheet-panel')?.remove();
@@ -2453,6 +2468,7 @@ function openZoom(card, price, canSell) {
 }
 
 window._legacyZoomPSA = function(card, slab, index) {
+    modalOverlay.classList.remove('is-missing');
 
     zoomedCard.style.backgroundImage = `url('${card.images.large}')`;
     modalOverlay.style.display = 'flex';
