@@ -6,6 +6,11 @@ Tamaño recomendado: unos 300 x 520 px, en vertical, y que pese menos de 100 KB.
 Si una colección no tiene foto, el juego sigue mostrando su logo o su nombre como hasta ahora.
 Las letras del nombre del archivo, en minúsculas y tal cual aparecen abajo.
 
+VARIAS PORTADAS (opcional): si un sobre tenía varias portadas, añade -2, -3… al nombre.
+Ejemplo Base Set: base1.webp (Charizard), base1-2.webp (Blastoise), base1-3.webp (Venusaur).
+Cada vez que aparece el sobre, el juego elige una al azar. Hasta 6 portadas por colección.
+Ojo: la primera va SIN número (base1.webp) y no te saltes números (si falta -2, no busca -3).
+
 Colecciones a la venta: 139
 
 NOMBRE DEL ARCHIVO      COLECCIÓN                         AÑO   CARTAS POR SOBRE

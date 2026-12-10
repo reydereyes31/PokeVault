@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.34';
+var APP_VERSION = '1.35';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -92,20 +92,37 @@ function syncValuableBtn() {
     b.textContent = inSpecialView() ? '← Volver a la colección' : '⭐ Ver más valiosas';
 }
 // ── Imagen real del sobre (assets/img/sobres/<id>.webp o .png) ──────────
-// Si existe, ocupa todo el sobre; si no, se queda el logo o el nombre como hasta ahora.
-const _packArtMiss = new Set();
+// Puede haber varias portadas: <id>.webp, <id>-2.webp, <id>-3.webp… (hasta 6).
+// Cada vez que se pinta el sobre sale una al azar. Sin imagen: logo o nombre como siempre.
+const _packArtList = new Map();   // id → Promise<[urls]>
+const _probeImg = url => new Promise(res => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
+function packArtList(setId) {
+    if (!_packArtList.has(setId)) {
+        _packArtList.set(setId, (async () => {
+            const urls = [];
+            for (let k = 1; k <= 6; k++) {
+                const base = `assets/img/sobres/${k === 1 ? setId : `${setId}-${k}`}`;
+                let found = null;
+                for (const ext of ['webp', 'png']) { if (await _probeImg(`${base}.${ext}`)) { found = `${base}.${ext}`; break; } }
+                if (!found) break;
+                urls.push(found);
+            }
+            return urls;
+        })());
+    }
+    return _packArtList.get(setId);
+}
 function addPackArt(el, setId) {
     if (!el || !setId) return;
-    const exts = ['webp', 'png'].filter(x => !_packArtMiss.has(`${setId}.${x}`));
-    if (!exts.length) return;
-    let i = 0;
-    const im = new Image();
-    im.className = 'pack-art';
-    im.alt = '';
-    im.decoding = 'async';
-    im.onload = () => { el.classList.add('has-art'); el.prepend(im); };
-    im.onerror = () => { _packArtMiss.add(`${setId}.${exts[i]}`); if (++i < exts.length) im.src = `assets/img/sobres/${setId}.${exts[i]}`; };
-    im.src = `assets/img/sobres/${setId}.${exts[0]}`;
+    packArtList(setId).then(list => {
+        if (!list.length) return;
+        const im = new Image();
+        im.className = 'pack-art';
+        im.alt = '';
+        im.src = list[Math.floor(Math.random() * list.length)];
+        el.classList.add('has-art');
+        el.prepend(im);
+    });
 }
 let currentPackProfit = 0;
 // Cartas que trae un sobre de la colección abierta (11, 10, 9… o 2-7 en los especiales)
