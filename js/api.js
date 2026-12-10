@@ -77,7 +77,7 @@ async function fetchAllSetsRaw() {
 // ═══════════════════════════════════════════════════════════════════════
 const CARDS_PAGE_SIZE   = 250;
 const CARDS_TIMEOUT_MS  = 60000;   // pokemontcg.io es lento con sets grandes
-const CARDS_RETRIES     = 5;   // la API falla a ratos: varios intentos rápidos
+const CARDS_RETRIES     = 8;   // la API falla a ratos (alguna colección necesitó 8 intentos)
 const SET_CACHE_TTL_MS  = 24 * 60 * 60 * 1000;
 const SET_TS_PREFIX     = 'pokesim_ts_';
 // Solo los campos que usa la web: la respuesta pesa mucho menos y llega antes

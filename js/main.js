@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.32';
+var APP_VERSION = '1.33';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4557,7 +4557,8 @@ async function renderShelf() {
 
     // Colecciones que conocemos por la API + las que tienes aunque no salgan en la lista
     const known = new Map(sets.map(s => [s.id, s]));
-    Object.keys(bySet).forEach(id => { if (!known.has(id)) known.set(id, { id, name: id, total: null }); });
+    // (las que ya no están a la venta —promos, McDonald's…— no salen en la estantería)
+    if (!sets.length) Object.keys(bySet).forEach(id => { if (!known.has(id)) known.set(id, { id, name: id, total: null }); });
 
     const rows = [...known.values()].map(s => {
         const b = bySet[s.id];
