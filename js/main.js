@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.44';
+var APP_VERSION = '1.45';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1578,83 +1578,64 @@ function renderMultiPackSummary(resumen, cantidad, totalCost) {
 }
 
 // ── Historial de sobres ──────────────────────────────────────
-function showPackHistory() {
+async function showPackHistory() {
     if (packHistory.length === 0) {
         showToast('Aún no has abierto ningún sobre en esta sesión: el balance aparecerá cuando abras alguno.', 'info');
         return;
     }
-
-    const overlay = document.createElement('div');
-    overlay.style.cssText = `
-        position:fixed;inset:0;z-index:3000;
-        background:rgba(0,0,0,0.95);
-        display:flex;align-items:center;justify-content:center;
-        padding:20px;box-sizing:border-box;
-    `;
-
-    const totalGastado = packHistory.reduce((s, h) => s + h.cost, 0);
-    const totalGanado  = packHistory.reduce((s, h) => s + h.profit, 0);
-    const netTotal     = totalGanado - totalGastado;
-    const netColor     = netTotal >= 0 ? '#4caf50' : '#ff5252';
-
-    const rowsHTML = packHistory.map((h, i) => {
-        const nc = h.net >= 0 ? '#4caf50' : '#ff5252';
-        const ns = h.net >= 0 ? '+' : '';
-        return `
-            <tr style="border-bottom:1px solid #222;">
-                <td style="padding:6px 8px;color:#aaa;font-size:0.75rem;">${h.date}</td>
-                <td style="padding:6px 8px;text-align:center;color:white;font-size:0.75rem;">x${h.cantidad}${h.godPack ? ' <span style="color:#ffcb05;font-weight:bold;">✦ GOD</span>' : ''}</td>
-                <td style="padding:6px 8px;text-align:right;color:#ff5252;font-size:0.75rem;">-$${h.cost.toFixed(2)}</td>
-                <td style="padding:6px 8px;text-align:right;color:#4caf50;font-size:0.75rem;">$${h.profit.toFixed(2)}</td>
-                <td style="padding:6px 8px;text-align:right;color:${nc};font-weight:bold;font-size:0.75rem;">${ns}$${h.net.toFixed(2)}</td>
-            </tr>`;
-    }).join('');
-
-    overlay.innerHTML = `
-        <div style="max-width:500px;width:100%;background:#1a1a1a;border-radius:12px;border:1px solid #333;overflow:hidden;">
-            <div style="padding:16px 20px;background:#252525;display:flex;justify-content:space-between;align-items:center;">
-                <span style="font-weight:bold;color:white;">📜 Historial de Sobres</span>
-                <button id="close-history" style="background:none;border:none;color:#aaa;font-size:1.3rem;cursor:pointer;">✕</button>
-            </div>
-
-            <!-- Resumen sesión -->
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:#333;">
-                <div style="background:#1a1a1a;padding:12px;text-align:center;">
-                    <div style="color:#aaa;font-size:0.6rem;text-transform:uppercase;">Gastado</div>
-                    <div style="color:#ff5252;font-weight:bold;">$${totalGastado.toFixed(2)}</div>
-                </div>
-                <div style="background:#1a1a1a;padding:12px;text-align:center;">
-                    <div style="color:#aaa;font-size:0.6rem;text-transform:uppercase;">Obtenido</div>
-                    <div style="color:#4caf50;font-weight:bold;">$${totalGanado.toFixed(2)}</div>
-                </div>
-                <div style="background:#1a1a1a;padding:12px;text-align:center;">
-                    <div style="color:#aaa;font-size:0.6rem;text-transform:uppercase;">Neto sesión</div>
-                    <div style="color:${netColor};font-weight:bold;">${netTotal >= 0 ? '+' : ''}$${netTotal.toFixed(2)}</div>
-                </div>
-            </div>
-
-            <!-- Tabla -->
-            <div style="max-height:320px;overflow-y:auto;">
-                <table style="width:100%;border-collapse:collapse;">
-                    <thead>
-                        <tr style="background:#252525;">
-                            <th style="padding:8px;text-align:left;color:#888;font-size:0.7rem;">Hora</th>
-                            <th style="padding:8px;color:#888;font-size:0.7rem;">Sobres</th>
-                            <th style="padding:8px;text-align:right;color:#888;font-size:0.7rem;">Coste</th>
-                            <th style="padding:8px;text-align:right;color:#888;font-size:0.7rem;">Valor</th>
-                            <th style="padding:8px;text-align:right;color:#888;font-size:0.7rem;">Neto</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rowsHTML}</tbody>
-                </table>
-            </div>
+    document.querySelector('.bal-ov')?.remove();
+    // Nombres de las colecciones (si están a mano)
+    let names = {};
+    try { (await getSetsList()).forEach(st => { names[st.id] = st.name; }); } catch (_) {}
+    const m2 = v => `$${(Number(v) || 0).toFixed(2)}`;
+    const sgn = v => `${v >= 0 ? '+' : '−'}$${Math.abs(v).toFixed(2)}`;
+    const gastado = packHistory.reduce((a, h) => a + (h.cost || 0), 0);
+    const obtenido = packHistory.reduce((a, h) => a + (h.profit || 0), 0);
+    const neto = obtenido - gastado;
+    const sobres = packHistory.reduce((a, h) => a + (h.cantidad || 1), 0);
+    const gods = packHistory.filter(h => h.godPack).length;
+    const best = packHistory.reduce((b, h) => (!b || h.net > b.net ? h : b), null);
+    const rows = packHistory.map(h => `
+        <li class="bal-line">
+          <span class="bal-when">${shopEsc(String(h.date || '').slice(0, 5))}</span>
+          <span class="bal-what">${shopEsc(names[h.setId] || h.setId || '—')}<small>${h.cantidad > 1 ? ` · ${h.cantidad} sobres` : ' · 1 sobre'}${h.godPack ? ' · <b class="bal-god">✦ God pack</b>' : ''}</small></span>
+          <span class="bal-net ${h.net >= 0 ? 'good' : 'bad'}">${sgn(h.net || 0)}</span>
+        </li>`).join('');
+    const ov = document.createElement('div');
+    ov.className = 'bal-ov';
+    ov.innerHTML = `
+      <div class="bal-wrap">
+        <div class="tr-string-long bal-string"></div>
+        <div class="tr-deal bal-ticket" role="dialog" aria-modal="true" aria-labelledby="bal-title">
+          <span class="tr-hole"></span>
+          <button type="button" class="bal-x" aria-label="Cerrar balance">×</button>
+          <div class="tr-deal-head"><span id="bal-title">Balance</span><small>sesión de hoy</small></div>
+          <div class="tr-row"><span>Sobres abiertos</span><b>${sobres}${gods ? ` · ${gods} god pack${gods > 1 ? 's' : ''}` : ''}</b></div>
+          <div class="tr-row bad"><span>Gastado</span><b>${m2(gastado)}</b></div>
+          <div class="tr-row good"><span>Valor obtenido</span><b>${m2(obtenido)}</b></div>
+          ${best && packHistory.length > 1 ? `<div class="tr-row"><span>Mejor apertura</span><b>${shopEsc(names[best.setId] || best.setId || '')} · ${sgn(best.net)}</b></div>` : ''}
+          <div class="tr-pay"><span>Neto de la sesión</span><b class="${neto >= 0 ? 'good' : 'bad'}">${sgn(neto)}</b></div>
+          ${neto >= 0 ? '<span class="tr-ink tr-ink-ganga bal-stamp">En positivo</span>' : '<span class="tr-ink tr-ink-escaso bal-stamp">En negativo</span>'}
+          <ul class="bal-list" aria-label="Aperturas de la sesión">${rows}</ul>
+          <p class="tr-hand">${packHistory.length >= 20 ? 'se guardan las 20 últimas aperturas' : 'se borra al cerrar la página'}</p>
         </div>
-    `;
-
-    document.body.appendChild(overlay);
-    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
-    document.getElementById('close-history').onclick = () => overlay.remove();
+      </div>`;
+    document.body.appendChild(ov);
+    const ticket = ov.querySelector('.bal-ticket');
+    requestAnimationFrame(() => ov.classList.add('is-in'));
+    setTimeout(() => ticket.classList.add('is-swing'), 380);
+    const close = () => {
+        ov.classList.remove('is-in');
+        ov.classList.add('is-out');
+        document.removeEventListener('keydown', onKey);
+        setTimeout(() => ov.remove(), 260);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('click', e => { if (!ticket.contains(e.target)) close(); });
+    ov.querySelector('.bal-x').onclick = close;
 }
+
 
 
 // ── Sistema de toasts ────────────────────────────────────────
