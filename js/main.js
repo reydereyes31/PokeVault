@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.12';
+var APP_VERSION = '1.13';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -93,7 +93,7 @@ const globalSearchBtn = document.getElementById('global-search-btn');
 globalSearchBtn.addEventListener('click', async () => {
     const term = albumSearch.value.trim();
     if (term.length < 3) {
-        alert("Escribe al menos 3 letras para buscar en toda la base de datos.");
+        showToast('Escribe al menos 3 letras para buscar en todas las colecciones.', 'warning');
         return;
     }
 
@@ -663,8 +663,8 @@ function renderAlbum() {
             if (totalDupes > 0) {
                 sellAllBtn.style.display = 'block';
                 sellAllBtn.innerText = `🗑 Vender ${totalDupes} duplicado${totalDupes > 1 ? 's' : ''} del set (+$${totalValue.toFixed(2)})`;
-                sellAllBtn.onclick = () => {
-                    if (!confirm(`¿Vender ${totalDupes} cartas duplicadas del set por $${totalValue.toFixed(2)} en total?\n\nSe conservará 1 copia de cada carta.`)) return;
+                sellAllBtn.onclick = async () => {
+                    if (!(await pvAsk({ k: 'Álbum', title: 'Vender duplicados', text: `Vas a vender ${totalDupes} cartas duplicadas de esta colección por $${totalValue.toFixed(2)} en total. Se conserva 1 copia de cada carta.`, ok: `Vender por $${totalValue.toFixed(2)}`, cancel: 'No, dejarlas' }))) return;
                     const freshInv = getInventoryData();
                     allCardsForBtn.forEach(card => {
                         const entry = freshInv.owned_cards[card.id];
@@ -1200,12 +1200,12 @@ function createNormalSlot(card, item) {
     // Evento del botón vender duplicadas
     const sellBtn = slot.querySelector('.sell-dupes-btn');
     if (sellBtn) {
-        sellBtn.onclick = (e) => {
+        sellBtn.onclick = async (e) => {
             e.stopPropagation();
             const dupeCount = parseInt(sellBtn.dataset.dupes);
             const price     = parseFloat(sellBtn.dataset.price);
             const total     = (price * dupeCount).toFixed(2);
-            if (!confirm(`¿Vender ${dupeCount} copia${dupeCount > 1 ? 's' : ''} extra de "${card.name}" por $${total}?`)) return;
+            if (!(await pvAsk({ k: 'Álbum', title: 'Vender copias extra', text: `${dupeCount} copia${dupeCount > 1 ? 's' : ''} extra de «${card.name}» por $${total}. Te quedas con una.`, ok: `Vender por $${total}`, cancel: 'No' }))) return;
             if (sellCard(card.id, price, dupeCount)) {
                 refreshUI();
                 renderAlbum();
@@ -1218,6 +1218,7 @@ function createNormalSlot(card, item) {
 
 async function renderTopValuableCards() {
     document.getElementById('binder-wrap')?.remove();
+    albumGrid.classList.add('is-global');
     const data = getInventoryData();
     const ownedCards = data.owned_cards || {};
     
@@ -1318,13 +1319,13 @@ async function doOpenPacksInner(cantidad) {
     const totalCost = currentPackPrice * cantidad;
 
     if (data.wallet < totalCost) {
-        alert(`¡Saldo insuficiente! Necesitas $${totalCost.toFixed(2)} para ${cantidad} sobre${cantidad > 1 ? 's' : ''}.`);
+        showToast(`Saldo insuficiente: necesitas $${totalCost.toFixed(2)} para ${cantidad} sobre${cantidad > 1 ? 's' : ''}.`, 'warning');
         return;
     }
 
     // Confirmación para x5 y x10 (anti-missclick)
     if (cantidad > 1) {
-        if (!confirm(`¿Abrir ${cantidad} sobres por $${totalCost.toFixed(2)}?`)) return;
+        if (!(await pvAsk({ k: 'Mostrador', title: `¿Abrir ${cantidad} sobres?`, text: `${cantidad} sobres de ${currentSetInfo?.name || 'esta colección'} por $${totalCost.toFixed(2)}.`, ok: `Abrir ${cantidad} sobres · $${totalCost.toFixed(2)}`, cancel: 'Ahora no' }))) return;
     }
 
     // Bloquear TODOS los controles
@@ -1471,10 +1472,9 @@ openBtn.addEventListener('click', () => doOpenPacks(1));
     (document.getElementById('view-shop-btn') || viewAlbumBtn).insertAdjacentElement('afterend', btnHistory);
 })();
 
-function editPriceManually(cardId, modalPriceTag, sellBtn) {
-    const val = prompt("Nuevo precio ($):");
-    if (val === null) return;
-    const newPrice = parseFloat(val);
+async function editPriceManually(cardId, modalPriceTag, sellBtn) {
+    const newPrice = await pvAsk({ k: 'Precio', title: 'Nuevo precio', ok: 'Guardar precio', input: { label: 'Precio en $', value: '', min: 0, step: 'any' } });
+    if (newPrice === null) return;
 
     if (!isNaN(newPrice) && newPrice >= 0) {
         modalPriceTag.innerText = `Market Value: $${newPrice.toFixed(2)}`;
@@ -1652,7 +1652,7 @@ function renderMultiPackSummary(resumen, cantidad, totalCost) {
 // ── Historial de sobres ──────────────────────────────────────
 function showPackHistory() {
     if (packHistory.length === 0) {
-        alert('Aún no has abierto ningún sobre en esta sesión.');
+        showToast('Aún no has abierto ningún sobre en esta sesión.', 'info');
         return;
     }
 
@@ -1736,6 +1736,81 @@ function showPackHistory() {
 // ─────────────────────────────────────────────────────────────
 //  Sistema de toasts (notificaciones flotantes)
 // ─────────────────────────────────────────────────────────────
+// ── Avisos dentro de la página (sustituyen a confirm/alert/prompt del navegador) ──
+// pvAsk({ title, text, ok, cancel, danger, k, input: { value, min, max, label } })
+//   → Promise<true|false>  o, con input, Promise<number|null>
+function pvAsk(opts = {}) {
+    return new Promise(resolve => {
+        document.querySelector('.pv-ask')?.remove();
+        const o = Object.assign({ k: 'PokeVault', title: '¿Seguro?', text: '', ok: 'Aceptar', cancel: 'Cancelar', danger: false }, opts);
+        const ov = document.createElement('div');
+        ov.className = 'ship-overlay pv-ask';
+        const inp = o.input;
+        ov.innerHTML = `
+          <div class="game-sheet" role="dialog" aria-modal="true">
+            <span class="game-tape" aria-hidden="true"></span>
+            <div class="game-view">
+              <span class="game-k"></span>
+              <h2></h2>
+              ${o.text ? '<p class="pv-ask-text"></p>' : ''}
+              ${inp ? `<label class="pv-ask-field"><span></span><span class="pv-ask-num">
+                  <button type="button" class="pv-ask-step" data-d="-1" aria-label="Menos">−</button>
+                  <input type="number" inputmode="decimal" step="any">
+                  <button type="button" class="pv-ask-step" data-d="1" aria-label="Más">+</button></span></label>
+                <span class="pv-ask-err" hidden></span>` : ''}
+              <button type="button" class="${o.danger ? 'game-yes' : 'game-close'} pv-ask-ok"></button>
+              ${o.cancel ? '<button type="button" class="game-back pv-ask-no"></button>' : ''}
+            </div>
+          </div>`;
+        ov.querySelector('.game-k').textContent = o.k;
+        ov.querySelector('h2').textContent = o.title;
+        if (o.text) ov.querySelector('.pv-ask-text').textContent = o.text;
+        ov.querySelector('.pv-ask-ok').textContent = o.ok;
+        if (o.cancel) ov.querySelector('.pv-ask-no').textContent = o.cancel;
+        const field = inp ? ov.querySelector('input') : null;
+        if (field) {
+            ov.querySelector('.pv-ask-field > span').textContent = inp.label || '';
+            field.value = inp.value ?? '';
+            if (inp.min != null) field.min = inp.min;
+            if (inp.max != null) field.max = inp.max;
+            if (inp.step) field.step = inp.step;
+            ov.querySelectorAll('.pv-ask-step').forEach(b => b.onclick = () => {
+                let v = parseFloat(field.value) || 0;
+                v += (+b.dataset.d) * (inp.step && inp.step !== 'any' ? +inp.step : 1);
+                if (inp.min != null) v = Math.max(+inp.min, v);
+                if (inp.max != null) v = Math.min(+inp.max, v);
+                field.value = Number.isInteger(v) ? v : v.toFixed(2);
+            });
+        }
+        const done = val => { ov.remove(); document.removeEventListener('keydown', onKey, true); resolve(val); };
+        const accept = () => {
+            if (!field) return done(true);
+            const v = parseFloat(String(field.value).replace(',', '.'));
+            const bad = isNaN(v) || (inp.min != null && v < +inp.min) || (inp.max != null && v > +inp.max);
+            if (bad) {
+                const err = ov.querySelector('.pv-ask-err');
+                err.textContent = inp.error || 'Escribe un número válido.';
+                err.hidden = false;
+                field.focus();
+                return;
+            }
+            done(v);
+        };
+        const cancel = () => done(field ? null : false);
+        const onKey = e => {
+            if (e.key === 'Escape') { e.stopPropagation(); cancel(); }
+            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); accept(); }
+        };
+        document.addEventListener('keydown', onKey, true);
+        ov.addEventListener('click', e => { if (e.target === ov) cancel(); });
+        ov.querySelector('.pv-ask-ok').onclick = accept;
+        ov.querySelector('.pv-ask-no')?.addEventListener('click', cancel);
+        document.body.appendChild(ov);
+        (field || ov.querySelector('.pv-ask-ok')).focus();
+        if (field) field.select?.();
+    });
+}
+
 function showToast(msg, type = 'info', duration = 3500) {
     let container = document.getElementById('toast-container');
     if (!container) {
@@ -2703,22 +2778,22 @@ function removePSAParticles() {
     if (container) container.remove();
 }
 
-function ejecutarVenta(card, precio) {
+async function ejecutarVenta(card, precio) {
     const data = getInventoryData();
     const cantPoseida = data.owned_cards[card.id]?.quantity || 0;
     if (cantPoseida <= 0) return;
 
     let cantidadAVender = 1;
     if (cantPoseida > 1) {
-        const input = prompt(`Tienes ${cantPoseida} copias. ¿Cuántas quieres vender?`, cantPoseida);
-        if (input === null) return;
-        cantidadAVender = parseInt(input);
+        const n = await pvAsk({ k: 'Vender', title: '¿Cuántas vendes?', text: `Tienes ${cantPoseida} copias. Cada una se vende por $${precio.toFixed(2)}.`, ok: 'Vender', input: { label: 'Copias', value: cantPoseida, min: 1, max: cantPoseida, step: 1, error: `Elige entre 1 y ${cantPoseida}.` } });
+        if (n === null) return;
+        cantidadAVender = Math.floor(n);
     } else {
-        if (!confirm(`¿Vender esta carta por $${precio.toFixed(2)}?`)) return;
+        if (!(await pvAsk({ k: 'Vender', title: 'Vender carta', text: `Vas a vender esta carta por $${precio.toFixed(2)}.`, ok: `Vender por $${precio.toFixed(2)}`, cancel: 'No' }))) return;
     }
 
     if (isNaN(cantidadAVender) || cantidadAVender <= 0 || cantidadAVender > cantPoseida) {
-        alert("Cantidad no válida."); return;
+        showToast('Cantidad no válida.', 'warning'); return;
     }
 
     if (sellCard(card.id, precio, cantidadAVender)) {
@@ -3276,10 +3351,10 @@ function updateMultiAuctionPanel() {
     document.getElementById('exec-multi-auction').onclick = () => executeMultiAuction();
 }
 
-function executeMultiAuction() {
+async function executeMultiAuction() {
     const count = selectedPSAIdxs.size;
     if (count === 0) return;
-    if (!confirm(`¿Subastar ${count} carta${count > 1 ? 's' : ''} PSA en lote?\n\nLas cartas se venderán y no hay vuelta atrás.`)) return;
+    if (!(await pvAsk({ k: 'Subasta', title: `¿Subastar ${count} slab${count > 1 ? 's' : ''}?`, text: 'Las cartas se venden en lote y no hay vuelta atrás.', ok: 'Subastar', cancel: 'No', danger: true }))) return;
 
     const data  = getInventoryData();
     const slabs = data.psa_cards || [];
@@ -3725,13 +3800,13 @@ document.getElementById('btn-mode-grid').onclick = () => setAlbumMode('grid');
 
 // --- FUNCIONES DE INTERACCIÓN CÁMARA PSA ---
 
-window._legacyAuctionPSA = function(index) {
+window._legacyAuctionPSA = async function(index) {
     const data = getInventoryData();
     const slab = data.psa_cards[index];
     if (!slab) { console.error("No se encontró la carta PSA:", index); return; }
 
     // ── Confirmación previa (anti-missclick) ──────────────────────────────
-    if (!confirm(`¿Seguro que quieres subastar el PSA ${slab.grade} de "${slab.cardDetails.name}"?\n\nUna vez iniciada la subasta no hay vuelta atrás.`)) return;
+    if (!(await pvAsk({ k: 'Subasta', title: '¿Subastar este slab?', text: `PSA ${slab.grade} de «${slab.cardDetails.name}». Una vez empezada la subasta no hay vuelta atrás.`, ok: 'Subastar', cancel: 'No', danger: true }))) return;
 
     // ── Calcular precio final ANTES de mostrar la cuenta atrás ────────────
     let multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : (slab.grade / 10 + 0.2);
@@ -3942,17 +4017,17 @@ window.handleRegradePSA = function(index) {
     openRegradeForm(index);
 };
 
-window._legacyRegradePSA = function(index) {
+window._legacyRegradePSA = async function(index) {
     const data = getInventoryData();
     const slab = data.psa_cards[index];
     const REGRADE_COST = 15.00;
 
     if (data.wallet < REGRADE_COST) {
-        alert("No tienes suficiente dinero para re-gradear ($15.00)");
+        showToast('No tienes suficiente dinero para regradear ($15.00).', 'warning');
         return;
     }
 
-    if (confirm(`¿Quieres intentar re-gradear esta carta por $15.00?\nIntentos actuales: ${slab.attempts}/3`)) {
+    if (await pvAsk({ k: 'PSA', title: '¿Regradear?', text: `Cuesta $15.00. Intentos: ${slab.attempts}/3.`, ok: 'Regradear · $15', cancel: 'No' })) {
         // 1. Cobrar
         data.wallet -= REGRADE_COST;
         slab.attempts += 1;
@@ -3967,10 +4042,10 @@ window._legacyRegradePSA = function(index) {
 
         // 3. Solo actualizamos si la nota es igual o mejor (PSA nunca baja la nota en re-grade por cortesía aquí)
         if (newGrade > slab.grade) {
-            alert(`¡ INCREÍBLE ! La nota ha subido de PSA ${slab.grade} a PSA ${newGrade}`);
+            showToast(`¡Increíble! La nota sube de PSA ${slab.grade} a PSA ${newGrade}`, 'success', 5000);
             slab.grade = newGrade;
         } else {
-            alert(`La oficina de PSA mantiene la nota en PSA ${slab.grade}. No ha habido suerte.`);
+            showToast(`PSA mantiene la nota en PSA ${slab.grade}. No ha habido suerte.`, 'info', 4500);
         }
 
         saveInventoryData(data);
@@ -5143,10 +5218,11 @@ async function buyBox() {
     if (!cards || !set || !boxAvailable(set) || packOpenInProgress) return;
     const cost = getBoxPrice(set);
     if (getInventoryData().wallet < cost) {
-        alert(`¡Saldo insuficiente! La caja cuesta ${money2(cost)}.`);
+        showToast(`Saldo insuficiente: la caja cuesta ${money2(cost)}.`, 'warning');
         return;
     }
-    if (!confirm(`¿Comprar la booster box de ${set.name} (${BOX_PACKS} sobres) por ${money2(cost)}?`)) return;
+    if (!(await pvAsk({ k: 'Mostrador', title: '¿Comprar la caja?', text: `Booster box de ${set.name}: ${BOX_PACKS} sobres por ${money2(cost)}.`, ok: `Comprar · ${money2(cost)}`, cancel: 'Ahora no' }))) return;
+    if (packOpenInProgress || getInventoryData().wallet < cost) return;
     updateWallet(-cost);
     refreshUI();
     const { packs, guarantees } = generateBoosterBox(cards, set.id);
@@ -5387,7 +5463,7 @@ async function openAllBox(id) {
     if (!box) return;
     const rem = box.packs.filter(p => !p.opened);
     if (!rem.length) return;
-    if (!confirm(`¿Abrir de golpe los ${rem.length} sobres que quedan en la caja?`)) return;
+    if (!(await pvAsk({ k: 'Caja', title: '¿Abrir todo?', text: `Se abren de golpe los ${rem.length} sobres que quedan en la caja.`, ok: `Abrir ${rem.length} sobres`, cancel: 'No' }))) return;
     packOpenInProgress = true;
     try {
         const cards = await ensureBoxCards(box);

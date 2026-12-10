@@ -4583,7 +4583,8 @@ body.cos-dorso-arco .card-back, body.cos-dorso-arco .pv-back, body.cos-dorso-arc
 @keyframes lgRainbow { from { filter: hue-rotate(0deg) saturate(1.6); } to { filter: hue-rotate(360deg) saturate(1.6); } }
 
 /* Botón del libro en la cabecera */
-header.shop-header .logros-btn svg { display: block; }
+header.shop-header .logros-btn { display: inline-flex; align-items: center; justify-content: center; }
+header.shop-header .logros-btn svg { display: block; flex: 0 0 auto; }
 
 /* Móvil: una página cada vez */
 @media (max-width: 760px) {
@@ -4640,3 +4641,17 @@ header.shop-header .logros-btn svg { display: block; }
     header.shop-header .brand-name { font-size: 19px; letter-spacing: 1.5px; }
     header.shop-header .cash-tag { transform: scale(.88); transform-origin: right center; margin-left: -14px; }
 }
+
+/* ── Avisos de confirmación dentro de la página ──────────────────── */
+.ship-overlay.pv-ask { z-index: 9800; }
+.pv-ask .game-sheet { width: min(380px, 100%); }
+.pv-ask .game-view { gap: 12px; }
+.pv-ask .pv-ask-text { white-space: pre-line; }
+.pv-ask-field { display: flex; flex-direction: column; gap: 6px; font: 700 12px 'Archivo Narrow', sans-serif; letter-spacing: 1.5px; text-transform: uppercase; color: #8A6D2E; }
+.pv-ask-num { display: flex; align-items: stretch; gap: 6px; }
+.pv-ask .pv-ask-num input { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 2px solid #2A1E14; border-radius: 3px; background: #FFF8E4; color: #2A1E14; font: 700 22px 'Caveat', cursive; text-align: center; }
+.pv-ask .pv-ask-num input:focus { outline: 3px solid #C9A227; outline-offset: 1px; }
+.pv-ask .game-sheet .pv-ask-step { width: 44px; flex: 0 0 44px; border: 2px solid #2A1E14; background: transparent; color: #2A1E14; font: 800 20px Archivo, sans-serif; }
+.pv-ask .game-sheet .pv-ask-step:hover { background: rgba(42, 30, 20, 0.08); }
+.pv-ask-err { font-size: 13px; color: #A2402A; font-weight: 700; }
+.pv-ask .game-back { background: transparent; color: #2A1E14; border: 2px solid #2A1E14; }

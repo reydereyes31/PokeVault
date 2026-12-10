@@ -86,7 +86,7 @@ export function sellCard(cardId, price, quantityToSell = 1) {
         return true;
     }
     
-    alert("No tienes suficientes copias para vender esa cantidad.");
+    console.warn("No hay suficientes copias para vender esa cantidad.");
     return false;
 }
 
