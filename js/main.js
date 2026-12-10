@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.46';
+var APP_VERSION = '1.47';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -3010,7 +3010,6 @@ function renderShopDeal(shopData) {
             <button type="button" class="tr-qty-b" data-d="-1" ${qty <= 1 ? 'disabled' : ''} aria-label="Una copia menos">−</button>
             <b aria-live="polite">${qty}</b>
             <button type="button" class="tr-qty-b" data-d="1" ${qty >= maxQ ? 'disabled' : ''} aria-label="Una copia más">+</button>
-            <button type="button" class="tr-qty-all" ${qty >= maxQ ? 'disabled' : ''}>todas (${maxQ})</button>
           </span>
         </div>` : '';
     const stamp = tag === 'ganga' ? '<span class="tr-ink tr-ink-ganga">Ganga</span>' : tag === 'escaso' ? '<span class="tr-ink tr-ink-escaso">Escaso</span>' : tag === 'oferta' ? '<span class="tr-ink tr-ink-ganga">Pieza del día</span>' : '';
@@ -3046,8 +3045,7 @@ function renderShopDeal(shopData) {
     const btn = wrap.querySelector('.tr-deal-btn');
     if (!short) btn.onclick = () => buyShopItem(shopSel, qty);
     wrap.querySelectorAll('.tr-qty-b').forEach(b => b.onclick = () => { shopQty.n += +b.dataset.d; renderShopDeal(getOrGenerateShop()); });
-    const all = wrap.querySelector('.tr-qty-all');
-    if (all) all.onclick = () => { shopQty.n = maxQ; renderShopDeal(getOrGenerateShop()); };
+
     // Ver la carta en grande (como en el álbum), sin opción de vender
     wrap.querySelector('.tr-deal-img').onclick = () => openZoom(item.card, item.basePrice, false);
 }
@@ -5668,8 +5666,7 @@ function runBoxCalendar(box, revealIdx) {
         if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
         flipNextCard = null;
         packContainer.innerHTML = '';
-        let speed = 2;
-        try { speed = Number(localStorage.getItem('pokesim_box_speed')) || 2; } catch (_) {}
+        let speed = 1;   // cada caja empieza siempre a ×1 (durante la apertura se puede subir a ×2 o ×4)
         const reveal = new Set(revealIdx);
         const view = mkEl('div', 'bxc-view');
         const grid = mkEl('div', 'bxc-grid');
@@ -5713,7 +5710,7 @@ function runBoxCalendar(box, revealIdx) {
         const spBtns = [1, 2, 4].map(n => {
             const b = mkEl('button', `bxc-sp${n === speed ? ' is-on' : ''}`, `×${n}`);
             b.type = 'button';
-            b.onclick = () => { speed = n; try { localStorage.setItem('pokesim_box_speed', String(n)); } catch (_) {} spBtns.forEach(x => x.classList.toggle('is-on', x === b)); };
+            b.onclick = () => { speed = n; spBtns.forEach(x => x.classList.toggle('is-on', x === b)); };
             return b;
         });
         const skip = mkEl('button', 'bxc-skip', 'Saltar al final');
