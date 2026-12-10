@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.14';
+var APP_VERSION = '1.15';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -113,6 +113,8 @@ const orderSelector = document.getElementById('order-selector'); // Nuevo
 const albumSearch = document.getElementById('album-search');
 const globalSearchBtn = document.getElementById('global-search-btn');
 
+const globalSearchCache = new Map();   // término → cartas (durante la sesión)
+let globalSearchSeq = 0;
 globalSearchBtn.addEventListener('click', async () => {
     const term = albumSearch.value.trim();
     if (term.length < 3) {
@@ -123,18 +125,50 @@ globalSearchBtn.addEventListener('click', async () => {
     albumTop = false;
     syncValuableBtn();
     document.getElementById('binder-wrap')?.remove();
-    albumGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center;">Buscando en todos los sets del mundo...</p>';
+    albumGrid.innerHTML = '<p class="global-search-hint" style="grid-column: 1/-1; text-align: center;">Buscando en todas las colecciones…</p>';
 
+    const key = term.toLowerCase();
+    if (globalSearchCache.has(key)) { renderGlobalResults(globalSearchCache.get(key)); return; }
+    const mySearch = ++globalSearchSeq;
+    globalSearchBtn.disabled = true;
     try {
-        // Llamada a la API buscando por nombre en todos los sets
-        const response = await fetch(`https://api.pokemontcg.io/v2/cards?q=name:"${term}"&orderBy=releaseDate`, {
-            headers: { 'X-Api-Key': '87c51e43d0ad030821add2c09bc0768628d9747e94c04ce419eea3d2a4741532' }
-        });
-        const data = await response.json();
-        renderGlobalResults(data.data || []);
+        // La API de cartas falla a menudo a la primera (error 500 al azar): se reintenta
+        // varias veces con una pequeña espera antes de dar la búsqueda por perdida.
+        const url = `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(`name:"${term.replace(/"/g, '')}"`)}&orderBy=releaseDate`;
+        const MAX_TRIES = 8;
+        let cards = null, lastErr = null;
+        for (let i = 0; i < MAX_TRIES && !cards; i++) {
+            if (mySearch !== globalSearchSeq) return;   // empezó otra búsqueda
+            if (i > 0) {
+                const hint = albumGrid.querySelector('.global-search-hint');
+                if (hint) hint.textContent = `La base de datos va lenta… reintentando (${i + 1}/${MAX_TRIES})`;
+                await new Promise(r => setTimeout(r, 400 * i));
+            }
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 25000);
+            try {
+                const res = await fetch(url, {
+                    headers: { 'X-Api-Key': '87c51e43d0ad030821add2c09bc0768628d9747e94c04ce419eea3d2a4741532' },
+                    signal: ctrl.signal,
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+                cards = Array.isArray(json?.data) ? json.data : [];
+            } catch (err) {
+                lastErr = err;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+        if (mySearch !== globalSearchSeq) return;
+        if (!cards) throw lastErr || new Error('sin respuesta');
+        globalSearchCache.set(key, cards);
+        renderGlobalResults(cards);
     } catch (error) {
         console.error("Error en búsqueda global:", error);
-        albumGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center;">No se pudo buscar ahora mismo. Inténtalo de nuevo.</p>';
+        albumGrid.innerHTML = '<p style="grid-column: 1/-1; text-align: center;">La base de datos de cartas no responde ahora mismo. Prueba otra vez en un minuto.</p>';
+    } finally {
+        if (mySearch === globalSearchSeq) globalSearchBtn.disabled = false;
     }
 });
 
