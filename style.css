@@ -4214,6 +4214,8 @@ header.shop-header .sound-btn { display: inline-flex; align-items: center; justi
 .zoom-close { position: absolute; left: 50%; bottom: -58px; transform: translateX(-50%); min-width: 120px; height: 40px; padding: 0 18px;
     border: 2px solid #F3E3B5; border-radius: 999px; background: rgba(22,17,13,.85); color: #F3E3B5; font: 800 14px var(--shop-font); cursor: pointer; text-transform: none; }
 .zoom-close:hover { background: #2A1E14; }
+/* Fijo: se centra sin transform, así el efecto general de los botones (hover/pulsar) no lo desplaza */
+.zoom-close, .zoom-close:hover, .zoom-close:active, .zoom-close:focus { left: 0; right: 0; margin: 0 auto; width: max-content; transform: none !important; transition: background .15s; box-shadow: none; }
 
 /* ═══════════════════════════════════════════════════════════════════
    VENTANILLA — tablón de clientes y ventanilla de atención
