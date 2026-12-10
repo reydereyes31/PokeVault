@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.18';
+var APP_VERSION = '1.19';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -100,6 +100,8 @@ let flipNextCard = null;        // función que expone renderPack al exterior
 // --- SELECCIÓN MÚLTIPLE ---
 let multiSelectMode   = null;  // 'grade' | 'auction' | null
 let selectedCardIds   = new Set(); // IDs de cartas normales seleccionadas para gradear
+let selectedSellIds   = new Set(); // IDs de cartas normales seleccionadas para vender
+let sellKeepOne       = false;     // venta múltiple: quedarse con 1 copia de cada
 let selectedPSAIdxs   = new Set(); // índices de slabs PSA seleccionadas para subasta
 let selectedRegradeIdxs = new Set(); // índices de slabs PSA para regrade múltiple
 
@@ -579,61 +581,18 @@ function renderAlbum() {
             document.getElementById('nf-show').onchange  = () => renderAlbum();
         }
 
-        // ── Botón toggle modo selección para gradeo múltiple ─────────────
-        let multiGradeToggle = document.getElementById('multi-grade-toggle');
-        if (!multiGradeToggle) {
-            multiGradeToggle = document.createElement('button');
-            multiGradeToggle.id = 'multi-grade-toggle';
-            multiGradeToggle.style.cssText = `
-                width:100%; margin-bottom:8px; padding:9px;
-                background:rgba(209,0,0,0.15); color:#ff6b6b;
-                border:1px solid rgba(209,0,0,0.35); border-radius:8px;
-                font-weight:bold; font-size:0.85rem; cursor:pointer;
-                text-transform:uppercase; letter-spacing:0.5px;
-                transition: all 0.2s;
-            `;
-            multiGradeToggle.innerText = '☑ Selección múltiple para PSA';
-            const filtersEl = document.getElementById('normal-filters');
-            filtersEl.insertAdjacentElement('afterend', multiGradeToggle);
-
-            multiGradeToggle.onclick = () => {
-                if (multiSelectMode === 'grade') {
-                    multiSelectMode = null;
-                    selectedCardIds.clear();
-                } else {
-                    multiSelectMode = 'grade';
-                    selectedCardIds.clear();
-                }
-                renderAlbum();
-            };
-        }
-        // Actualizar estado visual del toggle
-        if (multiSelectMode === 'grade') {
-            multiGradeToggle.style.background = 'rgba(209,0,0,0.35)';
-            multiGradeToggle.style.color = '#fff';
-            multiGradeToggle.style.borderColor = '#d10000';
-            multiGradeToggle.innerText = '✕ Cancelar selección PSA';
-        } else {
-            multiGradeToggle.style.background = 'rgba(209,0,0,0.15)';
-            multiGradeToggle.style.color = '#ff6b6b';
-            multiGradeToggle.style.borderColor = 'rgba(209,0,0,0.35)';
-            multiGradeToggle.innerText = '☑ Selección múltiple para PSA';
-        }
+        // ── Pestañas de la Carpeta (Ver · Enviar a PSA · Vender varias) ──
+        const albumModesBox = ensureAlbumModes();
 
         // Botón "Vender todos los duplicados" — se actualiza cada render
         let sellAllBtn = document.getElementById('sell-all-dupes-btn');
         if (!sellAllBtn) {
             sellAllBtn = document.createElement('button');
             sellAllBtn.id = 'sell-all-dupes-btn';
-            sellAllBtn.style.cssText = `
-                width: 100%; padding: 10px; margin-bottom: 14px;
-                background: #c0392b; color: white; border: none;
-                border-radius: 8px; font-weight: bold; font-size: 0.9rem;
-                cursor: pointer; text-transform: uppercase; display: none;
-            `;
-            const filtersEl = document.getElementById('normal-filters');
-            filtersEl.insertAdjacentElement('afterend', sellAllBtn);
+            sellAllBtn.type = 'button';
+            sellAllBtn.className = 'am-dupes';
         }
+        if (sellAllBtn.parentNode !== albumModesBox.querySelector('.am-side')) albumModesBox.querySelector('.am-side').appendChild(sellAllBtn);
 
         // Calcular duplicados del set actual para mostrar el total en el botón
         {
@@ -651,8 +610,9 @@ function renderAlbum() {
             });
 
             if (totalDupes > 0) {
-                sellAllBtn.style.display = 'block';
-                sellAllBtn.innerText = `🗑 Vender ${totalDupes} duplicado${totalDupes > 1 ? 's' : ''} ${albumTop ? 'de las más valiosas' : albumGlobal ? 'de la búsqueda' : 'del set'} (+$${totalValue.toFixed(2)})`;
+                sellAllBtn.style.display = '';
+                sellAllBtn.innerHTML = `Vender duplicados <em>${totalDupes}</em> <b>+$${totalValue.toFixed(2)}</b>`;
+                sellAllBtn.title = `Vender ${totalDupes} copia${totalDupes > 1 ? 's' : ''} repetida${totalDupes > 1 ? 's' : ''} ${albumTop ? 'de las más valiosas' : albumGlobal ? 'de la búsqueda' : 'de esta colección'} (se queda 1 de cada)`;
                 sellAllBtn.onclick = async () => {
                     if (!(await pvAsk({ k: 'Álbum', title: 'Vender duplicados', text: `Vas a vender ${totalDupes} cartas duplicadas ${albumTop ? 'de tus 50 cartas más valiosas' : albumGlobal ? `de la búsqueda «${albumGlobal.term}»` : 'de esta colección'} por $${totalValue.toFixed(2)} en total. Se conserva 1 copia de cada carta.`, ok: `Vender por $${totalValue.toFixed(2)}`, cancel: 'No, dejarlas' }))) return;
                     const freshInv = getInventoryData();
@@ -776,6 +736,7 @@ function renderAlbum() {
             }
         });
         if (inBinder) renderBinder(binderSlots, albumGlobal ? '' : searchTerm);
+        renderAlbumModes();
 
         // Valor total del set (sumando lastPrice de todas las cartas poseídas)
         const setTotalValue = allCardsInSet.reduce((sum, card) => {
@@ -1034,8 +995,9 @@ function createMissingSlot(card) {
 // Dibuja una carta NORMAL que SÍ tienes
 function createNormalSlot(card, item) {
     const slot = document.createElement('div');
-    const isSelected = multiSelectMode === 'grade' && selectedCardIds.has(card.id);
-    slot.className = `album-card-slot owned${isSelected ? ' multi-selected' : ''}`;
+    const pickSet = multiSelectMode === 'grade' ? selectedCardIds : multiSelectMode === 'sell' ? selectedSellIds : null;
+    const isSelected = !!pickSet && pickSet.has(card.id);
+    slot.className = `album-card-slot owned${pickSet ? ' is-pickable' : ''}${isSelected ? ' is-lot' + (multiSelectMode === 'sell' ? ' is-sell' : '') : ''}`;
 
     const dupes = item.quantity - 1; // copias extra vendibles
 
@@ -1068,34 +1030,22 @@ function createNormalSlot(card, item) {
     // Fuera del modo: abrir zoom normal
     slot.onclick = (e) => {
         if (e.target.classList.contains('sell-dupes-btn')) return;
-        if (multiSelectMode === 'grade') {
-            if (selectedCardIds.has(card.id)) {
-                selectedCardIds.delete(card.id);
-            } else {
-                selectedCardIds.add(card.id);
-            }
+        if (pickSet) {
+            if (pickSet.has(card.id)) pickSet.delete(card.id);
+            else pickSet.add(card.id);
             renderAlbum();
-            updateMultiGradePanel();
             return;
         }
         openZoom(card, item.lastPrice, true);
     };
 
-    // Checkbox visual en modo selección
-    if (multiSelectMode === 'grade') {
-        const cb = document.createElement('div');
-        cb.style.cssText = `
-            position:absolute; top:5px; left:5px; z-index:10;
-            width:20px; height:20px; border-radius:5px;
-            border:2px solid ${isSelected ? '#d10000' : 'rgba(255,255,255,0.4)'};
-            background:${isSelected ? '#d10000' : 'rgba(0,0,0,0.5)'};
-            display:flex; align-items:center; justify-content:center;
-            font-size:13px; color:white; font-weight:bold;
-            transition:all 0.15s;
-        `;
-        cb.innerText = isSelected ? '✓' : '';
+    // Etiqueta de papel en las cartas elegidas
+    if (isSelected) {
+        const tag = document.createElement('span');
+        tag.className = `psa-lot-tag${multiSelectMode === 'sell' ? ' is-sell' : ''}`;
+        tag.textContent = multiSelectMode === 'sell' ? 'Venta' : `PSA ${[...pickSet].indexOf(card.id) + 1}`;
         slot.style.position = 'relative';
-        slot.insertBefore(cb, slot.firstChild);
+        slot.appendChild(tag);
     }
 
     // Evento del botón vender duplicadas
@@ -2990,68 +2940,8 @@ function startShopCountdown() {
 
 // Panel flotante de gradeo múltiple
 function updateMultiGradePanel() {
-    let panel = document.getElementById('multi-grade-panel');
-
-    if (multiSelectMode !== 'grade' || selectedCardIds.size === 0) {
-        if (panel) panel.remove();
-        return;
-    }
-
-    if (!panel) {
-        panel = document.createElement('div');
-        panel.id = 'multi-grade-panel';
-        panel.style.cssText = `
-            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-            background: #1a0000; border: 2px solid #d10000;
-            border-radius: 14px; padding: 14px 24px;
-            display: flex; align-items: center; gap: 16px;
-            z-index: 5000; box-shadow: 0 8px 40px rgba(209,0,0,0.4);
-            flex-wrap: wrap; justify-content: center;
-            animation: panelSlideUp 0.25s ease;
-        `;
-        document.body.appendChild(panel);
-    }
-
-    const count    = selectedCardIds.size;
-    const totalCost = count * 15;
-    const inv      = getInventoryData();
-    const canAfford = inv.wallet >= totalCost;
-
-    panel.innerHTML = `
-        <div style="text-align:center;">
-            <div style="font-size:0.7rem;color:#ff6b6b;text-transform:uppercase;letter-spacing:1px;">Gradeo Múltiple</div>
-            <div style="font-size:1.1rem;font-weight:bold;color:white;">${count} carta${count > 1 ? 's' : ''} seleccionada${count > 1 ? 's' : ''}</div>
-        </div>
-        <div style="text-align:center;">
-            <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Coste total</div>
-            <div style="font-size:1.2rem;font-weight:bold;color:${canAfford ? '#4caf50' : '#ff5252'};">$${totalCost.toFixed(2)}</div>
-        </div>
-        <button id="exec-multi-grade" style="
-            padding:12px 24px; background:${canAfford ? '#d10000' : '#444'};
-            color:white; border:none; border-radius:8px;
-            font-weight:bold; font-size:0.9rem; cursor:${canAfford ? 'pointer' : 'not-allowed'};
-            text-transform:uppercase; letter-spacing:0.5px;
-            ${canAfford ? 'box-shadow:0 4px 16px rgba(209,0,0,0.4);' : ''}
-        " ${canAfford ? '' : 'disabled'}>
-            🏅 Gradear ${count} carta${count > 1 ? 's' : ''}
-        </button>
-        <button id="cancel-multi-grade" style="
-            padding:12px 16px; background:transparent; color:#888;
-            border:1px solid #444; border-radius:8px;
-            font-size:0.85rem; cursor:pointer;
-        ">Cancelar</button>
-    `;
-
-    document.getElementById('cancel-multi-grade').onclick = () => {
-        multiSelectMode = null;
-        selectedCardIds.clear();
-        panel.remove();
-        renderAlbum();
-    };
-
-    if (canAfford) {
-        document.getElementById('exec-multi-grade').onclick = () => executeMultiGrade();
-    }
+    // La tira de papel de la Carpeta (renderAlbumModes) sustituye al panel flotante antiguo
+    document.getElementById('multi-grade-panel')?.remove();
 }
 
 function executeMultiGrade() {
@@ -3278,6 +3168,87 @@ function openLotCatalog() {
     ov.querySelector('.ship-cancel').onclick = close;
     ov.querySelector('.auc-start').onclick = () => { close(); executeMultiAuction(); };
     ov.querySelector('.auc-start').focus();
+}
+
+// Pestañas de la Carpeta: Ver carpeta · Enviar a PSA · Vender varias (+ Vender duplicados)
+function ensureAlbumModes() {
+    let box = document.getElementById('album-modes');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'album-modes';
+        box.innerHTML = '<div class="psa-tabs am-row"><div class="am-tabs"></div><div class="am-side"></div></div><div class="am-strip"></div>';
+        document.getElementById('normal-filters')?.insertAdjacentElement('afterend', box);
+    }
+    document.getElementById('multi-grade-toggle')?.remove();
+    return box;
+}
+function renderAlbumModes() {
+    const box = ensureAlbumModes();
+    const mode = multiSelectMode === 'grade' || multiSelectMode === 'sell' ? multiSelectMode : null;
+    const owned = getInventoryData().owned_cards || {};
+    const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const PSA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8h14M9 13h6M9 17h4"/></svg>';
+    const SELL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>';
+    box.querySelector('.am-tabs').innerHTML = `
+        <button type="button" role="tab" class="psa-tab ${!mode ? 'is-on' : ''}" data-mode="">Ver carpeta</button>
+        <button type="button" role="tab" class="psa-tab ${mode === 'grade' ? 'is-on' : ''}" data-mode="grade">${PSA}<span>Enviar a PSA</span></button>
+        <button type="button" role="tab" class="psa-tab ${mode === 'sell' ? 'is-on' : ''}" data-mode="sell">${SELL}<span>Vender varias</span></button>`;
+    let strip = '';
+    if (mode === 'grade') {
+        const n = selectedCardIds.size, cost = n * GRADE_FEE, ok = getInventoryData().wallet >= cost;
+        strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Cartas para enviar a PSA:' : 'Elige las cartas que mandas a PSA'}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · tarifa <b class="${ok ? '' : 'is-bad'}">${money(cost)}</b>` : `toca cada carta · $${GRADE_FEE} por carta`}</span>
+            <button type="button" class="psa-strip-go" data-go="grade" ${n && ok ? '' : 'disabled'}>Preparar el envío →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
+    } else if (mode === 'sell') {
+        let copies = 0, total = 0;
+        selectedSellIds.forEach(id => {
+            const it = owned[id]; if (!it || it.quantity <= 0) return;
+            const q = sellKeepOne ? it.quantity - 1 : it.quantity;
+            copies += q; total += q * (it.lastPrice || 0);
+        });
+        const n = selectedSellIds.size;
+        strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Cartas para vender:' : 'Elige las cartas que quieres vender'}</span>
+            <label class="am-keep"><input type="checkbox" ${sellKeepOne ? 'checked' : ''}> quedarme con 1 de cada</label>
+            <span class="psa-strip-i">${n ? `${n} carta${n !== 1 ? 's' : ''} · ${copies} copia${copies !== 1 ? 's' : ''} · <b>${money(total)}</b>` : 'toca cada carta para venderla'}</span>
+            <button type="button" class="psa-strip-go" data-go="sell" ${copies ? '' : 'disabled'}>Vender →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
+    }
+    box.querySelector('.am-strip').innerHTML = strip;
+    box.classList.toggle('has-strip', !!mode);
+    box.querySelectorAll('.am-tabs .psa-tab').forEach(t => t.onclick = () => {
+        const m = t.dataset.mode || null;
+        if (m === multiSelectMode) return;
+        multiSelectMode = m;
+        selectedCardIds.clear(); selectedSellIds.clear();
+        renderAlbum();
+    });
+    box.querySelector('.am-keep input')?.addEventListener('change', e => { sellKeepOne = e.target.checked; renderAlbumModes(); });
+    box.querySelector('.psa-strip-x')?.addEventListener('click', () => {
+        multiSelectMode = null; selectedCardIds.clear(); selectedSellIds.clear(); renderAlbum();
+    });
+    box.querySelector('.psa-strip-go')?.addEventListener('click', e => {
+        if (e.currentTarget.dataset.go === 'grade') executeMultiGrade();
+        else executeMultiSell();
+    });
+}
+async function executeMultiSell() {
+    const owned = getInventoryData().owned_cards || {};
+    const plan = [...selectedSellIds].map(id => {
+        const it = owned[id]; if (!it || it.quantity <= 0) return null;
+        const q = sellKeepOne ? it.quantity - 1 : it.quantity;
+        return q > 0 ? { id, q, price: it.lastPrice || 0 } : null;
+    }).filter(Boolean);
+    if (!plan.length) return;
+    const copies = plan.reduce((a, p) => a + p.q, 0);
+    const total = plan.reduce((a, p) => a + p.q * p.price, 0);
+    const ok = await pvAsk({ k: 'Álbum', title: `¿Vender ${copies} copia${copies !== 1 ? 's' : ''}?`,
+        text: `${plan.length} carta${plan.length !== 1 ? 's' : ''} distinta${plan.length !== 1 ? 's' : ''}${sellKeepOne ? ', quedándote con 1 copia de cada' : ''}, por $${total.toFixed(2)} en total.`,
+        ok: `Vender por $${total.toFixed(2)}`, cancel: 'No' });
+    if (!ok) return;
+    let got = 0;
+    plan.forEach(p => { if (sellCard(p.id, p.price, p.q)) got += p.q * p.price; });
+    multiSelectMode = null; selectedSellIds.clear();
+    refreshUI();
+    renderAlbum();
+    showToast(`+$${got.toFixed(2)} — vendidas ${copies} copia${copies !== 1 ? 's' : ''}`, 'gold', 4000);
 }
 
 // Pestañas de la Cámara (Ver vitrina · Subastar varias · Regradear varias) + tira de papel

@@ -4781,3 +4781,32 @@ header.shop-header .logros-btn svg { display: block; flex: 0 0 auto; }
 @media (max-width: 680px) {
     .lot-catalog .auc-actions button { height: auto; min-height: 48px; padding: 8px 10px; line-height: 1.2; }
 }
+
+/* ── Carpeta: pestañas (Ver carpeta · Enviar a PSA · Vender varias) ── */
+.album-mode-psa #album-modes, .album-mode-shelf #album-modes { display: none !important; }
+#album-modes { margin: 4px 0 18px; }
+#album-modes .am-row { align-items: flex-end; }
+.am-tabs { display: flex; align-items: flex-end; gap: 6px; flex: 1; min-width: 0; }
+.am-side { display: flex; align-items: center; padding-bottom: 6px; }
+#album-modes:not(.has-strip) .am-row { border-bottom: 2px solid #F3E3B5; }
+#album-modes:not(.has-strip) .psa-tab.is-on { margin-bottom: -2px; }
+.am-dupes {
+    display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px;
+    border: 1.5px solid #A2402A; border-radius: 4px; background: transparent; color: #E9A08F;
+    font: 700 13px var(--shop-font, Archivo, sans-serif); cursor: pointer; text-transform: none; letter-spacing: 0;
+}
+.am-dupes:hover { background: rgba(162,64,42,.15); color: #F3E9D2; }
+.am-dupes em { font-style: normal; padding: 1px 7px; border-radius: 9px; background: #A2402A; color: #FBF4E2; font-size: 11px; }
+.am-dupes b { font-family: var(--shop-narrow, 'Archivo Narrow', sans-serif); color: #E8C766; }
+.am-keep { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #2A1E14; cursor: pointer; }
+.am-keep input { width: 16px; height: 16px; accent-color: #2A1E14; }
+.album-card-slot.owned.is-pickable { cursor: pointer; }
+.album-card-slot.owned.is-lot { outline: 3px solid #C9A227; outline-offset: 2px; border-radius: 8px; }
+.album-card-slot.owned.is-lot.is-sell { outline-color: #2F7A4E; }
+.album-card-slot.owned .psa-lot-tag { top: 30px; border-color: #8A6D2E; color: #8A6D2E; }
+.psa-lot-tag.is-sell { border-color: #2F7A4E !important; color: #2F7A4E !important; }
+@media (max-width: 680px) {
+    #album-modes .am-row { flex-wrap: wrap; }
+    .am-tabs { overflow-x: auto; scrollbar-width: none; flex-basis: 100%; order: 2; }
+    .am-side { order: 1; padding: 0 0 8px; }
+}
