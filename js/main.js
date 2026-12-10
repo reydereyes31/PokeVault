@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.45';
+var APP_VERSION = '1.46';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -534,8 +534,7 @@ async function initSet() {
         // Aplicar tema de color del header según la era del set
         applySetTheme(setDetails || {});
 
-        // Limpiar el spinner y mostrar el tapete listo
-        shopScreen.style.display = 'none';
+        // Limpiar el spinner y dejar el tapete listo (sin sacarte de la Trastienda/Álbum si estás allí)
         currentSetInfo = setDetails || cards[0]?.set || null;
         updateSetChip();
         albumSetId = null; albumSetCards = null;   // el álbum vuelve a seguir al Expositor
@@ -4123,7 +4122,12 @@ function renderIdle(state, info = {}) {
 
     packContainer.innerHTML = '';
     ['flexDirection', 'alignItems', 'justifyContent', 'padding', 'overflowY'].forEach(p => packContainer.style[p] = '');
-    packContainer.style.display = isStoreVisible() ? 'none' : 'flex';
+    // Solo se enseña si el Mostrador es la pantalla activa. Si una colección termina de cargar
+    // mientras estás en el Álbum, la Ventanilla o la Trastienda, el Mostrador se prepara por
+    // detrás sin aparecer encima (antes salía sobre el álbum y lo empujaba hacia abajo).
+    const otherScreen = isStoreVisible() || albumScreen.style.display === 'block' || shopScreen.style.display === 'block'
+        || document.getElementById('clients-screen')?.style.display === 'block';
+    packContainer.style.display = otherScreen ? 'none' : 'flex';
 
     const wrap = mk('div', `idle idle-${state}`);
 
