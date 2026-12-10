@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.21';
+var APP_VERSION = '1.22';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2095,9 +2095,10 @@ function renderPack(pack, opts = {}) {
             stat('Neto', `${net >= 0 ? '+' : '−'}$${Math.abs(net).toFixed(2)}`, net >= 0 ? 'pv-pos' : 'pv-neg')
         );
         const actions = el('div', 'pv-sum-actions');
-        const saveBtn = el('button', 'pv-btn-secondary', boxCtx ? '📦 Volver a la caja' : '📦 Guardar en álbum');
+        // Las cartas ya están en el álbum: un botón lleva al ticket (con todas las opciones) y el otro abre otro
+        const saveBtn = el('button', 'pv-btn-secondary', boxCtx ? '📦 Volver a la caja' : 'Guardar y ver ticket');
         saveBtn.type = 'button';
-        const againBtn = el('button', 'pv-btn-primary', boxCtx ? boxCtx.nextLabel() : `Abrir otro ($${packCost.toFixed(2)})`);
+        const againBtn = el('button', 'pv-btn-primary', boxCtx ? boxCtx.nextLabel() : `Guardar y abrir otro · $${packCost.toFixed(2)}`);
         againBtn.type = 'button';
         actions.append(saveBtn, againBtn);
         if (boxCtx) boxCtx.onDone({ value: currentPackProfit, best, items });
@@ -2140,7 +2141,7 @@ function renderPack(pack, opts = {}) {
                 againBtn.disabled = false;
                 saveBtn.disabled = false;
                 actions.classList.remove('pv-busy');
-                againBtn.textContent = `Abrir otro ($${packCost.toFixed(2)})`;
+                againBtn.textContent = `Guardar y abrir otro · $${packCost.toFixed(2)}`;
             }
         };
 
@@ -4082,6 +4083,13 @@ function renderIdle(state, info = {}) {
                 b.onclick = () => { if (!packOpenInProgress) doOpenPacks(n); };
                 multi.appendChild(b);
             });
+            // Solo si la colección tiene booster box
+            if (currentSetInfo && boxAvailable(currentSetInfo)) {
+                const bx = mk('button', 'idle-btn idle-btn-ghost idle-btn-box', `Caja · ${BOX_PACKS} sobres · ${money(getBoxPrice(currentSetInfo))}`);
+                bx.type = 'button';
+                bx.onclick = () => { if (!packOpenInProgress) buyBox(); };
+                multi.appendChild(bx);
+            }
             actions.appendChild(multi);
         }
         const toStore = mk('button', 'idle-link', 'Cambiar de colección en la Tienda');
