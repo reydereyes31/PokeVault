@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.49';
+var APP_VERSION = '1.50';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2035,14 +2035,19 @@ function renderPack(pack, opts = {}) {
         stageCard.className = `pv-stage-card pv-tier-${tierOf(it.price)}`;
         stageNew.hidden = !it.isNew;
 
-        infoName.textContent = it.card.name || '';
-        infoRarity.textContent = it.card.rarity || 'Sin rareza';
-        infoPrice.textContent = fmt(it);
-        infoPrice.className = `pv-info-price pv-tier-text-${tierOf(it.price)}`;
-        infoZoom.hidden = !finished;
+        // El nombre y el precio solo se escriben cuando la carta ya se ha dado la vuelta
+        // (antes se cambiaban al momento y, durante el fundido, se veía el precio de la siguiente)
+        const fillInfo = () => {
+            infoName.textContent = it.card.name || '';
+            infoRarity.textContent = it.card.rarity || 'Sin rareza';
+            infoPrice.textContent = fmt(it);
+            infoPrice.className = `pv-info-price pv-tier-text-${tierOf(it.price)}`;
+            infoZoom.hidden = !finished;
+        };
 
         if (infoTimer) clearTimeout(infoTimer);
         if (!animate) {
+            fillInfo();
             stageInner.style.transition = 'none';
             stageCard.classList.add('pv-flipped');
             stageInfo.classList.add('pv-show');
@@ -2050,8 +2055,11 @@ function renderPack(pack, opts = {}) {
             stageInner.style.transition = '';
             return;
         }
-        // Volver a dorso sin animación y voltear con animación
+        // Volver a dorso sin animación y voltear con animación (la ficha se oculta al instante, sin fundido)
+        stageInfo.style.transition = 'none';
         stageInfo.classList.remove('pv-show');
+        void stageInfo.offsetWidth;
+        stageInfo.style.transition = '';
         stageInner.style.transition = 'none';
         stageCard.classList.remove('pv-flipped');
         void stageInner.offsetWidth;
@@ -2071,7 +2079,7 @@ function renderPack(pack, opts = {}) {
             // Añadir a la bandeja cuando el giro ya ha terminado
             const flipMs = isLast ? 1150 : 550;
             setTimeout(() => { if (pendingK === k) commitReveal(k); }, flipMs);
-            infoTimer = setTimeout(() => stageInfo.classList.add('pv-show'), isLast ? 900 : 300);
+            infoTimer = setTimeout(() => { fillInfo(); stageInfo.classList.add('pv-show'); }, isLast ? 900 : 300);
         };
         flipNow = doFlip;
         if (tease > 0) {
