@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.36';
+var APP_VERSION = '1.37';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -112,6 +112,10 @@ function packArtList(setId) {
     }
     return _packArtList.get(setId);
 }
+// Portada que debe usar el próximo sobre abierto (la del sobre que pulsaste en la caja)
+let forcedPackArt = null;
+// Número «aleatorio» fijo para un texto (así cada sobre de la caja conserva su portada)
+const strHash = t => { let h = 2166136261; for (const ch of String(t)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 // Una portada al azar de la colección (o null si no hay)
 const pickPackArt = setId => (setId ? packArtList(setId).then(l => (l.length ? l[Math.floor(Math.random() * l.length)] : null)) : Promise.resolve(null));
 function addPackArt(el, setId) {
@@ -1885,7 +1889,8 @@ function renderPack(pack, opts = {}) {
     packBody.appendChild(el('div', 'pv-pack-cta', isTouch ? 'Toca para abrir' : 'Clic para abrir'));
     packEl.append(packTop, packBody);
     // Portada real del sobre: la tira de arriba es el trozo de la foto que se arranca
-    pickPackArt(setInfo.id).then(url => {
+    const forced = forcedPackArt; forcedPackArt = null;
+    (forced ? Promise.resolve(forced) : pickPackArt(setInfo.id)).then(url => {
         if (!url) return;
         packEl.style.setProperty('--art', `url("${url}")`);
         packEl.classList.add('has-art');
@@ -5313,6 +5318,17 @@ function renderBoxView(box, opts = {}) {
         if (!p.opened) b.onclick = () => openBoxPack(box.id, i);
         tray.appendChild(b);
     });
+    // Portadas reales en los sobres de la caja: cada sobre con una de las portadas (fija para ese sobre)
+    packArtList(box.setId).then(list => {
+        if (!list.length) return;
+        tray.querySelectorAll('.bx-pack').forEach((b, i) => {
+            if (b.classList.contains('is-open')) return;
+            const url = list[strHash(`${box.id}-${i}`) % list.length];
+            b.dataset.art = url;
+            b.style.setProperty('--art', `url("${url}")`);
+            b.classList.add('has-art');
+        });
+    });
     crate.append(lid, tray);
     if (opts.intro) {
         crate.appendChild(mkEl('span', 'bx-wrap-sheen'));
@@ -5437,6 +5453,8 @@ async function openBoxPack(id, idx) {
         const box = getBox(id);
         if (!box) return;
         if (idx == null) idx = box.packs.findIndex(p => !p.opened);
+        // El sobre que sale de la caja lleva la misma portada que tenía en la bandeja
+        try { const list = await packArtList(box.setId); forcedPackArt = list.length ? list[strHash(`${box.id}-${idx}`) % list.length] : null; } catch (_) { forcedPackArt = null; }
         if (idx < 0 || box.packs[idx].opened) { renderBoxView(box); return; }
         const cards = await ensureBoxCards(box);
         const pk = box.packs[idx];
