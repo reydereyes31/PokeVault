@@ -4979,3 +4979,15 @@ button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
 
 /* Cuántas cartas trae el sobre (cambia según la época y la colección) */
 .idle-pack-n { color: var(--shop-cream); font-family: var(--shop-narrow); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
+
+/* Imagen real del sobre: ocupa todo el sobre y deja el precio y las cartas encima, abajo */
+.idle-pack.has-art, .pr-pack.has-art { position: relative; justify-content: flex-end; padding: 0 0 12px; overflow: hidden; background: #1C140E; }
+.idle-pack.has-art > img.pack-art, .pr-pack.has-art > img.pack-art {
+    position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+    object-fit: cover; filter: none; z-index: 0; border-radius: inherit;
+}
+.idle-pack.has-art > img:not(.pack-art), .idle-pack.has-art .idle-pack-name,
+.pr-pack.has-art > img:not(.pack-art), .pr-pack.has-art .pr-pack-name, .pr-pack.has-art .pr-pack-crimp { display: none; }
+.idle-pack.has-art .idle-pack-price, .idle-pack.has-art .idle-pack-n, .pr-pack.has-art .pr-pack-sub { position: relative; z-index: 1; }
+.idle-pack.has-art .idle-pack-n, .pr-pack.has-art .pr-pack-sub { padding: 2px 8px; background: rgba(28,20,14,.78); border-radius: 3px; }
+.idle-pack.has-art { gap: 8px; }

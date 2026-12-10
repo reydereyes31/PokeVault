@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.33';
+var APP_VERSION = '1.34';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -90,6 +90,22 @@ function syncValuableBtn() {
     if (!b) return;
     b.classList.toggle('is-on', inSpecialView());
     b.textContent = inSpecialView() ? '← Volver a la colección' : '⭐ Ver más valiosas';
+}
+// ── Imagen real del sobre (assets/img/sobres/<id>.webp o .png) ──────────
+// Si existe, ocupa todo el sobre; si no, se queda el logo o el nombre como hasta ahora.
+const _packArtMiss = new Set();
+function addPackArt(el, setId) {
+    if (!el || !setId) return;
+    const exts = ['webp', 'png'].filter(x => !_packArtMiss.has(`${setId}.${x}`));
+    if (!exts.length) return;
+    let i = 0;
+    const im = new Image();
+    im.className = 'pack-art';
+    im.alt = '';
+    im.decoding = 'async';
+    im.onload = () => { el.classList.add('has-art'); el.prepend(im); };
+    im.onerror = () => { _packArtMiss.add(`${setId}.${exts[i]}`); if (++i < exts.length) im.src = `assets/img/sobres/${setId}.${exts[i]}`; };
+    im.src = `assets/img/sobres/${setId}.${exts[0]}`;
 }
 let currentPackProfit = 0;
 // Cartas que trae un sobre de la colección abierta (11, 10, 9… o 2-7 en los especiales)
@@ -4049,6 +4065,7 @@ function renderIdle(state, info = {}) {
         }
         pack.appendChild(mk('span', 'idle-pack-price', money(currentPackPrice)));
         pack.appendChild(mk('span', 'idle-pack-n', `Incluye ${cartasTxt(packN())}`));
+        addPackArt(pack, currentSetInfo.id);
         slot.appendChild(pack);
     } else {
         slot.appendChild(mk('span', 'idle-slot-text', 'Aquí se pone el sobre que elijas'));
@@ -4997,6 +5014,7 @@ async function renderProduct(setId) {
     if (set.images?.logo) { const img = document.createElement('img'); img.src = set.images.logo; img.alt = ''; packArt.appendChild(img); }
     else packArt.appendChild(mkEl('span', 'pr-pack-name', set.name));
     packArt.appendChild(mkEl('span', 'pr-pack-sub', cartasTxt(packSizeOf(set))));
+    addPackArt(packArt, set.id);
     const packCol = mkEl('div', 'pr-item');
     packCol.append(packArt, mkEl('span', 'pr-item-label', 'Sobre'));
     stage.appendChild(packCol);

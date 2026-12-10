@@ -479,6 +479,10 @@ const isLowRarity = r => /^(common|uncommon)$/i.test(String(r || '').trim());
 // Orden: 1) TCGdex (fuente principal: identifica la carta por colección y número, se actualiza a diario)
 //        2) pokemontcg.io (Cardmarket / TCGplayer) con control de sentido común
 //        3) estimación por rareza (marcada como estimada para que se busque en TCGdex)
+const isModernSet = c => /^(sm|swsh|sv|rsv|zsv|me|pgo|cel25|det1)/.test(String(c?.set?.id || c?.id || ''));
+const isPlainRare = c => /^(rare|rare holo|double rare|rare holo (ex|gx|v)|common|uncommon)$/i.test(String(c?.rarity || '').trim());
+const isSecretNumber = c => { const n = parseInt(c?.number, 10), pt = c?.set?.printedTotal || 0; return pt > 0 && n > pt; };
+
 export function resolveCardPrice(card) {
     const ext = card?.id ? getCachedExternalPrice(card.id) : null;
     if (ext) return { price: ext, source: 'tcgdex', estimated: false };
@@ -500,6 +504,11 @@ export function resolveCardPrice(card) {
         if (price > 15 && isLowRarity(card?.rarity) && !isSpecialNumberCard(card)) {
             return { price: estimateByRarity(card?.rarity, card), source: 'suspicious', estimated: true };
         }
+    }
+    // Carta moderna normal (Rara, Holo o Double Rare, sin número secreto) a más de $60:
+    // la API la tiene enlazada a otra versión (p. ej. Zekrom ex de Black Bolt a $603)
+    if (price > 60 && isModernSet(card) && isPlainRare(card) && !isSecretNumber(card)) {
+        return { price: estimateByRarity(card?.rarity, card), source: 'suspicious', estimated: true };
     }
     if (price) return { price, source, estimated: false };
 

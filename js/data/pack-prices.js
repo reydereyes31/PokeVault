@@ -1,108 +1,186 @@
 // data/pack-prices.js
 
-const specialPrices = {
-    // --- EL TOP 30 HISTÓRICO ---
-    
-    // 1. Base Set (Charizard 1st Edition, Blastoise, Venusaur)
-    "base1": 3500.00, 
-    
-    // 2. Skyridge (Celesteela, Charizard Crystal, Ho-Oh Crystal)
-    "ecard3": 2800.00, 
-    
-    // 3. Aquapolis (Lugia Crystal, Entei Crystal)
-    "ecard2": 1500.00,
-    
-    // 4. Team Rocket Returns (Mewtwo ex, Mudkip Star, Torchic Star)
-    // Es donde salen las "Gold Stars" más buscadas de la era EX
-    "ex7": 1800.00,
-    
-    // 5. Dragon Frontiers (Charizard Gold Star Delta Species)
-    // Probablemente la carta más buscada de la era EX después de los Umbreon
-    "ex15": 2200.00,
-    
-    // 6. Deoxys (Rayquaza Gold Star - Una de las cartas más caras de la historia)
-    "ex8": 1600.00,
-    
-    // 7. Neo Destiny (Shining Charizard, Shining Mewtwo)
-    "neo4": 1200.00,
-    
-    // 8. Expedition Base Set (Mew, Charizard Holos de la era E-Reader)
-    "ecard1": 900.00,
-    
-    // 9. Unseen Forces (Lugia ex, Celebi ex y más Gold Stars)
-    "ex10": 850.00,
-    
-    // 10. Holon Phantoms (Mew Gold Star)
-    "ex13": 750.00,
-
-    // 11. Evolving Skies (Umbreon VMAX Alt Art / "Moonbreon")
-    // Es el set moderno más caro porque esa carta sola vale miles en PSA 10
-    "swsh7": 120.00,
-
-    // 12. Team Up (Latias & Latios GX Alt Art)
-    // El set de Sun & Moon más caro por su baja tirada
-    "sm9": 95.00,
-
-    // 13. Legendary Collection (Charizard Reverse Holo)
-    // Los fuegos artificiales de este set son legendarios
-    "base6": 1400.00,
-
-    // 14. Phantom Forces (Gengar EX Secret Rare / Dialga Silver)
-    "xy4": 65.00,
-
-    // 15. Flashfire (Charizard EX variantes)
-    "xy2": 80.00,
-
-    // SETS ESPECIALES / PROMOS DE ALTO VALOR
-    "sv3pt5": 12.50,  //151
-    "swsh12pt5gg": 600.00,  //Crown Zenith (Galarian Gallery)
-    "svp": 600.00,      //Scarlet & Violet Promos   
-    "swsh12tg": 100.00,  //Silver Tempest (Trainer Gallery)   
-    "swsh11tg": 200.00,  //Lost Origin (Trainer Gallery)   
-    "swsh10tg": 300.00,  //Astral Radiance (Trainer Gallery)    
-    "swsh9tg": 300.00,     
-    "cel25c": 150.00,     
-    "swsh45sv": 50.00,     
-    "fut20": 400.00,     // ID técnico para Futsal / Destiny (ajusta según tu selector)
-    "swshp": 150.00,      // Sword & Shield Black Star Promos
-    "sma": 500.00,        // Hidden Fates: Shiny Vault
-    "sm115": 80.00,       // Hidden Fates (Set base)
-    "smp": 200.00,        // Sun & Moon Black Star Promos (Tag Teams, GX, etc.)
-    "dc1": 100.00,         // Double Crisis (Team Aqua vs Team Magma)
-    "xyp": 500.00,        // XY Black Star Promos (Mega-Evoluciones, Charizard EX, etc.)
-    "si1": 1500.00,       // Southern Islands (Solo 18 cartas, profit asegurado si es barato)
-    "det1": 35.00,       // Detective Pikachu (Set corto, hay que vigilarlo)
-    "mcd11": 100.00,       // McDonald's Collection 2011 (Primer Confetti Holo)
-    "mcd12": 250.00,       // McDonald's Collection 2012
-    "mcd16": 100.00,       // McDonald's Collection 2016
-    "mcd19": 125.00,       // McDonald's Collection 2019 
-    "mcd21": 15.00,      // McDonald's 25th Anniversary (Cartas con Holo Foil especial)
-    "cel25": 25.00,      // Celebrations (Mucho hit de cartas clásicas)
-    "g1": 80.00,         // Generations (Era XY, mucha Radiant Collection)
-    "tk1a": 40.00, "tk1b": 40.00, // Trainer Kits (Latias/Latios - raros de ver)
-    
-    // RUMBLE (Cartas con diseño único, muy buscadas)
-    "ru1": 300.00,
-
-    // EX Trainer Kit 2 (Minun y Plusle)
-    "tk2a": 25.00,  // Minun
-    "tk2b": 25.00,  // Plusle
-
-    // --- SETS PROMOCIONALES DE ALTO VALOR ---
-    "bw5": 500.00,        // Dark Explorers (Darkrai EX, Gardevoir Secret, etc.)
-    "bwp": 500.00,     // Black & White Black Star Promos
-    "hsp": 500.00,    // HGSS Black Star Promos
-    "dpp": 1000.00,    // DP Black Star Promos
-    "pop3": 350.00,    // por tener blastoise de 150
-    "pop4": 1000.00,   // por tener cartas de mas de 500
-    "pop5": 2000.00,   // Por el Umbreon y Espeon Gold Star (extremadamente raros)
-    "pop6": 500.00,   // Por el Lucario
-    "basep":1000.00,   // Wizards Promos (Mewtwo, Pikachu Movie)
-    "ru1": 3000.00,   // Set pequenio muchos hits
-
-    "bp": 1500.00, //Best of Game (bp)
-    "np": 5000.00, // Nintendo Black Star Promos
-
+// ═══════════════════════════════════════════════════════════════════
+//  PRECIO DE LOS SOBRES
+// ═══════════════════════════════════════════════════════════════════
+// PACK_EV = valor medio de un sobre ($), simulando 4.000 sobres por colección con el
+// propio generatePack del juego y los precios de mercado (TCGplayer / Cardmarket con
+// control de sentido común). Simulado el 10/12/2026. Precio del sobre = PACK_EV ÷ 0,75:
+// de media el jugador recupera el 75 % de lo que paga.
+export const PACK_RTP = 0.75;
+const PACK_MIN = 1;
+export const PACK_EV = {
+    // Mega Evolution
+    "me6": 2.96,            // Delta Reign (2026) · 10 cartas
+    "me55": 2.68,           // 30th Celebration (2026) · 10 cartas
+    "me5": 2.85,            // Pitch Black (2026) · 10 cartas
+    "me4": 2.89,            // Chaos Rising (2026) · 10 cartas
+    "me3": 2.9,             // Perfect Order (2026) · 10 cartas
+    "me2pt5": 2.87,         // Ascended Heroes (2026) · 10 cartas
+    "me2": 6.89,            // Phantasmal Flames (2025) · 10 cartas
+    "me1": 5.51,            // Mega Evolution (2025) · 10 cartas
+    // Scarlet & Violet
+    "rsv10pt5": 8.86,       // White Flare (2025) · 10 cartas
+    "zsv10pt5": 9.93,       // Black Bolt (2025) · 10 cartas
+    "sv10": 4.53,           // Destined Rivals (2025) · 10 cartas
+    "sv9": 3.38,            // Journey Together (2025) · 10 cartas
+    "sv8pt5": 5.04,         // Prismatic Evolutions (2025) · 10 cartas
+    "sv8": 3.72,            // Surging Sparks (2024) · 10 cartas
+    "sv7": 4.09,            // Stellar Crown (2024) · 10 cartas
+    "sv6pt5": 5.02,         // Shrouded Fable (2024) · 10 cartas
+    "sv6": 5.02,            // Twilight Masquerade (2024) · 10 cartas
+    "sv5": 4.68,            // Temporal Forces (2024) · 10 cartas
+    "sv4pt5": 4.9,          // Paldean Fates (2024) · 10 cartas
+    "sv4": 3.57,            // Paradox Rift (2023) · 10 cartas
+    "sv3pt5": 8.74,         // 151 (2023) · 10 cartas
+    "sv3": 3.68,            // Obsidian Flames (2023) · 10 cartas
+    "sv2": 5.06,            // Paldea Evolved (2023) · 10 cartas
+    "sv1": 3.24,            // Scarlet & Violet (2023) · 10 cartas
+    // Sword & Shield
+    "swsh12pt5": 10.98,     // Crown Zenith (2023) · 10 cartas
+    "swsh12": 6.04,         // Silver Tempest (2022) · 10 cartas
+    "swsh11": 6.17,         // Lost Origin (2022) · 10 cartas
+    "pgo": 5.75,            // Pokémon GO (2022) · 10 cartas
+    "swsh10": 3.95,         // Astral Radiance (2022) · 10 cartas
+    "swsh9": 5,             // Brilliant Stars (2022) · 10 cartas
+    "swsh8": 4.02,          // Fusion Strike (2021) · 10 cartas
+    "cel25": 10.35,         // Celebrations (2021) · 4 cartas
+    "swsh7": 7.52,          // Evolving Skies (2021) · 10 cartas
+    "swsh6": 3.6,           // Chilling Reign (2021) · 10 cartas
+    "swsh5": 3.43,          // Battle Styles (2021) · 10 cartas
+    "swsh45": 2.86,         // Shining Fates (2021) · 10 cartas
+    "swsh4": 2.63,          // Vivid Voltage (2020) · 10 cartas
+    "swsh35": 4.08,         // Champion's Path (2020) · 10 cartas
+    "swsh3": 2.1,           // Darkness Ablaze (2020) · 10 cartas
+    "swsh2": 2.92,          // Rebel Clash (2020) · 10 cartas
+    "swsh1": 3.1,           // Sword & Shield (2020) · 10 cartas
+    // Sun & Moon
+    "sm12": 20.39,          // Cosmic Eclipse (2019) · 10 cartas
+    "sm115": 16.11,         // Hidden Fates (2019) · 10 cartas
+    "sm11": 15.13,          // Unified Minds (2019) · 10 cartas
+    "sm10": 16.63,          // Unbroken Bonds (2019) · 10 cartas
+    "det1": 16.26,          // Detective Pikachu (2019) · 4 cartas
+    "sm9": 31.66,           // Team Up (2019) · 10 cartas
+    "sm8": 11.85,           // Lost Thunder (2018) · 10 cartas
+    "sm75": 16.77,          // Dragon Majesty (2018) · 10 cartas
+    "sm7": 10.44,           // Celestial Storm (2018) · 10 cartas
+    "sm6": 10.39,           // Forbidden Light (2018) · 10 cartas
+    "sm5": 10.62,           // Ultra Prism (2018) · 10 cartas
+    "sm4": 6.46,            // Crimson Invasion (2017) · 10 cartas
+    "sm35": 18.44,          // Shining Legends (2017) · 10 cartas
+    "sm3": 7.51,            // Burning Shadows (2017) · 10 cartas
+    "sm2": 7.24,            // Guardians Rising (2017) · 10 cartas
+    "sm1": 4.22,            // Sun & Moon (2017) · 10 cartas
+    // XY
+    "xy12": 12.69,          // Evolutions (2016) · 10 cartas
+    "xy11": 5.4,            // Steam Siege (2016) · 10 cartas
+    "xy10": 11.18,          // Fates Collide (2016) · 10 cartas
+    "g1": 34.47,            // Generations (2016) · 10 cartas
+    "xy9": 12.46,           // BREAKpoint (2016) · 10 cartas
+    "xy8": 12.94,           // BREAKthrough (2015) · 10 cartas
+    "xy7": 19.68,           // Ancient Origins (2015) · 10 cartas
+    "xy6": 19.8,            // Roaring Skies (2015) · 10 cartas
+    "dc1": 264.77,          // Double Crisis (2015) · 7 cartas
+    "xy5": 15.23,           // Primal Clash (2015) · 10 cartas
+    "xy4": 18.75,           // Phantom Forces (2014) · 10 cartas
+    "xy3": 13.7,            // Furious Fists (2014) · 10 cartas
+    "xy2": 19.24,           // Flashfire (2014) · 10 cartas
+    "xy1": 15.82,           // XY (2014) · 10 cartas
+    // Black & White
+    "bw11": 33.98,          // Legendary Treasures (2013) · 10 cartas
+    "bw10": 18.18,          // Plasma Blast (2013) · 10 cartas
+    "bw9": 27.78,           // Plasma Freeze (2013) · 10 cartas
+    "bw8": 21.68,           // Plasma Storm (2013) · 10 cartas
+    "bw7": 21.57,           // Boundaries Crossed (2012) · 10 cartas
+    "dv1": 62.37,           // Dragon Vault (2012) · 5 cartas
+    "bw6": 19.97,           // Dragons Exalted (2012) · 10 cartas
+    "bw5": 21.64,           // Dark Explorers (2012) · 10 cartas
+    "bw4": 16.63,           // Next Destinies (2012) · 10 cartas
+    "bw3": 12.01,           // Noble Victories (2011) · 10 cartas
+    "bw2": 5.99,            // Emerging Powers (2011) · 10 cartas
+    "bw1": 14.26,           // Black & White (2011) · 10 cartas
+    // HeartGold & SoulSilver
+    "col1": 56.66,          // Call of Legends (2011) · 10 cartas
+    "hgss4": 19.55,         // HS—Triumphant (2010) · 10 cartas
+    "hgss3": 17.15,         // HS—Undaunted (2010) · 10 cartas
+    "hgss2": 12.73,         // HS—Unleashed (2010) · 10 cartas
+    "hgss1": 22.14,         // HeartGold & SoulSilver (2010) · 10 cartas
+    // Platinum
+    "pl4": 34.25,           // Arceus (2009) · 10 cartas
+    "pl3": 23.11,           // Supreme Victors (2009) · 10 cartas
+    "pl2": 20.03,           // Rising Rivals (2009) · 10 cartas
+    // POP
+    "pop9": 23.47,          // POP Series 9 (2009) · 2 cartas
+    // Platinum
+    "pl1": 18.27,           // Platinum (2009) · 10 cartas
+    // Diamond & Pearl
+    "dp7": 26.82,           // Stormfront (2008) · 10 cartas
+    // POP
+    "pop8": 13.65,          // POP Series 8 (2008) · 2 cartas
+    // Diamond & Pearl
+    "dp6": 23.02,           // Legends Awakened (2008) · 10 cartas
+    "dp5": 26.71,           // Majestic Dawn (2008) · 10 cartas
+    // POP
+    "pop7": 19.22,          // POP Series 7 (2008) · 2 cartas
+    // Diamond & Pearl
+    "dp4": 12.68,           // Great Encounters (2008) · 10 cartas
+    "dp3": 15.02,           // Secret Wonders (2007) · 10 cartas
+    // POP
+    "pop6": 9.53,           // POP Series 6 (2007) · 2 cartas
+    // Diamond & Pearl
+    "dp2": 16.5,            // Mysterious Treasures (2007) · 10 cartas
+    "dp1": 20.09,           // Diamond & Pearl (2007) · 10 cartas
+    // POP
+    "pop5": 351.37,         // POP Series 5 (2007) · 2 cartas
+    // EX
+    "ex16": 51.08,          // Power Keepers (2007) · 9 cartas
+    "ex15": 50.54,          // Dragon Frontiers (2006) · 9 cartas
+    // POP
+    "pop4": 272.97,         // POP Series 4 (2006) · 2 cartas
+    // EX
+    "ex14": 49.96,          // Crystal Guardians (2006) · 9 cartas
+    "ex13": 68.61,          // Holon Phantoms (2006) · 9 cartas
+    // POP
+    "pop3": 57.34,          // POP Series 3 (2006) · 2 cartas
+    // EX
+    "ex12": 50.11,          // Legend Maker (2006) · 9 cartas
+    "ex11": 123.63,         // Delta Species (2005) · 9 cartas
+    "ex10": 74.69,          // Unseen Forces (2005) · 9 cartas
+    // POP
+    "pop2": 34.42,          // POP Series 2 (2005) · 2 cartas
+    // EX
+    "ex9": 44.37,           // Emerald (2005) · 9 cartas
+    "ex8": 58.79,           // Deoxys (2005) · 9 cartas
+    "ex7": 158.91,          // Team Rocket Returns (2004) · 9 cartas
+    // POP
+    "pop1": 68.25,          // POP Series 1 (2004) · 2 cartas
+    // EX
+    "ex6": 75.02,           // FireRed & LeafGreen (2004) · 9 cartas
+    "ex5": 42.14,           // Hidden Legends (2004) · 9 cartas
+    "ex4": 56.24,           // Team Magma vs Team Aqua (2004) · 9 cartas
+    "ex3": 64.64,           // Dragon (2003) · 9 cartas
+    "ex2": 57.71,           // Sandstorm (2003) · 9 cartas
+    "ex1": 30.36,           // Ruby & Sapphire (2003) · 9 cartas
+    // E-Card
+    "ecard3": 238.08,       // Skyridge (2003) · 9 cartas
+    "ecard2": 155.35,       // Aquapolis (2003) · 9 cartas
+    "ecard1": 113.78,       // Expedition Base Set (2002) · 9 cartas
+    // Other
+    "base6": 53.57,         // Legendary Collection (2002) · 11 cartas
+    // Neo
+    "neo4": 128.17,         // Neo Destiny (2002) · 11 cartas
+    "neo3": 95.85,          // Neo Revelation (2001) · 11 cartas
+    "neo2": 53.93,          // Neo Discovery (2001) · 11 cartas
+    "neo1": 44.64,          // Neo Genesis (2000) · 11 cartas
+    // Gym
+    "gym2": 75.45,          // Gym Challenge (2000) · 11 cartas
+    "gym1": 50.32,          // Gym Heroes (2000) · 11 cartas
+    // Base
+    "base5": 54.84,         // Team Rocket (2000) · 11 cartas
+    "base4": 32.04,         // Base Set 2 (2000) · 11 cartas
+    "base3": 36.44,         // Fossil (1999) · 11 cartas
+    "base2": 33.83,         // Jungle (1999) · 11 cartas
+    "base1": 56.43,         // Base (1999) · 11 cartas
 };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -175,58 +253,18 @@ export function packSizeOf(setOrId) {
 
 export function getPackPrice(set) {
     if (!set) return 5.00;
-    if (specialPrices[set.id]) return specialPrices[set.id];
-
-    const series = (set.series || "").toLowerCase();
-    const name = (set.name || "").toLowerCase();
-
-    // LÓGICA DE ESCALADA POR ANTIGÜEDAD (INFLADA)
-    
-    // 1. Era Wizards (Base, Gym, Neo, Expedition)
-    if (series.includes('base') || series.includes('neo') || series.includes('e-card') || series.includes('gym')) {
-        return 750.00; // Precio base para cualquier Wizards "barato"
-    }
-
-    // 2. Era EX (Ruby & Sapphire hasta Power Keepers)
-    if (series.includes('ex')) {
-        return 550.00;
-    }
-
-    // 3. Era HeartGold SoulSilver / Call of Legends
-    if (series.includes('heartgold') || series.includes('call of legends')) {
-        return 350.00;
-    }
-
-    // 4. Era Platinum / Diamond & Pearl
-    if (series.includes('platinum') || series.includes('diamond')) {
-        return 200.00;
-    }
-
-    // 5. Era Black & White
-    if (series.includes('black') || series.includes('white')) {
-        return 120.00;
-    }
-
-    // 6. Era XY
-    if (series.includes('xy')) {
-        return 45.00;
-    }
-
-    // 7. Era Sun & Moon
-    if (series.includes('sun') || series.includes('moon')) {
-        return 25.00;
-    }
-
-    // 8. POP Series (Ajuste por escasez)
-    if (name.includes('pop series')) {
-        return 180.00; 
-    }
-
-    // 9. Moderno (Sword & Shield / Scarlet & Violet)
-    if (series.includes('sword') || series.includes('shield')) return 6.00;
-    if (series.includes('scarlet') || series.includes('violet')) return 5.50;
-
-    return 10.00; 
+    // Precio = valor medio del sobre ÷ 0,75 (simulado con el propio sistema de sobres del juego)
+    const ev = PACK_EV[set.id];
+    if (ev) return nicePrice(ev / PACK_RTP);
+    // Colección nueva que aún no está en la tabla: precio de sobre moderno
+    return 5.50;
+}
+// Redondeo «de tienda»: de 0,25 en 0,25 hasta $20, dólares enteros hasta $200 y de 5 en 5 por encima
+function nicePrice(p) {
+    p = Math.max(PACK_MIN, p);
+    if (p < 20) return Math.round(p * 4) / 4;
+    if (p < 200) return Math.round(p);
+    return Math.round(p / 5) * 5;
 }
 
 // --- LÓGICA DE GENERACIÓN (tamaño real según la época) ---
@@ -257,7 +295,7 @@ export function rareTierOf(rarity) {
     const r = String(rarity || '').toLowerCase();
     if (r.includes('special illustration')) return 'sir';
     if (r.includes('illustration') || r.includes('trainer gallery')) return 'ir';
-    if (/hyper|secret|rainbow|gold|\bstar\b/.test(r)) return 'hyper';
+    if (/hyper|secret|rainbow|gold|\bstar\b|black white/.test(r)) return 'hyper';   // «Black White Rare» = la más rara de Black Bolt / White Flare
     if (/ultra|vmax|vstar|lv\.x|prime|break|legend/.test(r)) return 'ultra';
     if (/shiny|shining|amazing|radiant|ace/.test(r)) return 'shiny';
     if (/double|\bex\b|\bgx\b|\bv\b/.test(r)) return 'double';
@@ -266,22 +304,34 @@ export function rareTierOf(rarity) {
 }
 
 const isSpecial = c => /^[A-Za-z]+$/.test(String(c.number ?? '').trim());
+// Carta secreta (número por encima del total impreso) mal etiquetada como «Rare»/«Common»
+// en la API: p. ej. el Victini Black White Rare de White Flare sale como «Rare».
+// Se trata como Hyper/Secret, que es lo que es.
+export function isMislabeledSecret(c) {
+    const n = parseInt(c?.number, 10), pt = c?.set?.printedTotal || 0;
+    if (!(pt > 0 && n > pt)) return false;
+    const t = rareTierOf(c.rarity);
+    return t === 'base' || t === 'holo' || !/rare/i.test(String(c.rarity || ''));
+}
+const tierOfCard = c => (isMislabeledSecret(c) ? 'hyper' : rareTierOf(c.rarity));
 const lower = c => String(c?.rarity || '').toLowerCase();
 
 function classify(allCards, currentSetId) {
     const setCards = allCards.filter(c => c && (c.set?.id === currentSetId || c.id.startsWith(currentSetId + '-')));
     const specials = setCards.filter(isSpecial);
     const normalCards = setCards.filter(c => !isSpecial(c));
-    const commons = normalCards.filter(c => lower(c).includes('common') && !lower(c).includes('uncommon'));
-    const uncommons = normalCards.filter(c => lower(c).includes('uncommon'));
+    const secret = c => isMislabeledSecret(c);
+    const commons = normalCards.filter(c => !secret(c) && lower(c).includes('common') && !lower(c).includes('uncommon'));
+    const uncommons = normalCards.filter(c => !secret(c) && lower(c).includes('uncommon'));
     const rares = normalCards.filter(c => {
+        if (secret(c)) return true;
         const r = lower(c);
         return r.includes('rare') || r.includes('promo') || r.includes('special') || r.includes('illustration')
             || r.includes('ex') || r.includes('vmax') || r.includes('star');
     });
     // Raras agrupadas por categoría
     const byTier = {};
-    rares.forEach(c => { const t = rareTierOf(c.rarity); (byTier[t] = byTier[t] || []).push(c); });
+    rares.forEach(c => { const t = tierOfCard(c); (byTier[t] = byTier[t] || []).push(c); });
     // Cartas de sus subcolecciones (Trainer Gallery, Shiny Vault…): van aparte
     const kids = subsetsOf(currentSetId);
     const subsetCards = kids.length ? allCards.filter(c => c && kids.includes(c.set?.id || String(c.id).slice(0, String(c.id).lastIndexOf('-')))) : [];
@@ -396,7 +446,7 @@ export const BOX_DISCOUNT = 0.15;
 
 // Colecciones especiales que en la realidad no se vendían en booster box
 const NO_BOX_IDS = new Set(['sv3pt5', 'sv4pt5', 'sv6pt5', 'sv8pt5', 'rsv10pt5', 'zsv10pt5', 'me2pt5', 'me55', 'swsh12pt5', 'swsh45', 'swsh35', 'cel25', 'pgo', 'sm115', 'sm35', 'sm75', 'g1', 'dc1', 'dv1', 'det1']);
-const NO_BOX_RE = /promo|mcdonald|trainer kit|futsal|best of game|pop series|rumble|southern islands|energies|trainer gallery|galarian gallery|shiny vault|classic collection|celebrations|hidden fates|shining fates|champion'?s path|crown zenith|paldean fates|prismatic evolutions|^151$|pok[eé]mon go|dragon vault|generations|detective pikachu|shining legends|dragon majesty|double crisis|kalos starter|radiant collection|black star|wizards|legendary collection$/i;
+const NO_BOX_RE = /promo|mcdonald|trainer kit|futsal|best of game|pop series|rumble|southern islands|energies|trainer gallery|galarian gallery|shiny vault|classic collection|celebrations|hidden fates|shining fates|champion'?s path|crown zenith|paldean fates|prismatic evolutions|^151$|pok[eé]mon go|dragon vault|generations|detective pikachu|shining legends|dragon majesty|double crisis|kalos starter|radiant collection|black star|wizards/i;
 
 export function boxAvailable(set) {
     if (!set) return false;
@@ -415,6 +465,7 @@ export function cardTier(c) {
     if (!c) return null;
     if (isSpecial(c)) return 'special';
     const r = lower(c);
+    if (isMislabeledSecret(c)) return 'hyper';
     if ((r.includes('common') || r.includes('uncommon')) && !r.includes('rare')) return null;
     return rareTierOf(c.rarity);
 }
