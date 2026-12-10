@@ -5016,3 +5016,14 @@ button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
 }
 #pack-container .bx-pack.has-art:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--shop-cream), 0 0 16px rgba(255, 230, 140, 0.8); }
 #pack-container .bx-pack.has-art.is-next { box-shadow: 0 0 0 2px var(--shop-paper), 0 0 18px rgba(255, 230, 140, 0.9); }
+
+/* Mientras llega la portada: el sobre/caja no se enseña (nada de icono y luego foto) */
+.art-pending { position: relative; background: none !important; border-color: transparent !important; box-shadow: none !important; filter: none !important; animation: none !important; }
+.art-pending > * { visibility: hidden; }
+.art-pending::before {
+    content: 'Preparando sobre…'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; letter-spacing: .04em; color: rgba(243, 227, 181, 0.75); visibility: visible; z-index: 5;
+    animation: pv-pulse 1.4s ease-in-out infinite;
+}
+.bx-tray.art-pending::before { content: 'Preparando la caja…'; }
+.cl-loading { min-height: 50vh; display: flex; align-items: center; justify-content: center; gap: 12px; color: #E8DCC0; font-size: 15px; letter-spacing: .03em; }

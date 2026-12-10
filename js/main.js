@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.37';
+var APP_VERSION = '1.38';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -91,43 +91,106 @@ function syncValuableBtn() {
     b.classList.toggle('is-on', inSpecialView());
     b.textContent = inSpecialView() ? '← Volver a la colección' : '⭐ Ver más valiosas';
 }
-// ── Imagen real del sobre (assets/img/sobres/<id>.webp o .png) ──────────
-// Puede haber varias portadas: <id>.webp, <id>-2.webp, <id>-3.webp… (hasta 6).
-// Cada vez que se pinta el sobre sale una al azar. Sin imagen: logo o nombre como siempre.
-const _packArtList = new Map();   // id → Promise<[urls]>
-const _probeImg = url => new Promise(res => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
-function packArtList(setId) {
-    if (!_packArtList.has(setId)) {
-        _packArtList.set(setId, (async () => {
-            const urls = [];
-            for (let k = 1; k <= 6; k++) {
-                const base = `assets/img/sobres/${k === 1 ? setId : `${setId}-${k}`}`;
-                let found = null;
-                for (const ext of ['webp', 'png']) { if (await _probeImg(`${base}.${ext}`)) { found = `${base}.${ext}`; break; } }
-                if (!found) break;
-                urls.push(found);
-            }
-            return urls;
-        })());
-    }
-    return _packArtList.get(setId);
+// ═══════════════════════════════════════════════════════════════════
+//  IMÁGENES SIN «SALTOS»: precarga + espera corta + recuerdo entre sesiones
+// ═══════════════════════════════════════════════════════════════════
+// Una imagen está «lista» cuando ya se ha descargado y decodificado: así al pintarla
+// aparece de golpe y entera, sin pasar antes por el icono.
+const _imgOk = new Set();
+const _imgWait = new Map();
+function preloadImg(url) {
+    if (!url) return Promise.resolve(false);
+    if (_imgOk.has(url)) return Promise.resolve(true);
+    if (_imgWait.has(url)) return _imgWait.get(url);
+    const p = new Promise(res => {
+        const im = new Image();
+        im.decoding = 'async';
+        im.onload = () => Promise.resolve(im.decode ? im.decode().catch(() => {}) : null).then(() => { _imgOk.add(url); res(true); });
+        im.onerror = () => { _imgWait.delete(url); res(false); };
+        im.src = url;
+    });
+    _imgWait.set(url, p);
+    return p;
 }
+// Espera como mucho `ms`; si no llega, devuelve `fallback` (el juego nunca se queda colgado)
+const raceMs = (p, ms, fallback = null) => Promise.race([p, new Promise(r => setTimeout(() => r(fallback), ms))]);
+const ART_WAIT_MS = 2000;
+
+// ── Portadas de los sobres (assets/img/sobres/<id>.webp, <id>-2.webp… hasta 6) ──────
+// La lista de portadas de cada colección se recuerda (localStorage) para no tener que
+// buscarlas cada vez; se vuelve a comprobar por detrás una vez por sesión.
+const ART_KEY = 'pokesim_art_v1';
+let _artLS = {};
+try { _artLS = JSON.parse(localStorage.getItem(ART_KEY) || '{}') || {}; } catch (_) { _artLS = {}; }
+const _artMem = new Map();        // id → [urls] ya comprobado en esta sesión
+const _artProbe = new Map();      // id → Promise de la comprobación en curso
+function probePackArt(setId) {
+    if (_artProbe.has(setId)) return _artProbe.get(setId);
+    const p = (async () => {
+        // Se preguntan TODAS las portadas a la vez (antes era una detrás de otra)
+        const names = Array.from({ length: 6 }, (_, i) => `assets/img/sobres/${i ? `${setId}-${i + 1}` : setId}`);
+        const tries = await Promise.all(names.map(async n => {
+            const webp = `${n}.webp`, png = `${n}.png`;
+            const [w, pg] = await Promise.all([preloadImg(webp), preloadImg(png)]);
+            return w ? webp : pg ? png : null;
+        }));
+        const urls = [];
+        for (const u of tries) { if (!u) break; urls.push(u); }   // hasta el primer hueco
+        _artMem.set(setId, urls);
+        _artLS[setId] = urls;
+        try { localStorage.setItem(ART_KEY, JSON.stringify(_artLS)); } catch (_) {}
+        return urls;
+    })();
+    _artProbe.set(setId, p);
+    return p;
+}
+// Lista de portadas: la recordada (al instante) o la comprobada
+function packArtList(setId) {
+    if (!setId) return Promise.resolve([]);
+    if (_artMem.has(setId)) return Promise.resolve(_artMem.get(setId));
+    const remembered = _artLS[setId];
+    const fresh = probePackArt(setId);   // por detrás: así se notan las portadas nuevas que subas
+    return Array.isArray(remembered) ? Promise.resolve(remembered) : fresh;
+}
+const packArtKnown = setId => (_artMem.has(setId) ? _artMem.get(setId) : (Array.isArray(_artLS[setId]) ? _artLS[setId] : null));
+// Deja descargadas por adelantado las portadas de una colección
+function warmPackArt(setId) { packArtList(setId).then(l => l.forEach(preloadImg)).catch(() => {}); }
+
 // Portada que debe usar el próximo sobre abierto (la del sobre que pulsaste en la caja)
 let forcedPackArt = null;
 // Número «aleatorio» fijo para un texto (así cada sobre de la caja conserva su portada)
 const strHash = t => { let h = 2166136261; for (const ch of String(t)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-// Una portada al azar de la colección (o null si no hay)
-const pickPackArt = setId => (setId ? packArtList(setId).then(l => (l.length ? l[Math.floor(Math.random() * l.length)] : null)) : Promise.resolve(null));
-function addPackArt(el, setId) {
+const pickOf = list => list[Math.floor(Math.random() * list.length)];
+
+// Pone la portada en un sobre SIN que se vea el icono antes:
+//  · si ya está descargada → se pinta al momento;
+//  · si no → el sobre se queda en «Preparando sobre…» hasta que llega (máx. 2 s);
+//  · si no hay portada o tarda demasiado → se enseña el logo de siempre, y ya no cambia.
+function addPackArt(el, setId, { forced = null, apply = null } = {}) {
     if (!el || !setId) return;
-    pickPackArt(setId).then(url => {
-        if (!url) return;
+    const put = apply || (url => {
         const im = new Image();
         im.className = 'pack-art';
         im.alt = '';
         im.src = url;
         el.classList.add('has-art');
         el.prepend(im);
+    });
+    const known = packArtKnown(setId);
+    if (known && !known.length && !forced) return;                     // sin portada: logo, sin esperas
+    if (known && known.length) {
+        const url = forced || pickOf(known);
+        if (_imgOk.has(url)) { put(url); return; }
+    }
+    el.classList.add('art-pending');
+    raceMs((async () => {
+        const list = forced ? [forced] : (known || await packArtList(setId));
+        if (!list.length) return null;
+        const url = forced || pickOf(list);
+        return (await preloadImg(url)) ? url : null;
+    })(), ART_WAIT_MS, null).then(url => {
+        if (url) put(url);
+        el.classList.remove('art-pending');
     });
 }
 let currentPackProfit = 0;
@@ -1890,11 +1953,7 @@ function renderPack(pack, opts = {}) {
     packEl.append(packTop, packBody);
     // Portada real del sobre: la tira de arriba es el trozo de la foto que se arranca
     const forced = forcedPackArt; forcedPackArt = null;
-    (forced ? Promise.resolve(forced) : pickPackArt(setInfo.id)).then(url => {
-        if (!url) return;
-        packEl.style.setProperty('--art', `url("${url}")`);
-        packEl.classList.add('has-art');
-    });
+    addPackArt(packEl, setInfo.id, { forced, apply: url => { packEl.style.setProperty('--art', `url("${url}")`); packEl.classList.add('has-art'); } });
     stage.appendChild(packEl);
     root.classList.add('pv-sealed');
 
@@ -5015,6 +5074,8 @@ function storeTile(s, ownedCount, isNew, hasPendingBox) {
     else if (isNew) tag = ['Nuevo', 'is-new'];
     if (tag) tile.appendChild(mkEl('span', `st-tag ${tag[1]}`, tag[0]));
     tile.onclick = () => showStore(s.id);
+    tile.addEventListener('pointerenter', () => warmPackArt(s.id), { once: true });
+    tile.addEventListener('touchstart', () => warmPackArt(s.id), { once: true, passive: true });
     return tile;
 }
 
@@ -5319,16 +5380,27 @@ function renderBoxView(box, opts = {}) {
         tray.appendChild(b);
     });
     // Portadas reales en los sobres de la caja: cada sobre con una de las portadas (fija para ese sobre)
-    packArtList(box.setId).then(list => {
-        if (!list.length) return;
-        tray.querySelectorAll('.bx-pack').forEach((b, i) => {
-            if (b.classList.contains('is-open')) return;
-            const url = list[strHash(`${box.id}-${i}`) % list.length];
-            b.dataset.art = url;
-            b.style.setProperty('--art', `url("${url}")`);
-            b.classList.add('has-art');
-        });
+    const paintTray = list => tray.querySelectorAll('.bx-pack').forEach((b, i) => {
+        if (b.classList.contains('is-open')) return;
+        const url = list[strHash(`${box.id}-${i}`) % list.length];
+        b.style.setProperty('--art', `url("${url}")`);
+        b.classList.add('has-art');
     });
+    const knownTray = packArtKnown(box.setId);
+    if (knownTray && !knownTray.length) { /* sin portadas: logos */ }
+    else if (knownTray && knownTray.every(u => _imgOk.has(u))) paintTray(knownTray);
+    else {
+        // Hasta que estén todas las portadas, la bandeja espera («Preparando la caja…»)
+        tray.classList.add('art-pending');
+        raceMs((async () => {
+            const list = knownTray || await packArtList(box.setId);
+            const ok = await Promise.all(list.map(preloadImg));
+            return list.filter((u, k) => ok[k]);
+        })(), ART_WAIT_MS + 500, null).then(list => {
+            if (list && list.length) paintTray(list);
+            tray.classList.remove('art-pending');
+        });
+    }
     crate.append(lid, tray);
     if (opts.intro) {
         crate.appendChild(mkEl('span', 'bx-wrap-sheen'));
@@ -7293,22 +7365,27 @@ var CL_JOBS = {
 };
 var CL_GROUP_KEYS = ['chico', 'chica', 'senor', 'senora', 'nino', 'nina'];
 var CL_FEM = { chica: 1, senora: 1, nina: 1 };
-var clLooks = null;            // imágenes encontradas: [{src, group, name?, job?, pers?}]
+var CL_LOOKS_KEY = 'pokesim_clooks_v1';
+var clLooks = (() => { try { const v = JSON.parse(localStorage.getItem('pokesim_clooks_v1') || 'null'); return Array.isArray(v) && v.length ? v : null; } catch (_) { return null; } })();   // imágenes encontradas: [{src, group, name?, job?, pers?}]
 var clLooksPromise = null;
 
 // Busca las imágenes: grupo-01.png, grupo-02.png… (hasta el primer hueco) y la lista opcional clientes.json
 function clProbeSprites() {
     if (clLooksPromise) return clLooksPromise;
     const probe = src => new Promise(res => { const i = new Image(); i.onload = () => res(true); i.onerror = () => res(false); i.src = src; });
+    // De 8 en 8 a la vez (antes, una a una) hasta el primer hueco
     const series = async prefix => {
         const out = [];
-        for (let n = 1; n < 100; n++) {
-            const src = `assets/clients/${prefix}-${String(n).padStart(2, '0')}.png`;
-            if (!(await probe(src))) break;
-            out.push(src);
+        for (let n = 1; n < 100; n += 8) {
+            const batch = Array.from({ length: 8 }, (_, k) => `assets/clients/${prefix}-${String(n + k).padStart(2, '0')}.png`);
+            const ok = await Promise.all(batch.map(src => preloadImg(src)));
+            const gap = ok.indexOf(false);
+            out.push(...batch.slice(0, gap < 0 ? 8 : gap));
+            if (gap >= 0) break;
         }
         return out;
     };
+    void probe;
     clLooksPromise = (async () => {
         const looks = [];
         const found = await Promise.all(CL_GROUP_KEYS.map(g => series(g)));
@@ -7341,10 +7418,15 @@ function clProbeSprites() {
         } catch (_) {}
         // Si una imagen está en clientes.json, manda su ficha (no se usa además con nombres al azar)
         const special = new Set(looks.filter(l => l.name || l.job).map(l => l.src));
-        clLooks = looks.filter(l => l.name || l.job || !special.has(l.src));
-        clSpritesReady();
+        const fresh = looks.filter(l => l.name || l.job || !special.has(l.src));
+        const changed = JSON.stringify(fresh) !== JSON.stringify(clLooks || null);
+        clLooks = fresh;
+        try { localStorage.setItem(CL_LOOKS_KEY, JSON.stringify(fresh)); } catch (_) {}
+        if (changed) clSpritesReady();
         return looks;
     })();
+    // Lo recordado de otra visita vale ya; la comprobación sigue por detrás
+    if (clLooks) return Promise.resolve(clLooks);
     return clLooksPromise;
 }
 // Elige imagen + nombre + oficio coherentes (una chica nunca se llamará Leo)
@@ -7353,6 +7435,7 @@ function clCast() {
         const look = clPick(clLooks);
         const pool = look.group ? CL_GROUPS[look.group] : CL_ALL;
         const [n, j, p] = clPick(pool);
+        preloadImg(look.src);   // que esté lista cuando llegue a la ventanilla
         return { look: look.src, group: look.group, name: look.name || n, job: look.job || j, pers: look.pers || p };
     }
     const g = clPick(CL_GROUP_KEYS.slice(0, 4));
@@ -7391,7 +7474,7 @@ function clFallbackSvg(seed, group) {
 function clFace(c, cls = '') {
     const bgs = ['#B9D3C2', '#E3CFC4', '#D4C6A8', '#C9C3D9', '#F0D8B0', '#CFC7B8', '#C8DCE4'];
     const bg = bgs[c.seed % bgs.length];
-    if (c.look) return `<span class="cl-face ${cls}" style="background:${bg}"><img src="${c.look}" alt="" loading="lazy"></span>`;
+    if (c.look) return `<span class="cl-face ${cls}" style="background:${bg}"><img src="${c.look}" alt="" decoding="async"></span>`;
     return `<span class="cl-face ${cls}" style="background:${bg}">${clFallbackSvg(c.seed, c.group)}</span>`;
 }
 
@@ -7510,9 +7593,26 @@ function showClients(mode = 'tablon', id = null) {
     shopScreen.style.display = 'none';
     clientsScreen.style.display = 'block';
     clView = { mode, id, flash: null };
-    clProbeSprites();
-    renderClients();
+    // Las fotos de los clientes que esperan: si alguna no está descargada aún, se enseña
+    // «Abriendo ventanilla…» hasta que lleguen (máx. 2,5 s) en vez del monigote y luego la foto
+    const looksNow = () => clLoad().list.map(c => c.look).filter(Boolean);
+    if (clLooks && looksNow().every(u => _imgOk.has(u))) { clProbeSprites(); renderClients(); return; }
+    clientsScreen.innerHTML = '<div class="cl-loading"><span class="loader"></span><span>Abriendo ventanilla…</span></div>';
+    const token = (showClients._t = (showClients._t || 0) + 1);
+    raceMs((async () => { await clProbeSprites(); await Promise.all(looksNow().map(preloadImg)); })(), 2500).then(() => {
+        if (showClients._t !== token || clientsScreen.style.display !== 'block') return;
+        renderClients();
+    });
 }
+// Precarga en los ratos libres: portadas de la colección elegida y fotos de los clientes que esperan
+setTimeout(() => {
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
+    idle(() => {
+        const sid = currentSetInfo?.id || localStorage.getItem('pokesim_last_set');
+        if (sid) warmPackArt(sid);
+        clProbeSprites().then(() => clLoad().list.forEach(c => c.look && preloadImg(c.look))).catch(() => {});
+    });
+}, 2500);
 // Al ir a otra pestaña, se oculta la Ventanilla
 var _clSetActiveNav = setActiveNav;
 setActiveNav = function (id) {

@@ -1,7 +1,10 @@
 // Service worker de PokeVault: permite instalar la app y abrirla con mala conexión.
 // Estrategia "primero la red": siempre intenta la versión nueva y solo usa la copia
 // guardada si no hay conexión, así nunca se queda una versión vieja tras subir cambios.
-const CACHE = 'pokevault-1.37';   // misma versión que APP_VERSION en main.js
+const CACHE = 'pokevault-1.38';   // misma versión que APP_VERSION en main.js
+// Imágenes (portadas de sobres, cajas y clientes): se guardan aparte y NO se borran al
+// cambiar de versión. Se sirven al instante desde lo guardado y se revisan por detrás.
+const ASSETS = 'pokevault-assets';
 const CORE = ['./', './index.html', './style.css', './js/main.js', './js/api.js', './js/inventory.js', './js/cloud.js', './js/logros.js', './js/booster.js', './js/data/pack-prices.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -9,7 +12,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-    e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+    e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -17,6 +20,14 @@ self.addEventListener('fetch', (e) => {
     if (req.method !== 'GET') return;
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;   // APIs de cartas y precios: siempre por red
+    if (/\/assets\/(img|clients)\/.+\.(webp|png|jpe?g|gif)$/i.test(url.pathname)) {
+        e.respondWith(caches.open(ASSETS).then(async c => {
+            const hit = await c.match(req);
+            const net = fetch(req).then(res => { if (res.status === 200) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit || Response.error());
+            return hit || net;
+        }));
+        return;
+    }
     // cache: 'no-cache' → pregunta siempre a GitHub si hay versión nueva (evita mezclar
     // un index.html nuevo con un main.js viejo guardado por el navegador)
     e.respondWith(
