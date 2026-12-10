@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.19';
+var APP_VERSION = '1.20';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -58,6 +58,8 @@ let albumMode = 'binder';     // 'binder' (carpeta por páginas) | 'grid' (cuadr
 try { albumMode = localStorage.getItem('pokesim_album_mode') || 'binder'; } catch (e) {}
 let binderSpread = 0;         // página (o doble página) de la carpeta
 let shelfShowAll = false;     // Estantería: solo empezadas / todas
+let shelfState = { sort: 'pct', hideDone: false, era: 'all', q: '' };   // filtros de la Estantería
+try { Object.assign(shelfState, JSON.parse(localStorage.getItem('pokesim_shelf') || '{}')); } catch (e) {}
 let psaGradeFilter = 'all';   // Cámara PSA: filtro por nota
 const getAlbumCards = () => {
     const src = albumSetId ? albumSetCards : currentSetData;
@@ -305,6 +307,9 @@ document.addEventListener('click', () => { sfx.unlock(); music.start(); }, { onc
 // Marca la pestaña activa de la barra (Mostrador / Álbum / Trastienda)
 function setActiveNav(id) {
     document.querySelectorAll('.hdr-nav .nav-link').forEach(b => b.classList.toggle('is-active', b.id === id));
+    // La barra de colección + comprar/abrir solo se ve en la Tienda
+    document.body.classList.toggle('on-store', id === 'nav-store');
+    document.body.classList.toggle('on-counter', id === 'nav-counter');
     // Cualquier otra pantalla oculta la Tienda
     if (id !== 'nav-store') { const st = document.getElementById('store-screen'); if (st) st.style.display = 'none'; }
 }
@@ -3912,8 +3917,9 @@ document.addEventListener('keydown', (e) => {
         }
     });
 
-    // Al final de la fila de herramientas (tras Caja x5 / x10)
-    openBtn.parentElement.appendChild(btn);
+    // Vive en el Mostrador (la barra de arriba solo se ve en la Tienda)
+    btn.classList.add('counter-auto');
+    document.body.appendChild(btn);
 })();
 // ═══════════════════════════════════════════════════════════════════
 //  PANTALLA DE ESPERA DEL MOSTRADOR (estética "tienda de cartas")
@@ -4052,6 +4058,16 @@ function renderIdle(state, info = {}) {
             }
         };
         actions.appendChild(buy);
+        if (currentSetData) {
+            const multi = mk('div', 'idle-multi');
+            [5, 10].forEach(n => {
+                const b = mk('button', 'idle-btn idle-btn-ghost', `${n} sobres · ${money(currentPackPrice * n)}`);
+                b.type = 'button';
+                b.onclick = () => { if (!packOpenInProgress) doOpenPacks(n); };
+                multi.appendChild(b);
+            });
+            actions.appendChild(multi);
+        }
         const toStore = mk('button', 'idle-link', 'Cambiar de colección en la Tienda');
         toStore.type = 'button';
         toStore.onclick = () => showStore();
@@ -4123,7 +4139,7 @@ const TOUR_STEPS = [
     { sel: ['#nav-store'], title: 'La Tienda',
       text: 'Aquí están todas las colecciones de Pokémon TCG. Búscalas por nombre o por era y compra sobres sueltos o una booster box de 36 sobres.' },
     { sel: ['#current-set-chip', '#open-button', '#open-5-btn', '#open-10-btn'], title: 'Repetir rápido',
-      text: 'Cuando ya has elegido colección, desde aquí compras otro sobre (o 5 o 10) sin volver a la Tienda. Todos se abren en el Mostrador.' },
+      text: 'En la Tienda, esta barra te deja comprar otro sobre (o 5 o 10) de la colección elegida. Todos se abren en el Mostrador, que también tiene sus botones para abrir más.' },
     { sel: ['#wallet-display'], title: 'Tu caja',
       text: 'Es el dinero que tienes. Cada sobre lo resta; lo que valen tus cartas lo ves al abrirlas y puedes venderlas desde el álbum.' },
     { sel: ['#nav-counter', '#view-album-btn', '#view-shop-btn', '#history-btn'], title: 'Mostrador, Álbum, Trastienda y Tickets',
@@ -4453,12 +4469,10 @@ async function renderShelf() {
     });
 
     const started = rows.filter(r => r.owned > 0);
-    const list = (shelfShowAll ? rows : started).sort((a, b) =>
-        (b.owned > 0) - (a.owned > 0) || b.pct - a.pct || b.value - a.value || String(b.set.releaseDate || '').localeCompare(String(a.set.releaseDate || '')));
-
     const totalUnique = started.reduce((a, r) => a + r.owned, 0);
     const totalValue = started.reduce((a, r) => a + r.value, 0);
-    const complete = started.filter(r => r.total && r.owned >= r.total).length;
+    const isDone = r => r.total && r.owned >= r.total;
+    const complete = started.filter(isDone).length;
 
     collectionProgress.innerHTML = `
         <div class="album-set-title"><span>Estantería</span></div>
@@ -4467,19 +4481,94 @@ async function renderShelf() {
             <span><b>${complete}</b> ${complete === 1 ? 'completa' : 'completas'}</span>
             <span><b>${totalUnique}</b> ${totalUnique === 1 ? 'carta distinta' : 'cartas distintas'}</span>
             <span class="shelf-value">$${totalValue.toFixed(2)}</span>
+        </div>`;
+
+    // ── Filtros de la Estantería (se recuerdan entre visitas) ──
+    const sh = shelfState;
+    const bar = document.createElement('div');
+    bar.className = 'shelf-filters';
+    bar.innerHTML = `
+        <div class="shelf-frow">
+            <label class="st-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" placeholder="Buscar colección…" aria-label="Buscar colección"></label>
+            <select class="st-sort" aria-label="Ordenar colecciones">
+                <option value="pct">Más avanzadas primero</option>
+                <option value="pct-asc">Menos avanzadas primero</option>
+                <option value="value">Más valiosas</option>
+                <option value="owned">Más cartas</option>
+                <option value="name">Nombre (A-Z)</option>
+                <option value="new">Más recientes</option>
+                <option value="old">Más antiguas</option>
+            </select>
         </div>
-        <label class="shelf-toggle"><input type="checkbox" id="shelf-all" ${shelfShowAll ? 'checked' : ''}> Ver también las que no has empezado</label>
-    `;
-    document.getElementById('shelf-all').onchange = (e) => { shelfShowAll = e.target.checked; renderShelf(); };
+        <div class="st-checks">
+            <label class="st-check"><input type="checkbox" data-k="all"> Ver también las que no has empezado</label>
+            <label class="st-check"><input type="checkbox" data-k="hideDone"> Ocultar las completas</label>
+        </div>
+        <div class="st-eras shelf-eras"></div>`;
+    const q = bar.querySelector('input[type=search]');
+    q.value = sh.q || '';
+    bar.querySelector('.st-sort').value = sh.sort;
+    bar.querySelector('[data-k=all]').checked = shelfShowAll;
+    bar.querySelector('[data-k=hideDone]').checked = !!sh.hideDone;
+    albumGrid.appendChild(bar);
+    const holder = document.createElement('div');
+    albumGrid.appendChild(holder);
+    const saveShelf = () => { try { localStorage.setItem('pokesim_shelf', JSON.stringify(sh)); } catch (_) {} };
 
-    if (!list.length) {
-        const p = document.createElement('p');
-        p.className = 'placeholder-text shelf-empty';
-        p.textContent = 'Todavía no tienes cartas. Abre tu primer sobre en el Mostrador y aparecerá aquí su colección.';
-        albumGrid.appendChild(p);
-        return;
-    }
+    const draw = () => {
+        holder.innerHTML = '';
+        let pool = shelfShowAll ? rows : started;
+        // Eras disponibles según lo que se ve
+        const eraBox = bar.querySelector('.shelf-eras');
+        const eras = [...new Set(pool.map(r => r.set.series).filter(Boolean))];
+        if (sh.era !== 'all' && !eras.includes(sh.era)) sh.era = 'all';
+        eraBox.innerHTML = '';
+        if (eras.length > 1) {
+            [['all', 'Todas las eras'], ...eras.map(e => [e, e])].forEach(([v, t]) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = `st-era${sh.era === v ? ' is-active' : ''}`;
+                b.textContent = t;
+                b.onclick = () => { sh.era = v; saveShelf(); draw(); };
+                eraBox.appendChild(b);
+            });
+        }
+        const term = (sh.q || '').trim().toLowerCase();
+        let list = pool.filter(r =>
+            (!sh.hideDone || !isDone(r)) &&
+            (sh.era === 'all' || r.set.series === sh.era) &&
+            (!term || String(r.set.name || '').toLowerCase().includes(term)));
+        const date = r => String(r.set.releaseDate || '');
+        const byDefault = (a, b) => (b.owned > 0) - (a.owned > 0) || b.pct - a.pct || b.value - a.value || date(b).localeCompare(date(a));
+        const sorters = {
+            pct: byDefault,
+            'pct-asc': (a, b) => (b.owned > 0) - (a.owned > 0) || a.pct - b.pct || b.value - a.value,
+            value: (a, b) => b.value - a.value || byDefault(a, b),
+            owned: (a, b) => b.owned - a.owned || byDefault(a, b),
+            name: (a, b) => String(a.set.name || '').localeCompare(String(b.set.name || ''), 'es'),
+            new: (a, b) => date(b).localeCompare(date(a)),
+            old: (a, b) => date(a).localeCompare(date(b)),
+        };
+        list.sort(sorters[sh.sort] || byDefault);
+        if (!list.length) {
+            const p = document.createElement('p');
+            p.className = 'placeholder-text shelf-empty';
+            p.textContent = !started.length && !shelfShowAll
+                ? 'Todavía no tienes cartas. Abre tu primer sobre en el Mostrador y aparecerá aquí su colección.'
+                : 'Ninguna colección cumple estos filtros.';
+            holder.appendChild(p);
+            return;
+        }
+        drawShelfGrid(list, holder);
+    };
+    q.addEventListener('input', () => { sh.q = q.value; saveShelf(); draw(); });
+    bar.querySelector('.st-sort').onchange = e => { sh.sort = e.target.value; saveShelf(); draw(); };
+    bar.querySelector('[data-k=all]').onchange = e => { shelfShowAll = e.target.checked; draw(); };
+    bar.querySelector('[data-k=hideDone]').onchange = e => { sh.hideDone = e.target.checked; saveShelf(); draw(); };
+    draw();
+}
 
+function drawShelfGrid(list, holder) {
     const grid = document.createElement('div');
     grid.className = 'shelf-grid';
     list.forEach(r => {
@@ -4529,7 +4618,7 @@ async function renderShelf() {
         tile.onclick = () => openAlbumSet(r.set.id);
         grid.appendChild(tile);
     });
-    albumGrid.appendChild(grid);
+    holder.appendChild(grid);
 }
 
 async function openAlbumSet(setId) {

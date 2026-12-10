@@ -4810,3 +4810,36 @@ header.shop-header .logros-btn svg { display: block; flex: 0 0 auto; }
     .am-tabs { overflow-x: auto; scrollbar-width: none; flex-basis: 100%; order: 2; }
     .am-side { order: 1; padding: 0 0 8px; }
 }
+
+/* ── La barra de colección (elegir colección, comprar y abrir, x5, x10) solo se ve en la Tienda ── */
+body:not(.on-store):not(.tour-open) header.shop-header .hdr-tools.controls { display: none !important; }
+/* Auto-revelar: ahora vive en el Mostrador, como botón flotante */
+#auto-reveal-btn.counter-auto { display: none; }
+body.on-counter #auto-reveal-btn.counter-auto {
+    display: inline-flex; align-items: center; justify-content: center;
+    position: fixed; right: 18px; bottom: 18px; z-index: 60;
+    height: 40px; padding: 0 16px; border-radius: 999px;
+    border: 1.5px solid #C9A227; background: rgba(26, 18, 12, .92); color: #E8C766;
+    font: 700 13px var(--shop-font, Archivo, sans-serif); letter-spacing: .5px; text-transform: none; cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0,0,0,.5); grid-column: auto; width: auto;
+}
+body.on-counter #auto-reveal-btn.counter-auto.is-on { background: #C9A227; color: #1E150C; }
+body.lg-lock #auto-reveal-btn.counter-auto, body.tour-open #auto-reveal-btn.counter-auto { display: none; }
+@media (max-width: 680px) { body.on-counter #auto-reveal-btn.counter-auto { right: 12px; bottom: 12px; height: 36px; padding: 0 12px; font-size: 12px; } }
+/* Mostrador: x5 y x10 junto a «Comprar y abrir» */
+#pack-container .idle-multi { display: flex; gap: 10px; flex: 1 1 100%; }
+#pack-container .idle-multi .idle-btn { flex: 1 1 0; min-height: 44px; font-size: 13px; }
+
+/* ── Estantería: filtros ─────────────────────────────────────────── */
+.shelf-filters { margin: 0 0 18px; padding: 14px 16px; border: 1px solid #3B2B1E; border-radius: 6px; background: rgba(0,0,0,.22); }
+.shelf-frow { display: flex; gap: 10px; flex-wrap: wrap; }
+.shelf-frow .st-search { flex: 1 1 260px; width: auto; }
+.shelf-frow .st-sort { flex: 0 1 230px; }
+.shelf-filters .st-eras { margin-top: 10px; }
+.shelf-filters .st-eras:empty { display: none; }
+.shelf-filters .st-era {
+    flex: 0 0 auto; height: 32px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--shop-line); background: transparent; color: var(--shop-text); font-size: 13px; cursor: pointer; text-transform: none;
+}
+.shelf-filters .st-era.is-active { background: var(--shop-brass); border-color: var(--shop-brass); color: #1E150C; font-weight: 700; }
+@media (max-width: 680px) { .shelf-frow .st-sort { flex: 1 1 100%; } }
