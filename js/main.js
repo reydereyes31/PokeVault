@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.39';
+var APP_VERSION = '1.40';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5224,21 +5224,24 @@ async function renderProduct(setId) {
         status.classList.add('is-error');
         return;
     }
+    // Mientras carga (o si falla), en el centro va un ticket grande en lugar del sobre y la caja
+    const realStage = [...stage.children];
+    const setWaiting = on => aside.classList.toggle('is-waiting', on);
+    status.remove();
     if (setSelector.value !== setId || !currentSetData) {
+        stage.replaceChildren(prLoadTicket(set, total));
+        setWaiting(true);
         setSelector.value = setId;
         await initSet();
     }
     if (!isStoreVisible() || storeState.product !== setId) return;
     if (!currentSetData || setSelector.value !== setId) {
-        status.textContent = 'No se pudieron cargar las cartas (la API a veces falla un momento). ';
-        const retry = mkEl('button', 'pr-link', 'Reintentar');
-        retry.type = 'button';
-        retry.onclick = () => renderProduct(setId);
-        status.appendChild(retry);
-        status.classList.add('is-error');
+        stage.replaceChildren(prErrorTicket(() => renderProduct(setId)));
+        setWaiting(true);
         return;
     }
-    status.remove();
+    stage.replaceChildren(...realStage);
+    setWaiting(false);
     const cards = getCardsArr();
     buyBtns.forEach(b => { b.disabled = false; });
     buy1.onclick = () => doOpenPacks(1);
@@ -5255,6 +5258,33 @@ async function renderProduct(setId) {
         guaranteeList.appendChild(mkEl('span', null, 'Los sobres que no abras se guardan para seguir luego.'));
     }
     oddsSlot.appendChild(buildOddsBox());
+}
+
+// Ticket «Cargando colección…» (centro de la página de producto)
+function prLoadTicket(set, total) {
+    const t = mkEl('div', 'pr-load');
+    t.setAttribute('role', 'status');
+    t.innerHTML = `<span class="pr-load-hole"></span>
+        <span class="pr-load-k">Un momento</span>
+        <span class="loader pr-load-spin"></span>
+        <b class="pr-load-t">Cargando colección…</b>
+        <span class="pr-load-s">Trayendo ${total ? `las ${total} cartas` : 'las cartas'} de <b>${shopEsc(set.name)}</b> y sus precios.<br>Solo la primera vez; después es instantáneo.</span>
+        <span class="pr-load-bar"><i></i></span>`;
+    return t;
+}
+// Ticket de error con el sello rojo «Reintentar»
+function prErrorTicket(onRetry) {
+    const t = mkEl('div', 'pr-load is-error');
+    t.setAttribute('role', 'alert');
+    t.innerHTML = `<span class="pr-load-hole"></span>
+        <span class="pr-load-k">Sin conexión con el almacén</span>
+        <b class="pr-load-t">No se pudo cargar la colección</b>
+        <span class="pr-load-s">Hemos llamado 8 veces al servidor de cartas y no contesta. No es culpa tuya: suele arreglarse solo en unos segundos. Si el problema persiste, cambia de colección.</span>
+        <button type="button" class="pr-stamp">↻ Reintentar</button>
+        <span class="pr-load-hand">pulsa el sello · o vuelve a la <button type="button" class="pr-load-link">tienda</button></span>`;
+    t.querySelector('.pr-stamp').onclick = onRetry;
+    t.querySelector('.pr-load-link').onclick = () => showStore(null);
+    return t;
 }
 
 // Caja 3D hecha con CSS (se inclina siguiendo el ratón o el dedo)

@@ -5046,3 +5046,48 @@ button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
 .tr-own { display: inline-block; margin-top: 3px; padding: 1px 5px; font-size: 10px; font-weight: 700; color: #6E5F47; border: 1px solid #B9A27C; border-radius: 2px; white-space: nowrap; }
 .tr-own.is-new { color: #4E7A3A; border-color: #4E7A3A; }
 .tr-oferta .tr-own { margin: 4px auto 0; }
+
+/* Página de producto: ticket grande de «Cargando colección…» / error con sello «Reintentar» */
+.pr-load {
+    position: relative; width: min(440px, 100%); box-sizing: border-box; padding: 34px 30px 26px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+    background: #FBF4E2; color: #2A1E14; border-radius: 3px 3px 3px 18px;
+    box-shadow: 0 26px 50px rgba(0, 0, 0, 0.55); transform: rotate(-1deg);
+}
+.pr-load-hole { position: absolute; top: 10px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #2A1E14; }
+.pr-load-k { font-family: var(--shop-narrow); font-weight: 700; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: #8A6D2E; margin-top: 6px; }
+.pr-load.is-error .pr-load-k { color: var(--shop-red, #A2402A); }
+.pr-load-spin { width: 44px; height: 44px; border-width: 5px; border-color: rgba(42, 30, 20, 0.15); border-top-color: #C9A227; margin: 6px 0; }
+.pr-load-t { font-family: 'Playfair Display', Georgia, serif; font-weight: 800; font-size: 30px; line-height: 1.15; }
+.pr-load-s { font-size: 15px; line-height: 1.45; color: #6E5F47; }
+.pr-load-bar { width: 100%; height: 8px; border-radius: 4px; background: #E2D6B8; overflow: hidden; margin-top: 6px; }
+.pr-load-bar i { display: block; width: 40%; height: 100%; background: #C9A227; border-radius: 4px; animation: pr-load-run 1.3s ease-in-out infinite; }
+@keyframes pr-load-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.pr-stamp {
+    margin: 14px 0 4px; padding: 10px 28px; cursor: pointer;
+    border: 4px solid #A2402A; border-radius: 4px; color: #A2402A; background: rgba(162, 64, 42, 0.06);
+    box-shadow: inset 0 0 0 2px rgba(162, 64, 42, 0.35);
+    font-family: var(--shop-narrow); font-weight: 900; font-size: 26px; letter-spacing: 4px; text-transform: uppercase;
+    transform: rotate(-6deg); transition: transform .15s, background .15s;
+}
+.pr-stamp:hover { transform: rotate(-3deg) scale(1.05); background: rgba(162, 64, 42, 0.12); }
+.pr-stamp:active { transform: rotate(-6deg) scale(.96); }
+.pr-load-hand { font-family: 'Caveat', cursive; font-size: 21px; color: #6E5F47; }
+.pr-load-link { border: 0; background: none; padding: 0; font: inherit; color: #2A1E14; text-decoration: underline; cursor: pointer; text-transform: none; letter-spacing: 0; box-shadow: none; }
+/* Botones de compra apagados mientras tanto */
+.pr-panel.is-waiting .pr-section, .pr-panel.is-waiting .pr-box, .pr-panel.is-waiting .pr-odds { opacity: .45; pointer-events: none; }
+.pr-panel.is-waiting .pr-section::before { content: 'Los botones se activan cuando la colección esté lista'; display: block; font-size: 12px; margin-bottom: 6px; color: #6E5F47; }
+@media (max-width: 760px) {
+    .pr-load { transform: none; padding: 30px 20px 22px; }
+    .pr-load-t { font-size: 26px; }
+}
+.pr-load .pr-stamp { text-transform: uppercase; letter-spacing: 4px; }
+
+/* «tienda» del ticket de error: botoncito oscuro como «Comprar caja», con la letra a mano */
+.pr-load .pr-load-link {
+    display: inline-block; margin-left: 4px; padding: 0 12px 2px; vertical-align: baseline;
+    background: #2A1E14; color: #F3E3B5; border: 2px solid #2A1E14; border-radius: 4px;
+    font-family: 'Caveat', cursive; font-size: 23px; line-height: 1.15; text-decoration: underline; text-underline-offset: 3px;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); transition: transform .12s, background .12s;
+}
+.pr-load .pr-load-link:hover { transform: translateY(-1px); background: #3A2A1C; }
