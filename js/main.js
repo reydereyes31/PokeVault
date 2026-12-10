@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.48';
+var APP_VERSION = '1.49';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -220,7 +220,17 @@ function applyBoxColor(el, rgb) {
 // Espera la imagen de la caja sin «saltos» (como las portadas de los sobres)
 function withBoxArt(el, setId, apply) {
     const run = art => { if (art) apply(art); el.classList.remove('art-pending'); };
-    const known = _boxMem.has(setId) ? _boxMem.get(setId) : (setId in _boxLS ? _boxLS[setId] : undefined);
+    const fromMem = _boxMem.has(setId);
+    const known = fromMem ? _boxMem.get(setId) : (setId in _boxLS ? _boxLS[setId] : undefined);
+    // Lo recordado de otra visita se usa al momento, pero se comprueba por detrás: si has añadido
+    // o cambiado imágenes (p. ej. el frente), se ponen en cuanto se confirman.
+    if (!fromMem && known !== undefined) {
+        probeBoxArt(setId).then(async fresh => {
+            if (!fresh || JSON.stringify(fresh) === JSON.stringify(known) || !el.isConnected) return;
+            await Promise.all([fresh.top, fresh.front, fresh.side].filter(Boolean).map(preloadImg));
+            if (el.isConnected) apply(fresh);
+        }).catch(() => {});
+    }
     if (known === null) return;
     if (known && _imgOk.has(known.top)) { apply(known); return; }
     el.classList.add('art-pending');
