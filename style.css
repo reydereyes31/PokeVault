@@ -5027,3 +5027,22 @@ button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
 }
 .bx-tray.art-pending::before { content: 'Preparando la caja…'; }
 .cl-loading { min-height: 50vh; display: flex; align-items: center; justify-content: center; gap: 12px; color: #E8DCC0; font-size: 15px; letter-spacing: .03em; }
+
+/* Trato: elegir cuántas copias llevarse */
+.tr-qty { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #6E5F47; padding: 4px 0 6px; margin-bottom: 4px; border-bottom: 1px dashed #D2BF98; }
+.tr-qty-ctl { display: inline-flex; align-items: center; gap: 6px; }
+.tr-qty-ctl b { min-width: 22px; text-align: center; font-size: 16px; color: #2A1E14; }
+.tr-qty-b { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #2A1E14; background: #FBF3DE; color: #2A1E14; font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.tr-qty-b:hover:not(:disabled) { background: #2A1E14; color: #F3E3B5; }
+.tr-qty-b:disabled, .tr-qty-all:disabled { opacity: .35; cursor: default; }
+.tr-qty-all { border: 0; background: none; color: #8A6D2E; font-family: inherit; font-weight: 600; font-size: 12px; text-decoration: underline dotted; cursor: pointer; padding: 0 2px; }
+.tr-pay small { font-weight: 500; font-size: 11px; color: #8C7B5E; margin-left: 4px; }
+
+.tr-deal .tr-qty-b, .tr-deal .tr-qty-all { text-transform: none; letter-spacing: 0; box-shadow: none; min-width: 0; min-height: 0; }
+.tr-deal .tr-qty-all { background: none; color: #8A6D2E; padding: 0 2px; }
+.tr-deal .tr-qty-all:disabled { display: none; }
+
+/* Trastienda: cuántas tienes ya (álbum y PSA) */
+.tr-own { display: inline-block; margin-top: 3px; padding: 1px 5px; font-size: 10px; font-weight: 700; color: #6E5F47; border: 1px solid #B9A27C; border-radius: 2px; white-space: nowrap; }
+.tr-own.is-new { color: #4E7A3A; border-color: #4E7A3A; }
+.tr-oferta .tr-own { margin: 4px auto 0; }

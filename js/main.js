@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.38';
+var APP_VERSION = '1.39';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2868,8 +2868,18 @@ function getOrGenerateShop() {
     return shopData;
 }
 
+// Cuántas copias tienes de una carta: en el álbum y graduadas en PSA
+function ownCounts(cardId) {
+    const d = getInventoryData();
+    return { album: d.owned_cards?.[cardId]?.quantity || 0, psa: (d.psa_cards || []).filter(s => s.cardId === cardId).length };
+}
+function ownText(o) {
+    if (!o.album && !o.psa) return '';
+    return [o.album ? `${o.album} en el álbum` : '', o.psa ? `${o.psa} en PSA` : ''].filter(Boolean).join(' · ');
+}
 // ── Trastienda (estilo tienda C): cortinas, etiquetas de papel y panel «Trato»
 var shopSel = null;          // 'oferta' | índice de item | null
+var shopQty = { key: null, n: 1 };   // copias elegidas en el trato (se reinicia al cambiar de carta)
 var shopDealBusy = false;
 
 function shopEsc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -2934,6 +2944,7 @@ function renderShop() {
             <button type="button" class="tr-oferta-card" data-sel="oferta" aria-label="Elegir ${shopEsc(o.card.name)}"><img src="${o.card.images.small}" alt="" loading="lazy"></button>
             <b class="tr-oferta-n">${shopEsc(o.card.name)}</b>
             <span class="tr-oferta-r">${shopEsc(o.card.rarity || '')}</span>
+            ${(() => { const t = ownText(ownCounts(o.card.id)); return `<span class="tr-own${t ? '' : ' is-new'}">${t ? `Tienes ${t}` : '¡Nueva para tu colección!'}</span>`; })()}
             <div class="tr-oferta-p"><s>$${o.basePrice.toFixed(2)}</s><span>$${fp.toFixed(2)}</span></div>
             <button type="button" class="tr-oferta-btn" data-sel="oferta">Llevársela · −${disc} %</button>
           </aside>`;
@@ -2954,6 +2965,7 @@ function renderShop() {
               <span class="tr-tag-top"><b>${shopEsc(item.card.name)}</b><small>x${item.stock}</small></span>
               <span class="tr-tag-price ${tag}">$${fp.toFixed(2)}</span>
               <span class="tr-tag-mk">mercado $${item.basePrice.toFixed(2)}</span>
+              ${(() => { const o = ownCounts(item.card.id), t = o.album + o.psa; return t ? `<span class="tr-own" title="${ownText(o)}">Tienes ${o.album ? `x${o.album}` : ''}${o.album && o.psa ? ' · ' : ''}${o.psa ? `PSA x${o.psa}` : ''}</span>` : '<span class="tr-own is-new">¡Nueva!</span>'; })()}
             </span>
           </button>`;
     }).join('');
@@ -3006,7 +3018,21 @@ function renderShopDeal(shopData) {
     const diff = item.basePrice - fp, pct = Math.abs(Math.round((1 - item.multi) * 100));
     const tag = shopTagOf(item, isOferta);
     const wallet = getInventoryData().wallet;
-    const after = wallet - fp, short = after < 0;
+    // Copias: si la carta tiene más de una, se elige cuántas llevarse
+    if (shopQty.key !== String(shopSel)) shopQty = { key: String(shopSel), n: 1 };
+    const maxQ = Math.max(1, item.stock);
+    const qty = shopQty.n = Math.min(Math.max(1, shopQty.n), maxQ);
+    const total = fp * qty;
+    const after = wallet - total, short = after < 0;
+    const qtyRow = maxQ > 1 ? `
+        <div class="tr-qty"><span>Copias</span>
+          <span class="tr-qty-ctl">
+            <button type="button" class="tr-qty-b" data-d="-1" ${qty <= 1 ? 'disabled' : ''} aria-label="Una copia menos">−</button>
+            <b aria-live="polite">${qty}</b>
+            <button type="button" class="tr-qty-b" data-d="1" ${qty >= maxQ ? 'disabled' : ''} aria-label="Una copia más">+</button>
+            <button type="button" class="tr-qty-all" ${qty >= maxQ ? 'disabled' : ''}>todas (${maxQ})</button>
+          </span>
+        </div>` : '';
     const stamp = tag === 'ganga' ? '<span class="tr-ink tr-ink-ganga">Ganga</span>' : tag === 'escaso' ? '<span class="tr-ink tr-ink-escaso">Escaso</span>' : tag === 'oferta' ? '<span class="tr-ink tr-ink-ganga">Pieza del día</span>' : '';
     const saveRow = diff >= 0.005
         ? `<div class="tr-row good"><span>Te ahorras</span><b>$${diff.toFixed(2)} · ${pct} %</b></div>`
@@ -3022,11 +3048,13 @@ function renderShopDeal(shopData) {
           <button type="button" class="tr-deal-img" aria-label="Ver ${shopEsc(item.card.name)} en grande" title="Ver en grande"><img src="${item.card.images.small}" alt=""><span class="tr-zoom" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg></span></button>
           <div><b>${shopEsc(item.card.name)}</b><span>${shopEsc(item.card.rarity || '')} · quedan ${item.stock}</span>${stamp}</div>
         </div>
-        <div class="tr-row"><span>Valor de mercado</span><b>$${item.basePrice.toFixed(2)}</b></div>
+        ${(() => { const t = ownText(ownCounts(item.card.id)); return `<div class="tr-row ${t ? '' : 'good'}"><span>En tu colección</span><b>${t || 'No la tienes'}</b></div>`; })()}
+        ${qtyRow}
+        <div class="tr-row"><span>${qty > 1 ? 'Mercado (cada una)' : 'Valor de mercado'}</span><b>$${item.basePrice.toFixed(2)}</b></div>
         ${saveRow}
         <div class="tr-row ${short ? 'bad' : ''}"><span>${short ? 'Te faltan' : 'Tu caja tras pagar'}</span><b>$${Math.abs(after).toFixed(2)}</b></div>
-        <div class="tr-pay"><span>Pagas</span><b class="${tag === 'escaso' ? 'bad' : (tag ? 'good' : '')}">$${fp.toFixed(2)}</b></div>
-        <button type="button" class="tr-deal-btn" ${short ? 'disabled' : ''}>${short ? 'Caja insuficiente' : 'Cerrar el trato'}</button>
+        <div class="tr-pay"><span>Pagas${qty > 1 ? ` <small>${qty} × $${fp.toFixed(2)}</small>` : ''}</span><b class="${tag === 'escaso' ? 'bad' : (tag ? 'good' : '')}">$${total.toFixed(2)}</b></div>
+        <button type="button" class="tr-deal-btn" ${short ? 'disabled' : ''}>${short ? 'Caja insuficiente' : qty > 1 ? `Cerrar el trato · ${qty} copias` : 'Cerrar el trato'}</button>
         <p class="tr-hand">elige otra carta para cambiar</p>
       </div>`;
     wrap.querySelector('.tr-deal-x').onclick = () => {
@@ -3036,25 +3064,32 @@ function renderShopDeal(shopData) {
         renderShopDeal(getOrGenerateShop());
     };
     const btn = wrap.querySelector('.tr-deal-btn');
-    if (!short) btn.onclick = () => buyShopItem(shopSel);
+    if (!short) btn.onclick = () => buyShopItem(shopSel, qty);
+    wrap.querySelectorAll('.tr-qty-b').forEach(b => b.onclick = () => { shopQty.n += +b.dataset.d; renderShopDeal(getOrGenerateShop()); });
+    const all = wrap.querySelector('.tr-qty-all');
+    if (all) all.onclick = () => { shopQty.n = maxQ; renderShopDeal(getOrGenerateShop()); };
     // Ver la carta en grande (como en el álbum), sin opción de vender
     wrap.querySelector('.tr-deal-img').onclick = () => openZoom(item.card, item.basePrice, false);
 }
 
-function buyShopItem(itemKey) {
+function buyShopItem(itemKey, qty = 1) {
     if (shopDealBusy) return;
     const shopData = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || 'null');
     if (!shopData) return;
     const item = shopItemByKey(shopData, itemKey);
     if (!item || item.stock <= 0) { showToast('¡Artículo agotado!', 'warning', 3000); renderShop(); return; }
+    qty = Math.max(1, Math.min(qty | 0 || 1, item.stock));
     const fp  = item.basePrice * item.multi;
     const inv = getInventoryData();
-    if (inv.wallet < fp) { showToast(`Caja insuficiente: necesitas $${fp.toFixed(2)}`, 'warning', 3000); return; }
-    inv.wallet -= fp;
+    if (inv.wallet < fp * qty) { showToast(`Caja insuficiente: necesitas $${(fp * qty).toFixed(2)}`, 'warning', 3000); return; }
+    inv.wallet -= fp * qty;
     saveInventoryData(inv);
-    addCardToInventory(item.card.id, item.basePrice);
-    try { achEvent('shop', { oferta: itemKey === 'oferta' }); } catch (_) {}
-    item.stock -= 1;
+    for (let k = 0; k < qty; k++) {
+        addCardToInventory(item.card.id, item.basePrice);
+        try { achEvent('shop', { oferta: itemKey === 'oferta' }); } catch (_) {}
+    }
+    item.stock -= qty;
+    shopQty = { key: null, n: 1 };
     localStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(shopData));
     refreshUI();
     // Sello «Trato hecho» sobre la etiqueta antes de refrescar
@@ -3064,7 +3099,7 @@ function buyShopItem(itemKey) {
         deal.insertAdjacentHTML('beforeend', '<span class="tr-done">Trato hecho</span>');
         deal.querySelector('.tr-deal-btn').disabled = true;
     }
-    showToast(`«${item.card.name}» guardada en el álbum`, 'success', 3000);
+    showToast(qty > 1 ? `${qty} copias de «${item.card.name}» guardadas en el álbum` : `«${item.card.name}» guardada en el álbum`, 'success', 3000);
     setTimeout(() => { shopDealBusy = false; if (item.stock <= 0 || window.matchMedia('(max-width: 760px)').matches) shopSel = null; renderShop(); }, deal ? 1100 : 0);
 }
 
