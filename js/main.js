@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.41';
+var APP_VERSION = '1.42';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5126,12 +5126,12 @@ async function renderProduct(setId) {
     const hasBox = boxAvailable(set);
 
     const page = mkEl('div', 'pr-page');
-    const crumbs = mkEl('nav', 'pr-crumbs');
-    crumbs.setAttribute('aria-label', 'Ruta');
-    const back = mkEl('button', 'pr-crumb', 'Tienda');
+    // Etiqueta de papel grande para volver a la lista de colecciones (sustituye a la ruta)
+    const crumbs = mkEl('div', 'pr-backbar');
+    const back = mkEl('button', 'pr-back-tag', '← volver a la tienda');
     back.type = 'button';
     back.onclick = () => showStore(null);
-    crumbs.append(back, document.createTextNode(` › ${eraName(set.series)} › `), mkEl('span', 'pr-crumb-here', set.name));
+    crumbs.appendChild(back);
 
     // Escaparate: sobre + caja en 3D
     const stage = mkEl('div', 'pr-stage');

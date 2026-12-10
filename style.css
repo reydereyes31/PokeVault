@@ -5104,3 +5104,28 @@ button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
 }
 .pr-album-tag::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #2A1E14; }
 .pr-album-tag:hover { background: #F3E3B5; transform: rotate(0deg) translateX(2px); }
+
+/* Ficha de colección: etiqueta de papel «← volver a la tienda» */
+.pr-backbar { display: flex; align-items: center; }
+.pr-back-tag {
+    position: relative; cursor: pointer;
+    padding: 8px 24px 9px 40px; background: #E9DCC0; color: #2A1E14; border: 0;
+    clip-path: polygon(22px 0, 100% 0, 100% 100%, 22px 100%, 0 50%);
+    box-shadow: inset 0 0 0 2px #B9A27C;
+    font-family: 'Caveat', cursive; font-weight: 700; font-size: 28px; line-height: 1.05; text-transform: none; letter-spacing: 0;
+    transform: rotate(-2deg); transition: transform .15s, background .15s;
+}
+.pr-back-tag::before { content: ''; position: absolute; left: 16px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: #2A1E14; }
+.pr-back-tag:hover { background: #F3E3B5; transform: rotate(0deg) translateX(-3px); }
+/* Pantallas anchas: sobre y caja más grandes, que llenen el hueco */
+@media (min-width: 1300px) {
+    .pr-stage .pr-item { zoom: 1.3; }
+}
+@media (min-width: 1700px) {
+    .pr-stage .pr-item { zoom: 1.45; }
+}
+/* Móvil: la etiqueta va en una franja fija arriba, siempre a mano */
+@media (max-width: 760px) {
+    .pr-backbar { position: sticky; top: 0; z-index: 20; margin: 0 -14px; padding: 8px 14px; background: rgba(22, 17, 13, 0.94); border-bottom: 1px solid #3B2A1C; }
+    .pr-back-tag { font-size: 23px; padding: 6px 18px 7px 34px; }
+}
