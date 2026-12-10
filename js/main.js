@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.17';
+var APP_VERSION = '1.18';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -835,77 +835,6 @@ function renderAlbum() {
             document.getElementById('psa-order').onchange = () => renderAlbum();
         }
 
-        // ── Botón toggle modo selección para subasta múltiple ────────────
-        let multiAuctionToggle = document.getElementById('multi-auction-toggle');
-        if (!multiAuctionToggle) {
-            multiAuctionToggle = document.createElement('button');
-            multiAuctionToggle.id = 'multi-auction-toggle';
-            multiAuctionToggle.style.cssText = `
-                width:100%; margin-bottom:8px; padding:9px;
-                background:rgba(245,158,11,0.15); color:#fbbf24;
-                border:1px solid rgba(245,158,11,0.35); border-radius:8px;
-                font-weight:bold; font-size:0.85rem; cursor:pointer;
-                text-transform:uppercase; letter-spacing:0.5px;
-                transition: all 0.2s;
-            `;
-            multiAuctionToggle.innerText = '☑ Selección múltiple para subastar';
-            const psaFiltersEl = document.getElementById('psa-filters');
-            psaFiltersEl.insertAdjacentElement('afterend', multiAuctionToggle);
-
-            multiAuctionToggle.onclick = () => {
-                if (multiSelectMode === 'auction') {
-                    multiSelectMode = null;
-                    selectedPSAIdxs.clear();
-                } else {
-                    multiSelectMode = 'auction';
-                    selectedPSAIdxs.clear();
-                }
-                renderAlbum();
-            };
-        }
-        if (multiSelectMode === 'auction') {
-            multiAuctionToggle.style.background = 'rgba(245,158,11,0.35)';
-            multiAuctionToggle.style.color = '#fff';
-            multiAuctionToggle.style.borderColor = '#f59e0b';
-            multiAuctionToggle.innerText = '✕ Cancelar selección subasta';
-        } else {
-            multiAuctionToggle.style.background = 'rgba(245,158,11,0.15)';
-            multiAuctionToggle.style.color = '#fbbf24';
-            multiAuctionToggle.style.borderColor = 'rgba(245,158,11,0.35)';
-            multiAuctionToggle.innerText = '☑ Selección múltiple para subastar';
-        }
-
-        // ── Botón toggle regrade múltiple ────────────────────────────────
-        let multiRegradeToggle = document.getElementById('multi-regrade-toggle');
-        if (!multiRegradeToggle) {
-            multiRegradeToggle = document.createElement('button');
-            multiRegradeToggle.id = 'multi-regrade-toggle';
-            multiRegradeToggle.style.cssText = `
-                width:100%; margin-bottom:8px; padding:9px;
-                background:rgba(99,102,241,0.15); color:#a5b4fc;
-                border:1px solid rgba(99,102,241,0.35); border-radius:8px;
-                font-weight:bold; font-size:0.85rem; cursor:pointer;
-                text-transform:uppercase; letter-spacing:0.5px;
-                transition: all 0.2s;
-            `;
-            multiRegradeToggle.innerText = '🔄 Regrade múltiple (con intentos restantes)';
-            const psaFiltersEl = document.getElementById('psa-filters');
-            // Insertarlo después del botón de subasta
-            const auctionToggleEl = document.getElementById('multi-auction-toggle');
-            auctionToggleEl.insertAdjacentElement('afterend', multiRegradeToggle);
-
-            multiRegradeToggle.onclick = () => {
-                if (multiSelectMode === 'regrade') {
-                    multiSelectMode = null;
-                    selectedRegradeIdxs.clear();
-                } else {
-                    multiSelectMode = 'regrade';
-                    selectedRegradeIdxs.clear();
-                }
-                renderAlbum();
-            };
-        }
-
         const psaCards = [...(data.psa_cards || [])];
         const filterSetSelect = document.getElementById('psa-filter-set');
         const orderType = document.getElementById('psa-order').value;
@@ -974,23 +903,7 @@ function renderAlbum() {
         }
         const passGrade = s => psaGradeFilter === 'all' || (psaGradeFilter === 'low' ? s.grade <= 7 : s.grade === Number(psaGradeFilter));
         filteredPSA = filteredPSA.filter(passGrade);
-        // Contar cuántas slabs tienen intentos restantes (solo las que se ven: búsqueda, set y nota)
-        const slabsConIntentos = filteredPSA.filter(s => (s.attempts || 1) < 3 && s.grade < 10).length;
-
-        if (multiSelectMode === 'regrade') {
-            multiRegradeToggle.style.background = 'rgba(99,102,241,0.35)';
-            multiRegradeToggle.style.color = '#fff';
-            multiRegradeToggle.style.borderColor = '#6366f1';
-            multiRegradeToggle.innerText = '✕ Cancelar selección regrade';
-        } else {
-            multiRegradeToggle.style.background = 'rgba(99,102,241,0.15)';
-            multiRegradeToggle.style.color = '#a5b4fc';
-            multiRegradeToggle.style.borderColor = 'rgba(99,102,241,0.35)';
-            multiRegradeToggle.innerText = `🔄 Regrade múltiple (${slabsConIntentos} disponible${slabsConIntentos !== 1 ? 's' : ''})`;
-        }
-        // Deshabilitar si no hay slabs con intentos
-        multiRegradeToggle.disabled = slabsConIntentos === 0 && multiSelectMode !== 'regrade';
-        multiRegradeToggle.style.opacity = slabsConIntentos === 0 && multiSelectMode !== 'regrade' ? '0.4' : '1';
+        renderPsaModes(filteredPSA);
 
         ownedCount = filteredPSA.length;
         renderVitrine(filteredPSA, data, orderType);
@@ -1061,61 +974,41 @@ function createPSASlot(card, slab, index) {
 
     if (multiSelectMode === 'auction') {
         const isSelected = selectedPSAIdxs.has(index);
-        if (isSelected) slot.classList.add('multi-selected');
-
-        const cb = document.createElement('div');
-        cb.style.cssText = `
-            position:absolute; top:5px; left:5px; z-index:10;
-            width:20px; height:20px; border-radius:5px;
-            border:2px solid ${isSelected ? '#f59e0b' : 'rgba(255,255,255,0.4)'};
-            background:${isSelected ? '#f59e0b' : 'rgba(0,0,0,0.5)'};
-            display:flex; align-items:center; justify-content:center;
-            font-size:13px; color:white; font-weight:bold;
-            transition:all 0.15s;
-        `;
-        cb.innerText = isSelected ? '✓' : '';
+        slot.classList.add('is-pickable');
+        if (isSelected) {
+            slot.classList.add('is-lot');
+            const tag = document.createElement('span');
+            tag.className = 'psa-lot-tag';
+            tag.textContent = `Lote ${[...selectedPSAIdxs].indexOf(index) + 1}`;
+            slot.appendChild(tag);
+        }
         slot.style.position = 'relative';
-        slot.insertBefore(cb, slot.firstChild);
-
         slot.onclick = () => {
             if (selectedPSAIdxs.has(index)) selectedPSAIdxs.delete(index);
             else selectedPSAIdxs.add(index);
             renderAlbum();
-            updateMultiAuctionPanel();
         };
 
     } else if (multiSelectMode === 'regrade') {
-        // Solo seleccionable si tiene intentos restantes
-        const canRegrade = hasAttemptsLeft;
+        // Solo se pueden elegir las que aún tienen intentos
         const isSelected = selectedRegradeIdxs.has(index);
-        if (isSelected) slot.classList.add('multi-selected-regrade');
-
-        // Los intentos que quedan ya se ven en la insignia de la esquina
-        if (canRegrade) {
-            const cb = document.createElement('div');
-            cb.style.cssText = `
-                position:absolute; top:5px; left:5px; z-index:10;
-                width:20px; height:20px; border-radius:5px;
-                border:2px solid ${isSelected ? '#6366f1' : 'rgba(255,255,255,0.4)'};
-                background:${isSelected ? '#6366f1' : 'rgba(0,0,0,0.5)'};
-                display:flex; align-items:center; justify-content:center;
-                font-size:13px; color:white; font-weight:bold;
-                transition:all 0.15s;
-            `;
-            cb.innerText = isSelected ? '✓' : '';
-            slot.insertBefore(cb, slot.firstChild);
-
-            slot.style.cursor = 'pointer';
+        slot.style.position = 'relative';
+        if (hasAttemptsLeft) {
+            slot.classList.add('is-pickable');
+            if (isSelected) {
+                slot.classList.add('is-lot', 'is-regrade');
+                const tag = document.createElement('span');
+                tag.className = 'psa-lot-tag is-regrade';
+                tag.textContent = 'Regradeo';
+                slot.appendChild(tag);
+            }
             slot.onclick = () => {
                 if (selectedRegradeIdxs.has(index)) selectedRegradeIdxs.delete(index);
                 else selectedRegradeIdxs.add(index);
                 renderAlbum();
-                updateMultiRegradePanel();
             };
         } else {
-            // Sin intentos: visualmente apagado y no clickable
-            slot.style.opacity = '0.45';
-            slot.style.cursor  = 'not-allowed';
+            slot.classList.add('is-off');
             slot.onclick = null;
         }
 
@@ -3241,77 +3134,14 @@ function showMultiGradeResults(results) {
 
 // Panel flotante de subasta múltiple
 function updateMultiAuctionPanel() {
-    let panel = document.getElementById('multi-auction-panel');
-
-    if (multiSelectMode !== 'auction' || selectedPSAIdxs.size === 0) {
-        if (panel) panel.remove();
-        return;
-    }
-
-    if (!panel) {
-        panel = document.createElement('div');
-        panel.id = 'multi-auction-panel';
-        panel.style.cssText = `
-            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-            background: #1a1000; border: 2px solid #f59e0b;
-            border-radius: 14px; padding: 14px 24px;
-            display: flex; align-items: center; gap: 16px;
-            z-index: 5000; box-shadow: 0 8px 40px rgba(245,158,11,0.4);
-            flex-wrap: wrap; justify-content: center;
-            animation: panelSlideUp 0.25s ease;
-        `;
-        document.body.appendChild(panel);
-    }
-
-    const data  = getInventoryData();
-    const slabs = data.psa_cards || [];
-    const count = selectedPSAIdxs.size;
-
-    // Calcular valor estimado total
-    let estimatedTotal = 0;
-    selectedPSAIdxs.forEach(idx => {
-        const slab = slabs[idx];
-        if (!slab) return;
-        const multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : 0.5;
-        estimatedTotal += slab.basePrice * multi;
-    });
-
-    panel.innerHTML = `
-        <div style="text-align:center;">
-            <div style="font-size:0.7rem;color:#fbbf24;text-transform:uppercase;letter-spacing:1px;">Subasta en Lote</div>
-            <div style="font-size:1.1rem;font-weight:bold;color:white;">${count} slab${count > 1 ? 's' : ''} seleccionada${count > 1 ? 's' : ''}</div>
-        </div>
-        <div style="text-align:center;">
-            <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Valor estimado</div>
-            <div style="font-size:1.2rem;font-weight:bold;color:#f59e0b;">~$${estimatedTotal.toFixed(2)}</div>
-        </div>
-        <button id="exec-multi-auction" style="
-            padding:12px 24px; background:#f59e0b; color:#000;
-            border:none; border-radius:8px; font-weight:bold;
-            font-size:0.9rem; cursor:pointer; text-transform:uppercase;
-            letter-spacing:0.5px; box-shadow:0 4px 16px rgba(245,158,11,0.4);
-        ">🔨 Subastar ${count} slab${count > 1 ? 's' : ''}</button>
-        <button id="cancel-multi-auction" style="
-            padding:12px 16px; background:transparent; color:#888;
-            border:1px solid #444; border-radius:8px;
-            font-size:0.85rem; cursor:pointer;
-        ">Cancelar</button>
-    `;
-
-    document.getElementById('cancel-multi-auction').onclick = () => {
-        multiSelectMode = null;
-        selectedPSAIdxs.clear();
-        panel.remove();
-        renderAlbum();
-    };
-
-    document.getElementById('exec-multi-auction').onclick = () => executeMultiAuction();
+    // La tira de papel de la Cámara (renderPsaModes) sustituye al panel flotante antiguo
+    document.getElementById('multi-auction-panel')?.remove();
 }
 
-async function executeMultiAuction() {
+function executeMultiAuction() {
     const count = selectedPSAIdxs.size;
     if (count === 0) return;
-    if (!(await pvAsk({ k: 'Subasta', title: `¿Subastar ${count} slab${count > 1 ? 's' : ''}?`, text: 'Las cartas se venden en lote y no hay vuelta atrás.', ok: 'Subastar', cancel: 'No', danger: true }))) return;
+    const order = [...selectedPSAIdxs];
 
     const data  = getInventoryData();
     const slabs = data.psa_cards || [];
@@ -3324,8 +3154,7 @@ async function executeMultiAuction() {
         const slab = slabs[idx];
         if (!slab) return;
 
-        const multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : 0.5;
-        const baseValue = slab.basePrice * multi;
+        const baseValue = slab.basePrice * psaMult(slab.grade);
 
         // Mismo algoritmo de precio que la subasta individual
         const roll = Math.random();
@@ -3334,7 +3163,7 @@ async function executeMultiAuction() {
         else if (roll < 0.30) { finalBid = baseValue * (0.7 + Math.random() * 0.2); outcome = 'bajo'; }
         else                  { finalBid = baseValue * (0.9 + Math.random() * 0.3); outcome = 'normal'; }
 
-        results.push({ name: slab.cardDetails.name, grade: slab.grade, finalBid, outcome, baseValue });
+        results.push({ name: slab.cardDetails.name, grade: slab.grade, finalBid, outcome, baseValue, img: slab.cardDetails?.images?.small || '', setName: slab.cardDetails?.setName || '', lot: order.indexOf(idx) + 1 });
 
         // Cobrar y eliminar slab
         data.wallet += finalBid;
@@ -3355,136 +3184,156 @@ async function executeMultiAuction() {
     showMultiAuctionResults(results);
 }
 
+// Liquidación de la subasta en lote: ticket de papel con una línea por lote
+var lotSession = Math.floor(Math.random() * 60) + 10;
 function showMultiAuctionResults(results) {
-    const overlay = document.createElement('div');
-    overlay.style.cssText = `
-        position:fixed; inset:0; z-index:6000;
-        background:rgba(0,0,0,0.92); display:flex;
-        align-items:center; justify-content:center;
-        padding:20px; box-sizing:border-box;
-    `;
-
-    const totalObt = results.reduce((s, r) => s + r.finalBid, 0);
-    const totalBase = results.reduce((s, r) => s + r.baseValue, 0);
-    const netColor = totalObt >= totalBase ? '#4caf50' : '#ff5252';
-
-    const rowsHTML = results.map(r => {
-        const oc = r.outcome === 'jackpot' ? '#ffcb05' : r.outcome === 'bajo' ? '#ff7043' : '#4caf50';
-        const ol = r.outcome === 'jackpot' ? '🔥' : r.outcome === 'bajo' ? '📉' : '✅';
-        return `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #1a1a1a;">
-                <div>
-                    <div style="color:#ddd;font-size:0.82rem;">${r.name}</div>
-                    <div style="color:#888;font-size:0.7rem;">PSA ${r.grade}</div>
-                </div>
-                <div style="text-align:right;">
-                    <div style="color:${oc};font-weight:bold;font-size:0.9rem;">$${r.finalBid.toFixed(2)} ${ol}</div>
-                    <div style="color:#555;font-size:0.7rem;">base $${r.baseValue.toFixed(2)}</div>
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    overlay.innerHTML = `
-        <div style="max-width:500px;width:100%;background:#111;border-radius:14px;border:1px solid #333;overflow:hidden;">
-            <div style="background:#1a1000;padding:16px 20px;border-bottom:1px solid #f59e0b44;">
-                <div style="font-size:1.2rem;font-weight:bold;color:white;">🔨 Resultados de la Subasta</div>
-                <div style="font-size:0.75rem;color:#888;margin-top:2px;">${results.length} carta${results.length !== 1 ? 's' : ''} vendida${results.length !== 1 ? 's' : ''}</div>
-            </div>
-
-            <!-- Resumen económico -->
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#222;border-bottom:1px solid #222;">
-                <div style="background:#111;padding:12px;text-align:center;">
-                    <div style="color:#888;font-size:0.65rem;text-transform:uppercase;">Total obtenido</div>
-                    <div style="color:#4caf50;font-weight:bold;font-size:1.2rem;">$${totalObt.toFixed(2)}</div>
-                </div>
-                <div style="background:#111;padding:12px;text-align:center;">
-                    <div style="color:#888;font-size:0.65rem;text-transform:uppercase;">Valor base</div>
-                    <div style="color:${netColor};font-weight:bold;font-size:1.2rem;">$${totalBase.toFixed(2)}</div>
-                </div>
-            </div>
-
-            <div style="padding:16px 20px;max-height:320px;overflow-y:auto;">${rowsHTML}</div>
-
-            <div style="padding:12px 20px;">
-                <button id="close-auction-results" style="
-                    width:100%;padding:12px;background:var(--gold);color:#000;
-                    border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:0.95rem;
-                ">Continuar</button>
-            </div>
-        </div>
-    `;
-
-    document.body.appendChild(overlay);
-    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
-    document.getElementById('close-auction-results').onclick = () => overlay.remove();
+    results = [...results].sort((a, b) => a.lot - b.lot);
+    const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const total = results.reduce((s, r) => s + r.finalBid, 0);
+    const expected = results.reduce((s, r) => s + r.baseValue, 0);
+    const diff = total - expected;
+    const kind = { jackpot: ['¡Guerra de pujas!', 'is-good'], bajo: ['Por debajo', 'is-bad'], normal: ['Precio normal', ''] };
+    const ov = document.createElement('div');
+    ov.className = 'auc-ov liq-ov';
+    ov.innerHTML = `
+      <div class="liq-ticket" role="dialog" aria-label="Liquidación de la subasta">
+        <span class="liq-stamp">Lote vendido</span>
+        <span class="liq-house">Casa de subastas PokeVault</span>
+        <h2 class="liq-title">Liquidación · sesión ${String(++lotSession).padStart(3, '0')}</h2>
+        <span class="liq-date"></span>
+        <div class="liq-rows"></div>
+        <div class="liq-line"><span>Estimación media</span><span>${money(expected)}</span></div>
+        <div class="liq-total"><b>Total a caja</b><b class="liq-sum">${money(total)}</b></div>
+        <div class="liq-diff ${diff >= 0 ? 'is-good' : 'is-bad'}">${diff >= 0 ? '+' : '−'} ${money(Math.abs(diff))} ${diff >= 0 ? 'sobre lo esperado' : 'por debajo de lo esperado'}</div>
+        <button type="button" class="liq-ok">Guardar en caja</button>
+      </div>`;
+    ov.querySelector('.liq-date').textContent = `${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })} · ${results.length} lote${results.length !== 1 ? 's' : ''}`;
+    const rows = ov.querySelector('.liq-rows');
+    results.forEach(r => {
+        const [lab, cls] = kind[r.outcome] || kind.normal;
+        const row = document.createElement('div');
+        row.className = 'liq-row';
+        row.innerHTML = `
+          <div class="liq-mini ${gradeTier(r.grade)}"><i>${r.grade}</i><span style="background-image:url('${r.img}')"></span></div>
+          <div class="liq-info"><b></b><small><em class="${cls}">${lab}</em> · estimación ${money(r.baseValue * 0.9)}–${money(r.baseValue * 1.2)}</small></div>
+          <strong>${money(r.finalBid)}</strong>`;
+        row.querySelector('b').textContent = `${r.name} · PSA ${r.grade}`;
+        rows.appendChild(row);
+    });
+    document.body.appendChild(ov);
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape' || e.key === 'Enter') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.querySelector('.liq-ok').onclick = close;
+    ov.querySelector('.liq-ok').focus();
+    try { sfx.playNew?.(); } catch (_) {}
 }
 
-
-// Panel flotante de regrade múltiple
-function updateMultiRegradePanel() {
-    let panel = document.getElementById('multi-regrade-panel');
-
-    if (multiSelectMode !== 'regrade' || selectedRegradeIdxs.size === 0) {
-        if (panel) panel.remove();
-        return;
-    }
-
-    if (!panel) {
-        panel = document.createElement('div');
-        panel.id = 'multi-regrade-panel';
-        panel.style.cssText = `
-            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-            background: #0d0a1f; border: 2px solid #6366f1;
-            border-radius: 14px; padding: 14px 24px;
-            display: flex; align-items: center; gap: 16px;
-            z-index: 5000; box-shadow: 0 8px 40px rgba(99,102,241,0.4);
-            flex-wrap: wrap; justify-content: center;
-            animation: panelSlideUp 0.25s ease;
-        `;
-        document.body.appendChild(panel);
-    }
-
-    const count     = selectedRegradeIdxs.size;
-    const totalCost = count * 15;
-    const inv       = getInventoryData();
-    const canAfford = inv.wallet >= totalCost;
-
-    panel.innerHTML = `
-        <div style="text-align:center;">
-            <div style="font-size:0.7rem;color:#a5b4fc;text-transform:uppercase;letter-spacing:1px;">Regrade Múltiple</div>
-            <div style="font-size:1.1rem;font-weight:bold;color:white;">${count} slab${count > 1 ? 's' : ''} seleccionada${count > 1 ? 's' : ''}</div>
+// Catálogo del lote (antes de empezar): una fila por losa, estimaciones y total
+function openLotCatalog() {
+    const data = getInventoryData();
+    const order = [...selectedPSAIdxs].filter(i => data.psa_cards?.[i]);
+    if (!order.length) return;
+    const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    let lo = 0, hi = 0;
+    document.querySelector('.ship-overlay')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'ship-overlay';
+    ov.innerHTML = `
+      <div class="auc-catalog lot-catalog" role="dialog" aria-label="Catálogo del lote">
+        <div class="lot-head"><span class="auc-house">CASA DE SUBASTAS POKEVAULT · CATÁLOGO</span><i></i><span class="auc-house">SESIÓN Nº ${String(lotSession + 1).padStart(3, '0')}</span></div>
+        <h2 class="auc-title">Subasta en lote · ${order.length} losa${order.length !== 1 ? 's' : ''}</h2>
+        <p class="lot-sub">Cada losa se subasta por separado. Al empezar, verás la liquidación con lo que ha sacado cada una.</p>
+        <div class="lot-rows"></div>
+        <div class="lot-foot">
+          <div class="lot-est"><span>Estimación total</span><b></b></div>
+          <div class="lot-odds">Por losa: <b>70 %</b> precio normal · <b class="bad">25 %</b> por debajo · <b class="good">5 %</b> guerra de pujas (~x2)</div>
         </div>
-        <div style="text-align:center;">
-            <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Coste total</div>
-            <div style="font-size:1.2rem;font-weight:bold;color:${canAfford ? '#4caf50' : '#ff5252'};">$${totalCost.toFixed(2)}</div>
-        </div>
-        <button id="exec-multi-regrade" style="
-            padding:12px 24px; background:${canAfford ? '#6366f1' : '#444'};
-            color:white; border:none; border-radius:8px;
-            font-weight:bold; font-size:0.9rem; cursor:${canAfford ? 'pointer' : 'not-allowed'};
-            text-transform:uppercase; letter-spacing:0.5px;
-            ${canAfford ? 'box-shadow:0 4px 16px rgba(99,102,241,0.4);' : ''}
-        " ${canAfford ? '' : 'disabled'}>
-            🔄 Regrade ${count} slab${count > 1 ? 's' : ''}
-        </button>
-        <button id="cancel-multi-regrade" style="
-            padding:12px 16px; background:transparent; color:#888;
-            border:1px solid #444; border-radius:8px;
-            font-size:0.85rem; cursor:pointer;
-        ">Cancelar</button>
-    `;
+        <span class="auc-warn">Una vez empieza no se puede cancelar: las losas salen de tu Cámara.</span>
+        <div class="auc-actions"><button type="button" class="ship-cancel">Volver a elegir</button><button type="button" class="auc-start">Empezar la subasta · ${order.length} lote${order.length !== 1 ? 's' : ''}</button></div>
+      </div>`;
+    const rows = ov.querySelector('.lot-rows');
+    order.forEach((idx, i) => {
+        const sl = data.psa_cards[idx];
+        const v = sl.basePrice * psaMult(sl.grade);
+        lo += v * 0.9; hi += v * 1.2;
+        const row = document.createElement('div');
+        row.className = 'lot-row';
+        row.innerHTML = `
+          <span class="lot-n">LOTE ${String(i + 1).padStart(3, '0')}</span>
+          <div class="liq-mini ${gradeTier(sl.grade)}"><i>${sl.grade}</i><span style="background-image:url('${sl.cardDetails?.images?.small || ''}')"></span></div>
+          <div class="lot-name"><b></b><small></small></div>
+          <div class="lot-num"><small>Salida</small><b>${money(v * 0.7)}</b></div>
+          <div class="lot-num"><small>Estimación</small><b>${money(v * 0.9)} – ${money(v * 1.2)}</b></div>`;
+        row.querySelector('.lot-name b').textContent = `${sl.cardDetails?.name || ''} · PSA ${sl.grade}`;
+        row.querySelector('.lot-name small').textContent = sl.cardDetails?.setName || '';
+        rows.appendChild(row);
+    });
+    ov.querySelector('.lot-est b').textContent = `${money(lo)} – ${money(hi)}`;
+    document.body.appendChild(ov);
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    ov.querySelector('.ship-cancel').onclick = close;
+    ov.querySelector('.auc-start').onclick = () => { close(); executeMultiAuction(); };
+    ov.querySelector('.auc-start').focus();
+}
 
-    document.getElementById('cancel-multi-regrade').onclick = () => {
-        multiSelectMode = null;
-        selectedRegradeIdxs.clear();
-        panel.remove();
+// Pestañas de la Cámara (Ver vitrina · Subastar varias · Regradear varias) + tira de papel
+function renderPsaModes(visible) {
+    let box = document.getElementById('psa-modes');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'psa-modes';
+        document.getElementById('psa-filters')?.insertAdjacentElement('afterend', box);
+    }
+    document.getElementById('multi-auction-toggle')?.remove();
+    document.getElementById('multi-regrade-toggle')?.remove();
+    const data = getInventoryData();
+    const slabs = data.psa_cards || [];
+    const regradable = visible.filter(s => (s.attempts || 1) < 3 && s.grade < 10).length;
+    const mode = multiSelectMode === 'auction' || multiSelectMode === 'regrade' ? multiSelectMode : null;
+    const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const HAMMER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m14 4 6 6M11 7l6 6M12.5 5.5l-4 4 6 6 4-4zM9.5 12.5 3 19"/><path d="M13 21h8"/></svg>';
+    const RG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>';
+    let strip = '';
+    if (mode === 'auction') {
+        const n = selectedPSAIdxs.size;
+        let lo = 0, hi = 0;
+        selectedPSAIdxs.forEach(i => { const sl = slabs[i]; if (sl) { const v = sl.basePrice * psaMult(sl.grade); lo += v * 0.9; hi += v * 1.2; } });
+        strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Las losas que van a la sala:' : 'Elige las losas que van a la sala'}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · estimación <b>${money(lo)} – ${money(hi)}</b>` : 'toca cada losa para meterla en el lote'}</span>
+            <button type="button" class="psa-strip-go" data-go="auction" ${n ? '' : 'disabled'}>Preparar el lote →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
+    } else if (mode === 'regrade') {
+        const n = selectedRegradeIdxs.size, cost = n * GRADE_FEE, ok = data.wallet >= cost;
+        strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Losas para regradear:' : 'Elige las losas que quieres regradear'}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · tarifa <b class="${ok ? '' : 'is-bad'}">${money(cost)}</b>` : `solo las que aún tienen intentos (${regradable})`}</span>
+            <button type="button" class="psa-strip-go" data-go="regrade" ${n && ok ? '' : 'disabled'}>Regradear ${n || ''} →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
+    }
+    box.innerHTML = `
+      <div class="psa-tabs" role="tablist">
+        <button type="button" role="tab" class="psa-tab ${!mode ? 'is-on' : ''}" data-mode="">Ver vitrina</button>
+        <button type="button" role="tab" class="psa-tab ${mode === 'auction' ? 'is-on' : ''}" data-mode="auction">${HAMMER}<span>Subastar varias</span></button>
+        <button type="button" role="tab" class="psa-tab ${mode === 'regrade' ? 'is-on' : ''}" data-mode="regrade" ${regradable || mode === 'regrade' ? '' : 'disabled'}>${RG}<span>Regradear varias</span><em>${regradable}</em></button>
+      </div>${strip}`;
+    box.classList.toggle('has-strip', !!mode);
+    box.querySelectorAll('.psa-tab').forEach(t => t.onclick = () => {
+        const m = t.dataset.mode || null;
+        if (m === multiSelectMode) return;
+        multiSelectMode = m;
+        selectedPSAIdxs.clear(); selectedRegradeIdxs.clear();
         renderAlbum();
-    };
+    });
+    box.querySelector('.psa-strip-x')?.addEventListener('click', () => {
+        multiSelectMode = null; selectedPSAIdxs.clear(); selectedRegradeIdxs.clear(); renderAlbum();
+    });
+    box.querySelector('.psa-strip-go')?.addEventListener('click', e => {
+        if (e.currentTarget.dataset.go === 'auction') openLotCatalog();
+        else executeMultiRegrade();
+    });
+}
 
-    if (canAfford) {
-        document.getElementById('exec-multi-regrade').onclick = () => executeMultiRegrade();
-    }
+function updateMultiRegradePanel() {
+    document.getElementById('multi-regrade-panel')?.remove();
 }
 
 function executeMultiRegrade() {
