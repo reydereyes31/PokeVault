@@ -4869,3 +4869,6 @@ body.lg-lock #auto-reveal-btn.counter-auto, body.tour-open #auto-reveal-btn.coun
 .slab-px.is-spin { animation: slabSpin .8s linear infinite; opacity: .7; }
 @keyframes slabSpin { to { transform: rotate(360deg); } }
 .slab-px-date { display: block; margin-top: -6px; font-size: 12px; color: #8A7A60; }
+/* Caja terminada: más opciones */
+.bx-actions .bx-again { width: 100%; }
+.bx-actions .bx-store { width: 100%; border-style: dashed !important; color: #6E5F47; }

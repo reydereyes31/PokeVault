@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.27';
+var APP_VERSION = '1.28';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5292,13 +5292,37 @@ function renderBoxView(box, opts = {}) {
         row.append(all, later);
         actions.append(next, row);
     } else {
+        // Caja terminada: las mismas opciones que el ticket de un sobre (de la misma colección)
+        const pc = (setSelector.value === box.setId && currentPackPrice) ? currentPackPrice : Math.round((box.packCost || 0) / (1 - BOX_DISCOUNT) * 100) / 100;
+        const withSet = fn => async () => {
+            if (packOpenInProgress) return;
+            if (setSelector.value !== box.setId || !currentSetData) {
+                setSelector.value = box.setId;
+                await initSet();
+            }
+            if (setSelector.value === box.setId && currentSetData) fn();
+            else showToast('No se pudo cargar la colección ahora mismo. Inténtalo de nuevo.', 'warning');
+        };
+        const one = mkEl('button', 'pr-btn pr-btn-big', `Abrir un sobre · ${money2(pc)}`);
+        one.type = 'button';
+        one.onclick = withSet(() => doOpenPacks(1));
+        const row = mkEl('div', 'pr-multi');
+        [5, 10].forEach(n => {
+            const b = mkEl('button', 'pr-btn-ghost', `${n} sobres · ${money2(pc * n)}`);
+            b.type = 'button';
+            b.onclick = withSet(() => doOpenPacks(n));
+            row.appendChild(b);
+        });
+        const again = mkEl('button', 'pr-btn-ghost bx-again', `Abrir otra caja · ${money2(box.cost || 0)}`);
+        again.type = 'button';
+        again.onclick = withSet(() => buyBox());
         const album = mkEl('button', 'pr-btn-ghost', 'Ver álbum');
         album.type = 'button';
         album.onclick = () => viewAlbumBtn.click();
-        const store = mkEl('button', 'pr-btn pr-btn-big', 'Volver a la tienda');
+        const store = mkEl('button', 'pr-btn-ghost bx-store', '← Cambiar de colección · ir a la Tienda');
         store.type = 'button';
         store.onclick = () => showStore(null);
-        actions.append(store, album);
+        actions.append(one, row, again, album, store);
         // Caja terminada: se quita de "pendientes" y se marca en el historial
         const h = packHistory.find(e => e.boxId === box.id);
         if (h && gods) h.godPack = true;
