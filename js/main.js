@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.47';
+var APP_VERSION = '1.48';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -155,6 +155,77 @@ function packArtList(setId) {
 const packArtKnown = setId => (_artMem.has(setId) ? _artMem.get(setId) : (Array.isArray(_artLS[setId]) ? _artLS[setId] : null));
 // Deja descargadas por adelantado las portadas de una colección
 function warmPackArt(setId) { packArtList(setId).then(l => l.forEach(preloadImg)).catch(() => {}); }
+
+// ── Imágenes de las cajas (assets/img/cajas/<id>.webp = tapa; -frente / -lado opcionales) ──
+// Del dibujo de la tapa se saca su color principal para pintar el interior y los lados.
+const BOXART_KEY = 'pokesim_boxart_v1';
+let _boxLS = {};
+try { _boxLS = JSON.parse(localStorage.getItem(BOXART_KEY) || '{}') || {}; } catch (_) { _boxLS = {}; }
+const _boxMem = new Map(), _boxProbe = new Map();
+async function _firstOk(base) {
+    const [w, p] = await Promise.all([preloadImg(`${base}.webp`), preloadImg(`${base}.png`)]);
+    return w ? `${base}.webp` : p ? `${base}.png` : null;
+}
+function _artColor(url) {
+    return new Promise(res => {
+        const im = new Image();
+        im.onload = () => {
+            try {
+                const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+                const g = c.getContext('2d'); g.drawImage(im, 0, 0, 24, 24);
+                const d = g.getImageData(0, 0, 24, 24).data;
+                // Media ponderada por saturación: así gana el color «de la caja», no el gris o el blanco
+                let r = 0, gg = 0, b = 0, w = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+                    const k = 0.15 + (mx - mn) / 255;
+                    r += d[i] * k; gg += d[i + 1] * k; b += d[i + 2] * k; w += k;
+                }
+                res([Math.round(r / w), Math.round(gg / w), Math.round(b / w)]);
+            } catch (_) { res(null); }
+        };
+        im.onerror = () => res(null);
+        im.src = url;
+    });
+}
+function probeBoxArt(setId) {
+    if (_boxProbe.has(setId)) return _boxProbe.get(setId);
+    const p = (async () => {
+        const base = `assets/img/cajas/${setId}`;
+        const [top, front, side] = await Promise.all([_firstOk(base), _firstOk(`${base}-frente`), _firstOk(`${base}-lado`)]);
+        const art = top ? { top, front, side, color: await _artColor(top) } : null;
+        _boxMem.set(setId, art);
+        _boxLS[setId] = art;
+        try { localStorage.setItem(BOXART_KEY, JSON.stringify(_boxLS)); } catch (_) {}
+        return art;
+    })();
+    _boxProbe.set(setId, p);
+    return p;
+}
+function boxArtFor(setId) {
+    if (!setId) return Promise.resolve(null);
+    if (_boxMem.has(setId)) return Promise.resolve(_boxMem.get(setId));
+    const fresh = probeBoxArt(setId);
+    return setId in _boxLS ? Promise.resolve(_boxLS[setId]) : fresh;
+}
+// Pone en un elemento las variables de color de la caja (--bxc: color · --bxd: oscuro · --bxl: claro)
+function applyBoxColor(el, rgb) {
+    if (!el || !rgb) return;
+    const [r, g, b] = rgb, f = (k) => rgb.map(v => Math.round(v * k));
+    el.style.setProperty('--bxc', `rgb(${r},${g},${b})`);
+    el.style.setProperty('--bxd', `rgb(${f(0.42).join(',')})`);
+    el.style.setProperty('--bxm', `rgb(${f(0.8).join(',')})`);
+    el.style.setProperty('--bxl', `rgb(${rgb.map(v => Math.round(v + (255 - v) * 0.35)).join(',')})`);
+}
+// Espera la imagen de la caja sin «saltos» (como las portadas de los sobres)
+function withBoxArt(el, setId, apply) {
+    const run = art => { if (art) apply(art); el.classList.remove('art-pending'); };
+    const known = _boxMem.has(setId) ? _boxMem.get(setId) : (setId in _boxLS ? _boxLS[setId] : undefined);
+    if (known === null) return;
+    if (known && _imgOk.has(known.top)) { apply(known); return; }
+    el.classList.add('art-pending');
+    raceMs((async () => { const a = known || await boxArtFor(setId); if (!a) return null; await Promise.all([a.top, a.front, a.side].filter(Boolean).map(preloadImg)); return a; })(), ART_WAIT_MS + 500, null).then(run);
+}
 
 // Portada que debe usar el próximo sobre abierto (la del sobre que pulsaste en la caja)
 let forcedPackArt = null;
@@ -5267,6 +5338,18 @@ function build3DBox(set) {
         face('bx3d-bottom', false)
     );
     scene.appendChild(cube);
+    // Imagen real de la caja: la tapa arriba; frente y lados con su imagen o con el color de la tapa
+    withBoxArt(scene, set.id, art => {
+        scene.classList.add('has-art');
+        applyBoxColor(cube, art.color);
+        cube.style.setProperty('--bxart', `url("${art.top}")`);   // los lados sin imagen se fabrican con la tapa
+        const top = cube.querySelector('.bx3d-top');
+        top.innerHTML = '';
+        top.style.backgroundImage = `url("${art.top}")`;
+        const im = new Image(); im.onload = () => cube.style.setProperty('--bd', `${Math.round(Math.min(240, Math.max(120, 220 * im.naturalHeight / im.naturalWidth)))}px`); im.src = art.top;
+        if (art.front) { const f = cube.querySelector('.bx3d-front'); f.innerHTML = ''; f.style.backgroundImage = `url("${art.front}")`; f.classList.add('has-img'); }
+        if (art.side) ['.bx3d-right', '.bx3d-left'].forEach(q => { const f = cube.querySelector(q); f.innerHTML = ''; f.style.backgroundImage = `url("${art.side}")`; f.classList.add('has-img'); });
+    });
     const move = (x, y) => {
         const r = scene.getBoundingClientRect();
         const nx = (x - r.left) / r.width - 0.5, ny = (y - r.top) / r.height - 0.5;
@@ -5394,6 +5477,13 @@ function renderBoxView(box, opts = {}) {
     if (box.logo) { const img = document.createElement('img'); img.src = box.logo; img.alt = ''; lid.appendChild(img); }
     else lid.appendChild(mkEl('span', 'bx-lid-name', box.setName));
     const tray = mkEl('div', 'bx-tray');
+    // Tapa con la imagen real y el interior de la caja con su color
+    withBoxArt(crate, box.setId, art => {
+        crate.classList.add('has-art');
+        applyBoxColor(crate, art.color);
+        lid.innerHTML = '';
+        lid.style.backgroundImage = `url("${art.top}")`;
+    });
     box.packs.forEach((p, i) => {
         const b = mkEl('button', `bx-pack${p.opened ? ' is-open' : ''}${i === nextIdx ? ' is-next' : ''}`);
         b.type = 'button';

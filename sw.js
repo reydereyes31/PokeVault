@@ -1,7 +1,7 @@
 // Service worker de PokeVault: permite instalar la app y abrirla con mala conexión.
 // Estrategia "primero la red": siempre intenta la versión nueva y solo usa la copia
 // guardada si no hay conexión, así nunca se queda una versión vieja tras subir cambios.
-const CACHE = 'pokevault-1.47';   // misma versión que APP_VERSION en main.js
+const CACHE = 'pokevault-1.48';   // misma versión que APP_VERSION en main.js
 // Imágenes (portadas de sobres, cajas y clientes): se guardan aparte y NO se borran al
 // cambiar de versión. Se sirven al instante desde lo guardado y se revisan por detrás.
 const ASSETS = 'pokevault-assets';

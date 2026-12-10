@@ -1,0 +1,158 @@
+IMÁGENES DE LAS CAJAS (BOOSTER BOX) — PokeVault
+
+Mete aquí las imágenes de cada booster box con el CÓDIGO de la colección como nombre.
+Formato: .webp (recomendado) o .png. Solo están las colecciones que tenían caja en la realidad.
+
+  <código>.webp          → la TAPA (la cara de ARRIBA, la del dibujo grande). Es la única necesaria.
+  <código>-frente.webp   → opcional: la cara delantera (tira corta).
+  <código>-lado.webp     → opcional: el lateral (tira larga).
+
+Ejemplo Base Set: base1.webp (tapa) · base1-frente.webp · base1-lado.webp
+Las fotos, rectas (sin perspectiva) y recortadas justo por el borde de la caja, sin mesa ni sombras.
+Tapa: unos 800 x 600 px. Frente y lado: tiras de unos 800 x 220 px. Menos de 150 KB cada una.
+Si falta el frente o el lado, se pintan con el color de la tapa y el nombre de la colección.
+
+Colecciones con caja: 110
+
+NOMBRE DEL ARCHIVO (tapa)  COLECCIÓN                         AÑO
+----------------------------------------------------------------------
+
+== Mega Evolution ==
+me6.webp                   Delta Reign                       2026
+me5.webp                   Pitch Black                       2026
+me4.webp                   Chaos Rising                      2026
+me3.webp                   Perfect Order                     2026
+me2.webp                   Phantasmal Flames                 2025
+me1.webp                   Mega Evolution                    2025
+
+== Scarlet & Violet ==
+sv10.webp                  Destined Rivals                   2025
+sv9.webp                   Journey Together                  2025
+sv8.webp                   Surging Sparks                    2024
+sv7.webp                   Stellar Crown                     2024
+sv6.webp                   Twilight Masquerade               2024
+sv5.webp                   Temporal Forces                   2024
+sv4.webp                   Paradox Rift                      2023
+sv3.webp                   Obsidian Flames                   2023
+sv2.webp                   Paldea Evolved                    2023
+sv1.webp                   Scarlet & Violet                  2023
+
+== Sword & Shield ==
+swsh12.webp                Silver Tempest                    2022
+swsh11.webp                Lost Origin                       2022
+swsh10.webp                Astral Radiance                   2022
+swsh9.webp                 Brilliant Stars                   2022
+swsh8.webp                 Fusion Strike                     2021
+swsh7.webp                 Evolving Skies                    2021
+swsh6.webp                 Chilling Reign                    2021
+swsh5.webp                 Battle Styles                     2021
+swsh4.webp                 Vivid Voltage                     2020
+swsh3.webp                 Darkness Ablaze                   2020
+swsh2.webp                 Rebel Clash                       2020
+swsh1.webp                 Sword & Shield                    2020
+
+== Sun & Moon ==
+sm12.webp                  Cosmic Eclipse                    2019
+sm11.webp                  Unified Minds                     2019
+sm10.webp                  Unbroken Bonds                    2019
+sm9.webp                   Team Up                           2019
+sm8.webp                   Lost Thunder                      2018
+sm7.webp                   Celestial Storm                   2018
+sm6.webp                   Forbidden Light                   2018
+sm5.webp                   Ultra Prism                       2018
+sm4.webp                   Crimson Invasion                  2017
+sm3.webp                   Burning Shadows                   2017
+sm2.webp                   Guardians Rising                  2017
+sm1.webp                   Sun & Moon                        2017
+
+== XY ==
+xy12.webp                  Evolutions                        2016
+xy11.webp                  Steam Siege                       2016
+xy10.webp                  Fates Collide                     2016
+xy9.webp                   BREAKpoint                        2016
+xy8.webp                   BREAKthrough                      2015
+xy7.webp                   Ancient Origins                   2015
+xy6.webp                   Roaring Skies                     2015
+xy5.webp                   Primal Clash                      2015
+xy4.webp                   Phantom Forces                    2014
+xy3.webp                   Furious Fists                     2014
+xy2.webp                   Flashfire                         2014
+xy1.webp                   XY                                2014
+
+== Black & White ==
+bw11.webp                  Legendary Treasures               2013
+bw10.webp                  Plasma Blast                      2013
+bw9.webp                   Plasma Freeze                     2013
+bw8.webp                   Plasma Storm                      2013
+bw7.webp                   Boundaries Crossed                2012
+bw6.webp                   Dragons Exalted                   2012
+bw5.webp                   Dark Explorers                    2012
+bw4.webp                   Next Destinies                    2012
+bw3.webp                   Noble Victories                   2011
+bw2.webp                   Emerging Powers                   2011
+bw1.webp                   Black & White                     2011
+
+== HeartGold & SoulSilver ==
+col1.webp                  Call of Legends                   2011
+hgss4.webp                 HS—Triumphant                     2010
+hgss3.webp                 HS—Undaunted                      2010
+hgss2.webp                 HS—Unleashed                      2010
+hgss1.webp                 HeartGold & SoulSilver            2010
+
+== Platinum ==
+pl4.webp                   Arceus                            2009
+pl3.webp                   Supreme Victors                   2009
+pl2.webp                   Rising Rivals                     2009
+pl1.webp                   Platinum                          2009
+
+== Diamond & Pearl ==
+dp7.webp                   Stormfront                        2008
+dp6.webp                   Legends Awakened                  2008
+dp5.webp                   Majestic Dawn                     2008
+dp4.webp                   Great Encounters                  2008
+dp3.webp                   Secret Wonders                    2007
+dp2.webp                   Mysterious Treasures              2007
+dp1.webp                   Diamond & Pearl                   2007
+
+== EX ==
+ex16.webp                  Power Keepers                     2007
+ex15.webp                  Dragon Frontiers                  2006
+ex14.webp                  Crystal Guardians                 2006
+ex13.webp                  Holon Phantoms                    2006
+ex12.webp                  Legend Maker                      2006
+ex11.webp                  Delta Species                     2005
+ex10.webp                  Unseen Forces                     2005
+ex9.webp                   Emerald                           2005
+ex8.webp                   Deoxys                            2005
+ex7.webp                   Team Rocket Returns               2004
+ex6.webp                   FireRed & LeafGreen               2004
+ex5.webp                   Hidden Legends                    2004
+ex4.webp                   Team Magma vs Team Aqua           2004
+ex3.webp                   Dragon                            2003
+ex2.webp                   Sandstorm                         2003
+ex1.webp                   Ruby & Sapphire                   2003
+
+== E-Card ==
+ecard3.webp                Skyridge                          2003
+ecard2.webp                Aquapolis                         2003
+ecard1.webp                Expedition Base Set               2002
+
+== Other ==
+base6.webp                 Legendary Collection              2002
+
+== Neo ==
+neo4.webp                  Neo Destiny                       2002
+neo3.webp                  Neo Revelation                    2001
+neo2.webp                  Neo Discovery                     2001
+neo1.webp                  Neo Genesis                       2000
+
+== Gym ==
+gym2.webp                  Gym Challenge                     2000
+gym1.webp                  Gym Heroes                        2000
+
+== Base ==
+base5.webp                 Team Rocket                       2000
+base4.webp                 Base Set 2                        2000
+base3.webp                 Fossil                            1999
+base2.webp                 Jungle                            1999
+base1.webp                 Base                              1999
