@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.35';
+var APP_VERSION = '1.36';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -112,14 +112,16 @@ function packArtList(setId) {
     }
     return _packArtList.get(setId);
 }
+// Una portada al azar de la colección (o null si no hay)
+const pickPackArt = setId => (setId ? packArtList(setId).then(l => (l.length ? l[Math.floor(Math.random() * l.length)] : null)) : Promise.resolve(null));
 function addPackArt(el, setId) {
     if (!el || !setId) return;
-    packArtList(setId).then(list => {
-        if (!list.length) return;
+    pickPackArt(setId).then(url => {
+        if (!url) return;
         const im = new Image();
         im.className = 'pack-art';
         im.alt = '';
-        im.src = list[Math.floor(Math.random() * list.length)];
+        im.src = url;
         el.classList.add('has-art');
         el.prepend(im);
     });
@@ -1882,6 +1884,12 @@ function renderPack(pack, opts = {}) {
     }
     packBody.appendChild(el('div', 'pv-pack-cta', isTouch ? 'Toca para abrir' : 'Clic para abrir'));
     packEl.append(packTop, packBody);
+    // Portada real del sobre: la tira de arriba es el trozo de la foto que se arranca
+    pickPackArt(setInfo.id).then(url => {
+        if (!url) return;
+        packEl.style.setProperty('--art', `url("${url}")`);
+        packEl.classList.add('has-art');
+    });
     stage.appendChild(packEl);
     root.classList.add('pv-sealed');
 
