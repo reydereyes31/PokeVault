@@ -398,11 +398,21 @@ export function renderCloudBlock(el) {
             <div class="cloud-user">${s.user.photo ? `<img src="${esc(s.user.photo)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(s.user.name || 'Tu cuenta')}</b><small>${esc(s.user.email)}</small></div></div>
             <div class="cloud-status"><span class="cloud-dot ${dot}"></span><span>${esc(txt)}</span></div>
             <div class="cloud-actions">
+              <button type="button" class="cloud-out">Cerrar sesión</button>
               ${s.status === 'paused' ? '<button type="button" class="cloud-take">Jugar aquí</button>' : ''}
               ${['pending', 'error', 'offline'].includes(s.status) ? '<button type="button" class="cloud-save">Guardar ahora</button>' : ''}
-              <button type="button" class="cloud-out">Cerrar sesión</button>
             </div></div>`;
-        el.querySelector('.cloud-out').onclick = () => signOutCloud();
+        // Siempre se pregunta antes: el botón puede quedar bajo el dedo justo cuando termina de guardar
+        el.querySelector('.cloud-out').onclick = async () => {
+            const pending = lsGet(DIRTY_KEY) === '1';
+            const ok = hooks.ask ? await hooks.ask({
+                k: 'Partida en la nube', title: '¿Cerrar sesión?',
+                text: (pending ? 'Antes de salir se intentará guardar en la nube lo que falta. ' : '') +
+                    'Tu partida se queda en este dispositivo y en tu cuenta. Para volver a sincronizar tendrás que entrar otra vez con Google.',
+                ok: 'Sí, cerrar sesión', cancel: 'No, seguir conectado', danger: true,
+            }) : true;
+            if (ok) signOutCloud();
+        };
         el.querySelector('.cloud-save')?.addEventListener('click', () => forceSave());
         el.querySelector('.cloud-take')?.addEventListener('click', async () => { await claim(); await reconcile(); });
     };

@@ -4812,7 +4812,8 @@ header.shop-header .logros-btn svg { display: block; flex: 0 0 auto; }
 }
 
 /* ── La barra de colección (elegir colección, comprar y abrir, x5, x10) solo se ve en la Tienda ── */
-body:not(.on-store):not(.tour-open) header.shop-header .hdr-tools.controls { display: none !important; }
+/* La barra de colección ya no hace falta: la Tienda, el Mostrador y el ticket tienen sus propios botones */
+header.shop-header .hdr-tools.controls { display: none !important; }
 /* Auto-revelar: ahora vive en el Mostrador, como botón flotante */
 #auto-reveal-btn.counter-auto { display: none; }
 body.on-counter #auto-reveal-btn.counter-auto {

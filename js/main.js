@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.23';
+var APP_VERSION = '1.24';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4163,8 +4163,6 @@ const TOUR_KEY = 'pokesim_tour_done';
 const TOUR_STEPS = [
     { sel: ['#nav-store'], title: 'La Tienda',
       text: 'Aquí están todas las colecciones de Pokémon TCG. Búscalas por nombre o por era y compra sobres sueltos o una booster box de 36 sobres.' },
-    { sel: ['#current-set-chip', '#open-button', '#open-5-btn', '#open-10-btn'], title: 'Repetir rápido',
-      text: 'En la Tienda, esta barra te deja comprar otro sobre (o 5 o 10) de la colección elegida. Todos se abren en el Mostrador, que también tiene sus botones para abrir más.' },
     { sel: ['#wallet-display'], title: 'Tu caja',
       text: 'Es el dinero que tienes. Cada sobre lo resta; lo que valen tus cartas lo ves al abrirlas y puedes venderlas desde el álbum.' },
     { sel: ['#nav-counter', '#view-album-btn', '#view-shop-btn', '#history-btn'], title: 'Mostrador, Álbum, Trastienda y Tickets',
@@ -7285,4 +7283,4 @@ initLogros({
 document.getElementById('logros-btn')?.addEventListener('click', () => openLogros());
 
 // Partida en la nube (cuenta de Google)
-initCloud({ toast: showToast });
+initCloud({ toast: showToast, ask: pvAsk });
