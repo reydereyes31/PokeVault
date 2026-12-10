@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.25';
+var APP_VERSION = '1.26';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1176,8 +1176,8 @@ async function doOpenPacksInner(cantidad) {
         // Comprobamos el precio ACTUAL de las 11 cartas que han tocado antes de repartirlas.
         // El valor que se enseña en el tapete es el mismo que se guarda al voltear la carta.
         openBtn.innerText = "Comprobando precios...";
-        await refreshCardPrices(newPack);   // precio actual (Cardmarket/TCGplayer) de solo estas cartas
-        await ensurePrices(newPack);        // 2ª fuente (TCGdex) solo para las que sigan sin precio
+        // TCGdex (principal) y pokemontcg.io a la vez: así no se espera a la que va lenta
+        await Promise.all([refreshCardPrices(newPack), ensurePrices(newPack)]);
         openBtn.innerText = "Abriendo...";
         renderPack(newPack);
 
@@ -1205,8 +1205,7 @@ async function doOpenPacksInner(cantidad) {
         const packs = Array.from({ length: cantidad }, () => generatePack(cardsArray, setId));
         resumen.godPacks = packs.filter(p => p.isGodPack).length;
         openBtn.innerText = "Comprobando precios...";
-        await refreshCardPrices(packs.flat(), { timeoutMs: 10000 });
-        await ensurePrices(packs.flat(), { maxMs: 12000 });
+        await Promise.all([refreshCardPrices(packs.flat(), { timeoutMs: 10000 }), ensurePrices(packs.flat(), { maxMs: 12000 })]);
         openBtn.innerText = `Abriendo ${cantidad}...`;
 
         const ownedBefore = getInventoryData().owned_cards || {};
@@ -2231,7 +2230,12 @@ async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice, card
 
     try {
         let card, info;
-        try {
+        // 1) TCGdex: fuente principal (carta identificada por colección y número, precio del día)
+        const fresh = cardObj?.set ? await fetchTcgdexPrice(cardObj, { force: true }) : null;
+        if (fresh > 0) {
+            card = cardObj;
+            info = { price: fresh, source: 'tcgdex', estimated: false };
+        } else try {
             card = await fetchCardById(cardId);
             // 1) Cardmarket / TCGplayer vía pokemontcg.io  2) si no hay, TCGdex
             info = resolveCardPrice(card);
@@ -5316,8 +5320,7 @@ async function openBoxPack(id, idx) {
         pack.isGodPack = pk.god;
 
         boxLoading('Comprobando precios del sobre…');
-        await refreshCardPrices(pack);
-        await ensurePrices(pack);
+        await Promise.all([refreshCardPrices(pack), ensurePrices(pack)]);
         currentPackProfit = 0;
         openBtn.disabled = true;
         setMultiButtonsEnabled(false);
@@ -5370,8 +5373,7 @@ async function openAllBox(id) {
         const cards = await ensureBoxCards(box);
         const all = rem.flatMap(p => p.ids.map(i => cards.get(i)).filter(Boolean));
         boxLoading(`Comprobando precios de ${all.length} cartas…`);
-        await refreshCardPrices(all, { timeoutMs: 15000 });
-        await ensurePrices(all, { maxMs: 15000 });
+        await Promise.all([refreshCardPrices(all, { timeoutMs: 15000 }), ensurePrices(all, { maxMs: 15000 })]);
         let total = 0;
         rem.forEach(p => {
             const pc = p.ids.map(i => cards.get(i)).filter(Boolean);
@@ -7282,6 +7284,47 @@ function clFinish(id, { xp = 0, served = false, lost = false, text = '', mood = 
 
 clTick(true);
 setInterval(() => clTick(false), 30000);
+
+// Corrección única de precios guardados: cartas que se guardaron con un precio de Cardmarket mal
+// enlazado (p. ej. una común de 151 a 115 €). Se comparan con TCGdex y se bajan si estaban infladas.
+async function fixSavedPrices() {
+    const KEY = 'pokesim_px_fix_v1';
+    try { if (localStorage.getItem(KEY)) return; } catch (_) { return; }
+    const cards = new Map();
+    Object.keys(localStorage).forEach(k => {
+        if (!k.startsWith('set_cache_')) return;
+        try { (JSON.parse(localStorage.getItem(k)) || []).forEach(c => { if (c?.id) cards.set(c.id, c); }); } catch (_) {}
+    });
+    const data = getInventoryData();
+    const ids = new Set();
+    Object.entries(data.owned_cards || {}).forEach(([id, it]) => { if ((it?.lastPrice || 0) >= 3 && cards.has(id)) ids.add(id); });
+    (data.psa_cards || []).forEach(sl => { if ((sl?.basePrice || 0) >= 3 && cards.has(sl.cardId)) ids.add(sl.cardId); });
+    const fixes = new Map();
+    const list = [...ids];
+    let i = 0, failed = 0;
+    const worker = async () => {
+        while (i < list.length) {
+            const id = list[i++];
+            try {
+                const px = await fetchTcgdexPrice(cards.get(id), { force: true });
+                if (px > 0) fixes.set(id, px); else if (px == null) failed++;
+            } catch (_) { failed++; }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+    const inflated = (old, px) => old > px * 3 && old - px > 2;
+    const d = getInventoryData();
+    let n = 0;
+    fixes.forEach((px, id) => {
+        const it = d.owned_cards?.[id];
+        if (it && inflated(it.lastPrice || 0, px)) { it.lastPrice = px; n++; }
+        (d.psa_cards || []).forEach(sl => { if (sl.cardId === id && inflated(sl.basePrice || 0, px)) { sl.basePrice = px; n++; } });
+    });
+    if (n) { saveInventoryData(d); refreshUI(); showToast(`Precios revisados: ${n} carta${n !== 1 ? 's' : ''} tenía${n !== 1 ? 'n' : ''} un precio inflado y se ha${n !== 1 ? 'n' : ''} corregido`, 'info', 6000); }
+    // Si casi todo falló por red, se vuelve a intentar en la próxima visita
+    if (!list.length || failed < list.length / 2) { try { localStorage.setItem(KEY, String(Date.now())); } catch (_) {} }
+}
+setTimeout(() => { fixSavedPrices().catch(e => console.warn('fixSavedPrices', e)); }, 6000);
 
 // Libro de logros
 initLogros({

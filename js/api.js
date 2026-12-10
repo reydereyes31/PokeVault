@@ -210,13 +210,13 @@ export async function fetchCardById(cardId) {
 
 // ═══════════════════════════════════════════════════════════════════════
 //  Segunda fuente de precios: TCGdex (sin clave, con Cardmarket y TCGplayer)
-//  Se usa SOLO para cartas a las que pokemontcg.io no da precio.
+//  Es la fuente PRINCIPAL de precios (pokemontcg.io tiene precios parados y mal enlazados).
 //  Los IDs de set/carta no coinciden entre APIs, así que se empareja el set
 //  por nombre (y nº de cartas) y la carta por su número.
 // ═══════════════════════════════════════════════════════════════════════
 const TCGDEX_BASE         = 'https://api.tcgdex.net/v2/en';
 const PX_PREFIX           = 'pokesim_px_';
-const PX_TTL_MS           = 7 * 24 * 60 * 60 * 1000;
+const PX_TTL_MS           = 3 * 24 * 60 * 60 * 1000;   // TCGdex se actualiza a diario
 const PX_MISS_TTL_MS      = 6 * 60 * 60 * 1000;
 const TCGDEX_SETS_KEY     = 'pokesim_tcgdex_sets';
 const TCGDEX_SETS_TTL_MS  = 7 * 24 * 60 * 60 * 1000;
@@ -379,9 +379,8 @@ export function matchTcgdexCard(setCards, card) {
 export function pickTcgdexPrice(pricing) {
     const cm = pricing?.cardmarket;
     if (cm) {
-        const trends = [cm.trend, cm['trend-holo']].filter(isPos);
-        const others = [cm.avg30, cm['avg30-holo'], cm.avg, cm['avg-holo'], cm.low, cm['low-holo']].filter(isPos);
-        const p = trends.length ? Math.max(...trends) : (others.length ? Math.max(...others) : null);
+        // La versión normal (la que sale en el sobre) manda; la holo solo si no hay normal
+        const p = [cm.trend, cm.avg30, cm.avg, cm['trend-holo'], cm['avg30-holo'], cm['avg-holo'], cm.low, cm['low-holo']].find(isPos) || null;
         if (p) return { price: p, source: 'cardmarket' };
     }
     const tp = pricing?.tcgplayer;
@@ -399,9 +398,9 @@ export function pickTcgdexPrice(pricing) {
 }
 
 // Devuelve el precio (número) o null. Si lo encuentra lo deja en caché 7 días.
-export async function fetchTcgdexPrice(card) {
+export async function fetchTcgdexPrice(card, { force = false } = {}) {
     if (!card?.id || !card.set) return null;
-    if (recentlyMissed(card.id)) return null;
+    if (!force && recentlyMissed(card.id)) return null;
     try {
         const sets   = await getTcgdexSets();
         const target = matchTcgdexSet(sets, card.set);
@@ -423,8 +422,8 @@ export async function fetchTcgdexPrice(card) {
 
 // ═══════════════════════════════════════════════════════════════════════
 //  Resolución de precio de una carta
-//  Orden: Cardmarket (pokemontcg.io) → TCGplayer (pokemontcg.io)
-//         → TCGdex (caché) → estimación por rareza (marcada como estimada)
+//  Orden: TCGdex (caché) → pokemontcg.io con control de sentido común
+//         → estimación por rareza (marcada como estimada)
 // ═══════════════════════════════════════════════════════════════════════
 // Cartas "secretas" con número sin dígitos (p. ej. Mew R/G/B de 30th Celebration)
 // que pokemontcg.io etiqueta como "Common" aunque valen cientos o miles.
@@ -449,29 +448,44 @@ export function estimateByRarity(rarity, card = null) {
     return 3.00;                                    // rareza nueva/desconocida
 }
 
+// Precio de TCGplayer de pokemontcg.io: la versión normal/holo del sobre, no la más cara
+function ptcgTcgPrice(tcg) {
+    const pick = v => (v && typeof v === 'object') ? (isPos(v.market) ? v.market : (isPos(v.mid) ? v.mid : null)) : null;
+    for (const k of ['normal', 'holofoil', 'unlimitedHolofoil', '1stEditionHolofoil', 'unlimited', '1stEdition']) {
+        const p = pick(tcg?.[k]); if (p) return p;
+    }
+    const vals = Object.values(tcg || {}).map(pick).filter(Boolean);
+    return vals.length ? Math.min(...vals) : null;
+}
+const isLowRarity = r => /^(common|uncommon)$/i.test(String(r || '').trim());
+
+// Orden: 1) TCGdex (fuente principal: identifica la carta por colección y número, se actualiza a diario)
+//        2) pokemontcg.io (Cardmarket / TCGplayer) con control de sentido común
+//        3) estimación por rareza (marcada como estimada para que se busque en TCGdex)
 export function resolveCardPrice(card) {
-    const cm  = card?.cardmarket?.prices || {};
-    const tcg = card?.tcgplayer?.prices  || {};
-
-    // 1) Cardmarket (EUR)
-    const cmPrice = [cm.trendPrice, cm.averageSellPrice, cm.avg30, cm.avg7, cm.avg1, cm.lowPrice].find(isPos);
-    if (cmPrice) return { price: cmPrice, source: 'cardmarket', estimated: false };
-
-    // 2) TCGplayer (USD): la variante más cara
-    const tcgVals = [];
-    Object.values(tcg).forEach(v => {
-        if (v && typeof v === 'object') {
-            const m = isPos(v.market) ? v.market : (isPos(v.mid) ? v.mid : null);
-            if (m) tcgVals.push(m);
-        }
-    });
-    if (tcgVals.length) return { price: Math.max(...tcgVals), source: 'tcgplayer', estimated: false };
-
-    // 3) Segunda fuente ya consultada (TCGdex)
     const ext = card?.id ? getCachedExternalPrice(card.id) : null;
     if (ext) return { price: ext, source: 'tcgdex', estimated: false };
 
-    // 4) Estimación por rareza
+    const cm  = card?.cardmarket?.prices || {};
+    const cmP = [cm.trendPrice, cm.averageSellPrice, cm.avg30, cm.avg7, cm.avg1, cm.lowPrice].find(isPos) || null;
+    const tcP = ptcgTcgPrice(card?.tcgplayer?.prices);
+
+    let price = null, source = null;
+    if (cmP && tcP) {
+        // Si las dos fuentes no se parecen en nada (p. ej. 115 € frente a 0,29 $), una está
+        // enlazada a otro producto: nos quedamos con la más baja
+        const hi = Math.max(cmP, tcP), lo = Math.min(cmP, tcP);
+        if (hi / lo > 4 && hi - lo > 2) { price = lo; source = 'checked'; }
+        else { price = cmP; source = 'cardmarket'; }
+    } else if (cmP || tcP) {
+        price = cmP || tcP; source = cmP ? 'cardmarket' : 'tcgplayer';
+        // Una común a precio de joya con una sola fuente es sospechosa: se trata como estimada
+        if (price > 15 && isLowRarity(card?.rarity) && !isSpecialNumberCard(card)) {
+            return { price: estimateByRarity(card?.rarity, card), source: 'suspicious', estimated: true };
+        }
+    }
+    if (price) return { price, source, estimated: false };
+
     return { price: estimateByRarity(card?.rarity, card), source: 'estimate', estimated: true };
 }
 
@@ -481,13 +495,14 @@ export function getBestPrice(card) {
 
 // Consulta la segunda fuente para las cartas sin precio real (en paralelo, con tope de tiempo).
 // Nunca lanza: si algo falla, se queda con la estimación.
-export async function ensurePrices(cards, { maxMs = 10000, concurrency = 4 } = {}) {
+export async function ensurePrices(cards, { maxMs = 10000, concurrency = 6 } = {}) {
     try {
         const seen = new Set();
         const pending = (cards || []).filter(c => {
             if (!c || seen.has(c.id)) return false;
             seen.add(c.id);
-            return resolveCardPrice(c).estimated;
+            // TCGdex es la fuente principal: se pide para toda carta que no lo tenga reciente
+            return !getCachedExternalPrice(c.id) && !recentlyMissed(c.id);
         });
         if (pending.length === 0) return;
 
