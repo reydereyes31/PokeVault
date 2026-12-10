@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.16';
+var APP_VERSION = '1.17';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -906,24 +906,6 @@ function renderAlbum() {
             };
         }
 
-        // Contar cuántas slabs tienen intentos restantes
-        const slabsConIntentos = (data.psa_cards || []).filter(s => (s.attempts || 1) < 3 && s.grade < 10).length;
-
-        if (multiSelectMode === 'regrade') {
-            multiRegradeToggle.style.background = 'rgba(99,102,241,0.35)';
-            multiRegradeToggle.style.color = '#fff';
-            multiRegradeToggle.style.borderColor = '#6366f1';
-            multiRegradeToggle.innerText = '✕ Cancelar selección regrade';
-        } else {
-            multiRegradeToggle.style.background = 'rgba(99,102,241,0.15)';
-            multiRegradeToggle.style.color = '#a5b4fc';
-            multiRegradeToggle.style.borderColor = 'rgba(99,102,241,0.35)';
-            multiRegradeToggle.innerText = `🔄 Regrade múltiple (${slabsConIntentos} disponible${slabsConIntentos !== 1 ? 's' : ''})`;
-        }
-        // Deshabilitar si no hay slabs con intentos
-        multiRegradeToggle.disabled = slabsConIntentos === 0 && multiSelectMode !== 'regrade';
-        multiRegradeToggle.style.opacity = slabsConIntentos === 0 && multiSelectMode !== 'regrade' ? '0.4' : '1';
-
         const psaCards = [...(data.psa_cards || [])];
         const filterSetSelect = document.getElementById('psa-filter-set');
         const orderType = document.getElementById('psa-order').value;
@@ -992,6 +974,24 @@ function renderAlbum() {
         }
         const passGrade = s => psaGradeFilter === 'all' || (psaGradeFilter === 'low' ? s.grade <= 7 : s.grade === Number(psaGradeFilter));
         filteredPSA = filteredPSA.filter(passGrade);
+        // Contar cuántas slabs tienen intentos restantes (solo las que se ven: búsqueda, set y nota)
+        const slabsConIntentos = filteredPSA.filter(s => (s.attempts || 1) < 3 && s.grade < 10).length;
+
+        if (multiSelectMode === 'regrade') {
+            multiRegradeToggle.style.background = 'rgba(99,102,241,0.35)';
+            multiRegradeToggle.style.color = '#fff';
+            multiRegradeToggle.style.borderColor = '#6366f1';
+            multiRegradeToggle.innerText = '✕ Cancelar selección regrade';
+        } else {
+            multiRegradeToggle.style.background = 'rgba(99,102,241,0.15)';
+            multiRegradeToggle.style.color = '#a5b4fc';
+            multiRegradeToggle.style.borderColor = 'rgba(99,102,241,0.35)';
+            multiRegradeToggle.innerText = `🔄 Regrade múltiple (${slabsConIntentos} disponible${slabsConIntentos !== 1 ? 's' : ''})`;
+        }
+        // Deshabilitar si no hay slabs con intentos
+        multiRegradeToggle.disabled = slabsConIntentos === 0 && multiSelectMode !== 'regrade';
+        multiRegradeToggle.style.opacity = slabsConIntentos === 0 && multiSelectMode !== 'regrade' ? '0.4' : '1';
+
         ownedCount = filteredPSA.length;
         renderVitrine(filteredPSA, data, orderType);
 
@@ -2484,7 +2484,8 @@ function openZoom(card, price, canSell) {
         alignSelf: 'flex-start' // IMPORTANTE: Evita que el Flexbox padre lo estire
     });
 
-    document.querySelector('.modal-content').appendChild(modalPriceTag);
+    // La etiqueta verde suelta ya no se usa: el precio solo aparece dentro de la ficha de papel
+    if (canSell) document.querySelector('.modal-content').appendChild(modalPriceTag);
 
 
     // 2. Tools (Lápiz y Refresh)
