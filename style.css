@@ -863,10 +863,6 @@ footer span { color: var(--gold); font-weight: bold; }
         font-size: 0.75rem;
     }
 
-    /* Efectos 3D del modal en touch: lo desactivamos para evitar glitches */
-    #zoomed-card {
-        transform: none !important;
-    }
 
     /* Botones más grandes para dedos */
     button {
@@ -4964,3 +4960,15 @@ body.lg-lock #auto-reveal-btn.counter-auto, body.tour-open #auto-reveal-btn.coun
 .bxt-note { margin: 8px 0 12px; text-align: center; font: 700 20px 'Caveat', cursive; color: #6E5F47; }
 .bxt-actions .pr-btn-big { width: 100%; }
 .bxt-actions .bx-store { border-style: dashed !important; color: #6E5F47; }
+
+/* Girar la carta ampliada manteniendo pulsado */
+#zoomed-card { cursor: grab; }
+#zoomed-card.is-grab { cursor: grabbing; transition: none; }
+#zoomed-card.is-tilt-back { transition: transform .45s cubic-bezier(.3,1.4,.5,1); }
+.slab-3d { cursor: grab; }
+.slab-3d.is-grab { cursor: grabbing; transition: none !important; }
+.slab-3d.is-tilt-back { transition: transform .45s cubic-bezier(.3,1.4,.5,1) !important; }
+/* Ticket de caja: las 3 mejores se pueden ampliar */
+button.bxt-card { border: 0; background: none; padding: 0; cursor: zoom-in; font: inherit; color: inherit; text-transform: none; }
+button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
+.bxt-img { transition: transform .15s; }

@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.29';
+var APP_VERSION = '1.30';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -3529,11 +3529,43 @@ document.addEventListener('keydown', (e) => {
     modalOverlay.style.display = 'none';
     if (typeof removePSAParticles === 'function') removePSAParticles();
 });
-modalOverlay.addEventListener('mousemove', (e) => {
-    if (modalOverlay.style.display !== 'flex') return;
-    const xRotation = ((e.clientY / window.innerHeight) - 0.5) * -30;
-    const yRotation = ((e.clientX / window.innerWidth) - 0.5) * 30;
-    zoomedCard.style.transform = `rotateX(${xRotation}deg) rotateY(${yRotation}deg)`;
+// ── Girar una carta ampliada manteniendo pulsado (ratón o dedo) ──────
+// Se arrastra para inclinarla; al soltar vuelve sola a su sitio.
+function makeTiltable(el, apply, { maxY = 55, maxX = 28 } = {}) {
+    if (!el || el._tilt) return;
+    el._tilt = true;
+    el.style.touchAction = 'none';
+    let sx = 0, sy = 0, id = null;
+    const set = (rx, ry, smooth) => {
+        el.classList.toggle('is-tilt-back', !!smooth);
+        apply(rx, ry);
+    };
+    el.addEventListener('pointerdown', e => {
+        if (e.button != null && e.button !== 0) return;
+        id = e.pointerId; sx = e.clientX; sy = e.clientY;
+        try { el.setPointerCapture(id); } catch (_) {}
+        el.classList.add('is-grab');
+        set(0, 0, false);
+    });
+    el.addEventListener('pointermove', e => {
+        if (e.pointerId !== id) return;
+        const ry = Math.max(-maxY, Math.min(maxY, (e.clientX - sx) * 0.45));
+        const rx = Math.max(-maxX, Math.min(maxX, -(e.clientY - sy) * 0.35));
+        set(rx, ry, false);
+    });
+    const end = e => {
+        if (e.pointerId !== id) return;
+        id = null;
+        el.classList.remove('is-grab');
+        set(0, 0, true);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+}
+makeTiltable(zoomedCard, (rx, ry) => {
+    zoomedCard.style.transform = (rx || ry) ? `rotateX(${rx}deg) rotateY(${ry}deg)` : '';
+    zoomedCard.style.setProperty('--glitter-x', `${50 + ry}%`);
+    zoomedCard.style.setProperty('--glitter-y', `${50 - rx}%`);
 });
 
 setSelector.addEventListener('change', initSet);
@@ -5571,11 +5603,23 @@ function renderBoxTicket(box, opts = {}) {
     tk.appendChild(mkEl('h2', 'bxt-title', `${packs.length} sobres · ${cardsN} cartas`));
     if (bests.length) {
         const row = mkEl('div', 'bxt-best');
+        let known = null;
         bests.forEach((b, i) => {
-            const c = mkEl('div', `bxt-card${i === 0 ? ' is-top' : ''}`);
+            const c = mkEl('button', `bxt-card${i === 0 ? ' is-top' : ''}`);
+            c.type = 'button';
+            c.title = `Ver ${b.name} de cerca`;
             const img = mkEl('span', 'bxt-img');
             if (b.img) img.style.backgroundImage = `url('${b.img}')`;
             c.append(img, mkEl('small', null, b.name), mkEl('b', null, money2(b.price)));
+            // Zoom como en el álbum (con su ficha de papel: vender, PSA…)
+            c.onclick = () => {
+                known = known || slabCardIndex();
+                const full = known.get(b.id);
+                const large = b.img ? b.img.replace(/\.png$/, '_hires.png') : '';
+                const card = full || { id: b.id, name: b.name, number: String(b.id).split('-').pop(), set: { id: box.setId, name: box.setName }, images: { small: b.img || '', large: large || b.img || '' } };
+                const owned = (getInventoryData().owned_cards?.[b.id]?.quantity || 0) > 0;
+                openZoom(card, getInventoryData().owned_cards?.[b.id]?.lastPrice || b.price, owned);
+            };
             row.appendChild(c);
         });
         tk.appendChild(row);
@@ -6200,7 +6244,7 @@ function openSlabSheet(index) {
                 </div>
                 <div class="slab-glare"></div>
             </div>
-            <span class="slab-hint">${window.matchMedia('(pointer: coarse)').matches ? 'Desliza el dedo para girar el slab' : 'Mueve el ratón para girar el slab'}</span>
+            <span class="slab-hint">${window.matchMedia('(pointer: coarse)').matches ? 'Mantén el dedo y arrastra para girar el slab' : 'Mantén pulsado y arrastra para girar el slab'}</span>
         </div>
         <aside class="slab-panel" role="dialog" aria-label="Ficha del slab">
             <div class="slab-badges"><span class="slab-badge">PSA ${g} · ${gradeLabel(g)}</span><span class="slab-cert">CERT #${slab.certNumber || '—'}</span></div>
@@ -6247,8 +6291,15 @@ function openSlabSheet(index) {
         card3d.style.setProperty('--mx', `${nx * 100}%`);
         card3d.style.setProperty('--my', `${ny * 100}%`);
     };
-    ov.addEventListener('pointermove', e => move(e.clientX, e.clientY));
-    ov.addEventListener('pointerleave', () => ['--ry', '--rx', '--mx', '--my'].forEach(v => card3d.style.removeProperty(v)));
+    // Se inclina manteniendo pulsado y arrastrando (ratón o dedo); al soltar vuelve a su sitio
+    void move;
+    makeTiltable(card3d, (rx, ry) => {
+        if (!rx && !ry) { ['--ry', '--rx', '--mx', '--my'].forEach(v => card3d.style.removeProperty(v)); return; }
+        card3d.style.setProperty('--ry', `${-12 + ry}deg`);   // parte de la pose de reposo (−12°, 4°)
+        card3d.style.setProperty('--rx', `${4 + rx}deg`);
+        card3d.style.setProperty('--mx', `${50 + ry}%`);
+        card3d.style.setProperty('--my', `${50 - rx * 1.5}%`);
+    }, { maxY: 40, maxX: 25 });
 
     ov.addEventListener('click', e => { if (e.target === ov || e.target.classList.contains('slab-stage')) closeSlabSheet(); });
     ov.querySelector('.slab-close').onclick = closeSlabSheet;
