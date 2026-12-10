@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.42';
+var APP_VERSION = '1.43';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4121,37 +4121,9 @@ document.addEventListener('keydown', (e) => {
     if (flipNextCard) flipNextCard();
 });
 
-// Botón Auto-Reveal: se inyecta junto al botón de abrir sobre
-(function createAutoRevealButton() {
-    const btn = document.createElement('button');
-    btn.id = 'auto-reveal-btn';
-    btn.innerText = 'Auto: off';
-    btn.title = 'Activar/desactivar volteo automático de cartas';
-    btn.type = 'button';
-    btn.className = 'tool-btn';
-
-    btn.addEventListener('click', () => {
-        autoRevealActive = !autoRevealActive;
-
-        if (autoRevealActive) {
-            btn.innerText = 'Auto: on';
-            btn.classList.add('is-on');
-            // Si ya hay cartas en el tapete sin voltear, arrancamos ya
-            if (flipNextCard) flipNextCard();
-        } else {
-            btn.innerText = 'Auto: off';
-            btn.classList.remove('is-on');
-            if (autoRevealTimeout) {
-                clearTimeout(autoRevealTimeout);
-                autoRevealTimeout = null;
-            }
-        }
-    });
-
-    // Vive en el Mostrador (la barra de arriba solo se ve en la Tienda)
-    btn.classList.add('counter-auto');
-    document.body.appendChild(btn);
-})();
+// Botón «Auto» (volteo automático) retirado en la 1.43: para abrir rápido están x5, x10 y la caja
+// con «saltar». La lógica sigue en el código (autoRevealActive = false) por si vuelve en otro sitio.
+document.getElementById('auto-reveal-btn')?.remove();
 // ═══════════════════════════════════════════════════════════════════
 //  PANTALLA DE ESPERA DEL MOSTRADOR (estética "tienda de cartas")
 //  state: 'choose' (sin colección) · 'ready' (colección cargada) · 'saved' (tras guardar)
