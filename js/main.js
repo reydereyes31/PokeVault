@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.15';
+var APP_VERSION = '1.16';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -67,6 +67,7 @@ const getAlbumCards = () => {
 // «Ver más valiosas»: la Carpeta enseña tus 50 cartas más caras (de todas las colecciones)
 // en vez de la colección abierta, hasta que vuelvas a la colección o abras otra.
 let albumTop = false;
+let albumGlobal = null;   // { term, cards } — resultados de la búsqueda Mundial
 function topValuableCards() {
     const owned = getInventoryData().owned_cards || {};
     const byId = new Map();
@@ -80,12 +81,13 @@ function topValuableCards() {
         .sort((a, b) => (owned[b.id]?.lastPrice || 0) - (owned[a.id]?.lastPrice || 0))
         .slice(0, 50);
 }
-const getViewCards = () => (albumTop ? topValuableCards() : getAlbumCards());
+const getViewCards = () => (albumTop ? topValuableCards() : albumGlobal ? albumGlobal.cards : getAlbumCards());
+const inSpecialView = () => albumTop || !!albumGlobal;
 function syncValuableBtn() {
     const b = document.getElementById('view-valuable-btn');
     if (!b) return;
-    b.classList.toggle('is-on', albumTop);
-    b.textContent = albumTop ? '← Volver a la colección' : '⭐ Ver más valiosas';
+    b.classList.toggle('is-on', inSpecialView());
+    b.textContent = inSpecialView() ? '← Volver a la colección' : '⭐ Ver más valiosas';
 }
 let currentPackProfit = 0;
 let packHistory = []; // historial de los últimos sobres abiertos
@@ -123,6 +125,7 @@ globalSearchBtn.addEventListener('click', async () => {
     }
 
     albumTop = false;
+    albumGlobal = null;
     syncValuableBtn();
     document.getElementById('binder-wrap')?.remove();
     albumGrid.innerHTML = '<p class="global-search-hint" style="grid-column: 1/-1; text-align: center;">Buscando en todas las colecciones…</p>';
@@ -172,100 +175,16 @@ globalSearchBtn.addEventListener('click', async () => {
     }
 });
 
+// Resultados «Mundial»: se ven en la Carpeta como una colección más (Páginas o Cuadrícula,
+// selección para PSA, vender duplicados…) hasta que vuelvas a la colección.
 function renderGlobalResults(cards) {
-    // Resultados «Mundial»: siempre en rejilla, también desde la Carpeta o la Cámara PSA
-    albumGrid.classList.add('is-global');
-    const data = getInventoryData();
-    const inventory = data.owned_cards;
-    const psaCards  = data.psa_cards || [];
-    albumGrid.innerHTML = '';
-
-    collectionProgress.innerText = `Resultados encontrados: ${cards.length}`;
-
-    cards.forEach(card => {
-        const isOwned = inventory[card.id];  // entrada normal (puede ser null)
-
-        // Buscar todas las slabs PSA de esta carta y quedarnos con la de mejor nota
-        const psaSlabs = psaCards.filter(s => s.cardId === card.id);
-        const bestPSA  = psaSlabs.length
-            ? psaSlabs.reduce((best, s) => s.grade > best.grade ? s : best)
-            : null;
-
-        const hasAny = isOwned || bestPSA;
-        const slot = document.createElement('div');
-        slot.className = `album-card-slot ${hasAny ? 'owned' : 'missing'}`;
-
-        // ── Imagen (gris si no la tienes de ninguna forma) ──
-        const imgDiv = document.createElement('div');
-        imgDiv.className = 'album-card-img';
-        imgDiv.style.backgroundImage = `url('${card.images.small}')`;
-        if (!hasAny) imgDiv.style.filter = 'brightness(0.2) grayscale(1)';
-
-        // Contador de copias normales (esquina inferior derecha)
-        if (isOwned && isOwned.quantity > 0) {
-            const countBadge = document.createElement('div');
-            countBadge.className = 'card-count';
-            countBadge.innerText = `x${isOwned.quantity}`;
-            imgDiv.appendChild(countBadge);
-        }
-
-        // Etiqueta PSA (esquina superior derecha, solo si tiene alguna en PSA)
-        if (bestPSA) {
-            const psaBadge = document.createElement('div');
-            const isGem = bestPSA.grade === 10;
-            psaBadge.innerText = `PSA ${bestPSA.grade}`;
-            psaBadge.style.cssText = `
-                position: absolute;
-                top: 4px;
-                right: 4px;
-                background: ${isGem
-                    ? 'linear-gradient(45deg,#bf953f,#fcf6ba,#b38728)'
-                    : '#d10000'};
-                color: ${isGem ? '#000' : '#fff'};
-                font-size: 9px;
-                font-weight: bold;
-                padding: 2px 5px;
-                border-radius: 4px;
-                box-shadow: 0 1px 4px rgba(0,0,0,0.6);
-                z-index: 10;
-                white-space: nowrap;
-                letter-spacing: 0.5px;
-            `;
-            imgDiv.appendChild(psaBadge);
-        }
-
-        slot.appendChild(imgDiv);
-
-        // ── Info inferior ──
-        const infoDiv = document.createElement('div');
-        infoDiv.style.cssText = 'padding:5px; text-align:center;';
-        infoDiv.innerHTML = `
-            <div style="color:var(--gold);font-size:0.6rem;font-weight:bold;text-transform:uppercase;">
-                ${card.set.name}
-            </div>
-            <div style="font-size:0.75rem;color:${hasAny ? '#fff' : '#888'};">
-                ${card.name}
-            </div>
-            ${isOwned ? `
-                <div style="color:var(--success);font-size:0.75rem;font-weight:bold;">
-                    $${isOwned.lastPrice.toFixed(2)}
-                </div>
-            ` : ''}
-            ${bestPSA && !isOwned ? `
-                <div style="color:#d10000;font-size:0.7rem;font-weight:bold;">
-                    solo en PSA
-                </div>
-            ` : ''}
-        `;
-        slot.appendChild(infoDiv);
-
-        // Click: abre zoom solo si tiene copias normales en inventario
-        if (isOwned && isOwned.quantity > 0) {
-            slot.onclick = () => openZoom(card, isOwned.lastPrice, true);
-        }
-
-        albumGrid.appendChild(slot);
-    });
+    albumGlobal = { term: albumSearch.value.trim(), cards: cards || [] };
+    albumTop = false;
+    activeAlbum = 'normal';
+    binderSpread = 0;
+    multiSelectMode = null; selectedCardIds.clear();
+    document.getElementById('multi-grade-panel')?.remove();
+    renderAlbum();
 }
 
 // ── Volumen (se guarda en el navegador) ──
@@ -425,13 +344,14 @@ viewAlbumBtn.insertAdjacentElement('afterend', shopBtn);
 
 if (viewValuableBtn) {
     viewValuableBtn.addEventListener('click', () => {
-        if (albumTop) { exitTopView(); return; }
+        if (inSpecialView()) { exitTopView(); return; }
         renderTopValuableCards();
     });
 }
 function exitTopView() {
-    if (!albumTop) return;
+    if (!inSpecialView()) return;
     albumTop = false;
+    albumGlobal = null;
     multiSelectMode = null; selectedCardIds.clear();
     document.getElementById('multi-grade-panel')?.remove();
     binderSpread = 0;
@@ -607,7 +527,7 @@ function renderAlbum() {
     albumGrid.classList.remove('is-global');
     syncValuableBtn();
     // Sin colección cargada, la Carpeta no tiene nada que enseñar: vamos a la Estantería
-    if (activeAlbum === 'normal' && !albumTop && !getAlbumCards()) activeAlbum = 'shelf';
+    if (activeAlbum === 'normal' && !inSpecialView() && !getAlbumCards()) activeAlbum = 'shelf';
     syncAlbumTabs();
     if (activeAlbum === 'shelf') { renderShelf(); return; }
 
@@ -732,9 +652,9 @@ function renderAlbum() {
 
             if (totalDupes > 0) {
                 sellAllBtn.style.display = 'block';
-                sellAllBtn.innerText = `🗑 Vender ${totalDupes} duplicado${totalDupes > 1 ? 's' : ''} ${albumTop ? 'de las más valiosas' : 'del set'} (+$${totalValue.toFixed(2)})`;
+                sellAllBtn.innerText = `🗑 Vender ${totalDupes} duplicado${totalDupes > 1 ? 's' : ''} ${albumTop ? 'de las más valiosas' : albumGlobal ? 'de la búsqueda' : 'del set'} (+$${totalValue.toFixed(2)})`;
                 sellAllBtn.onclick = async () => {
-                    if (!(await pvAsk({ k: 'Álbum', title: 'Vender duplicados', text: `Vas a vender ${totalDupes} cartas duplicadas ${albumTop ? 'de tus 50 cartas más valiosas' : 'de esta colección'} por $${totalValue.toFixed(2)} en total. Se conserva 1 copia de cada carta.`, ok: `Vender por $${totalValue.toFixed(2)}`, cancel: 'No, dejarlas' }))) return;
+                    if (!(await pvAsk({ k: 'Álbum', title: 'Vender duplicados', text: `Vas a vender ${totalDupes} cartas duplicadas ${albumTop ? 'de tus 50 cartas más valiosas' : albumGlobal ? `de la búsqueda «${albumGlobal.term}»` : 'de esta colección'} por $${totalValue.toFixed(2)} en total. Se conserva 1 copia de cada carta.`, ok: `Vender por $${totalValue.toFixed(2)}`, cancel: 'No, dejarlas' }))) return;
                     const freshInv = getInventoryData();
                     allCardsForBtn.forEach(card => {
                         const entry = freshInv.owned_cards[card.id];
@@ -783,7 +703,7 @@ function renderAlbum() {
         let allCardsInSet = [...(getViewCards() || [])];
 
         // ── Ordenar ──────────────────────────────────────────────────────
-        allCardsInSet.sort((a, b) => {
+        if (!(albumGlobal && sortMode === 'number')) allCardsInSet.sort((a, b) => {
             const aItem = data.owned_cards[a.id];
             const bItem = data.owned_cards[b.id];
             switch (sortMode) {
@@ -808,7 +728,7 @@ function renderAlbum() {
         // ── Filtrar y renderizar ──────────────────────────────────────────
         allCardsInSet.forEach(card => {
             // En la carpeta la búsqueda no quita cartas: salta a su página y la resalta
-            if (!inBinder && !card.name.toLowerCase().includes(searchTerm)) return;
+            if (!inBinder && !albumGlobal && !card.name.toLowerCase().includes(searchTerm)) return;
 
             const item     = data.owned_cards[card.id];
             const hasInPSA = data.psa_cards && data.psa_cards.some(s => s.cardId === card.id);
@@ -845,10 +765,17 @@ function renderAlbum() {
                 slot.appendChild(badge);
                 place(slot, card);
             } else {
-                place(createMissingSlot(card), card);
+                const miss = createMissingSlot(card);
+                // En la búsqueda Mundial las cartas son de muchas colecciones: se dice de cuál
+                if (albumGlobal) {
+                    const lab = miss.querySelector('.album-card-info p');
+                    if (lab) lab.textContent = `${card.set?.name || ''} · #${card.number}`;
+                    miss.title = `${card.name} — ${card.set?.name || ''}`;
+                }
+                place(miss, card);
             }
         });
-        if (inBinder) renderBinder(binderSlots, searchTerm);
+        if (inBinder) renderBinder(binderSlots, albumGlobal ? '' : searchTerm);
 
         // Valor total del set (sumando lastPrice de todas las cartas poseídas)
         const setTotalValue = allCardsInSet.reduce((sum, card) => {
@@ -857,12 +784,15 @@ function renderAlbum() {
         }, 0);
         const pct = allCardsInSet.length > 0 ? Math.round((ownedCount / allCardsInSet.length) * 100) : 0;
 
-        const albumSet = albumTop ? { name: 'Tus 50 cartas más valiosas' } : (allCardsInSet[0]?.set || {});
+        const albumSet = albumTop ? { name: 'Tus 50 cartas más valiosas' }
+            : albumGlobal ? { name: `Mundial: «${albumGlobal.term}»` }
+            : (allCardsInSet[0]?.set || {});
         if (albumTop && !allCardsInSet.length) albumGrid.innerHTML = '<p class="placeholder-text">Aún no tienes cartas valiosas.</p>';
-        collectionProgress.innerHTML = albumTop ? `
+        if (albumGlobal && !allCardsInSet.length) albumGrid.innerHTML = '<p class="placeholder-text">No se ha encontrado ninguna carta con ese nombre.</p>';
+        collectionProgress.innerHTML = (albumTop || albumGlobal) ? `
             <div class="album-set-title"><span></span></div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:12px;flex-wrap:wrap;">
-                <span>${allCardsInSet.length} cartas · de todas tus colecciones</span>
+                <span>${albumTop ? `${allCardsInSet.length} cartas · de todas tus colecciones` : `${allCardsInSet.length} cartas encontradas · tienes ${ownedCount}`}</span>
                 <span style="color:var(--gold);font-weight:bold;">💰 $${setTotalValue.toFixed(2)}</span>
             </div>` : `
             <div class="album-set-title">${albumSet.images?.symbol ? `<img src="${albumSet.images.symbol}" alt="">` : ''}<span></span></div>
@@ -1296,6 +1226,7 @@ function createNormalSlot(card, item) {
 
 function renderTopValuableCards() {
     albumTop = true;
+    albumGlobal = null;
     activeAlbum = 'normal';
     binderSpread = 0;
     multiSelectMode = null; selectedCardIds.clear();
@@ -4782,6 +4713,7 @@ async function renderShelf() {
 
 async function openAlbumSet(setId) {
     albumTop = false;
+    albumGlobal = null;
     activeAlbum = 'normal';
     binderSpread = 0;
     // La colección del Expositor ya está cargada: no hace falta pedirla

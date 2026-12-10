@@ -4657,3 +4657,6 @@ header.shop-header .logros-btn svg { display: block; flex: 0 0 auto; }
 .pv-ask .game-back { background: transparent; color: #2A1E14; border: 2px solid #2A1E14; }
 /* «Ver más valiosas» activo: el botón pasa a ser «Volver a la colección» */
 #album-screen #view-valuable-btn.is-on { background: var(--gold, #C9A227); color: #1A120B; border-color: var(--gold, #C9A227); box-shadow: none; }
+
+/* Mundial en la carpeta: el hueco dice de qué colección es la carta */
+.binder-pocket .missing .album-card-info p { text-align: center; }
