@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.24';
+var APP_VERSION = '1.25';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2219,7 +2219,7 @@ function moveToSide(cardEl, index) {
     cardEl.style.transform = `translate(${xPos}px, ${yPos}px) scale(${scale}) rotate(${rotation}deg)`;
 }
 
-async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice) {
+async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice, cardObj = null) {
     console.log(`API: Actualizando precio para ${cardId}...`);
     modalPriceTag.innerText = "Buscando...";
     const refreshBtn = document.getElementById('refresh-price-btn');
@@ -2230,13 +2230,22 @@ async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice) {
     const backup = backupPrice || 0;
 
     try {
-        const card = await fetchCardById(cardId);
-
-        // 1) Cardmarket / TCGplayer vía pokemontcg.io  2) si no hay, TCGdex
-        let info = resolveCardPrice(card);
-        if (info.estimated) {
-            await fetchTcgdexPrice(card);
+        let card, info;
+        try {
+            card = await fetchCardById(cardId);
+            // 1) Cardmarket / TCGplayer vía pokemontcg.io  2) si no hay, TCGdex
             info = resolveCardPrice(card);
+            if (info.estimated) {
+                await fetchTcgdexPrice(card);
+                info = resolveCardPrice(card);
+            }
+        } catch (apiErr) {
+            // pokemontcg.io no responde: se pregunta directamente a TCGdex (otra base de datos con precios de Cardmarket)
+            if (!cardObj?.set) throw apiErr;
+            const px = await fetchTcgdexPrice(cardObj);
+            if (!(px > 0)) throw apiErr;
+            card = cardObj;
+            info = { price: px, source: 'tcgdex', estimated: false };
         }
 
         // Un precio real manda siempre. Una simple estimación nunca empeora el que ya tenías.
@@ -2258,13 +2267,14 @@ async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice) {
         }
 
         console.log(`Precio actualizado para ${cardId}: $${newPrice.toFixed(2)} (${info.source})`);
+        showToast(info.estimated ? `Sin precio de mercado: se queda en $${newPrice.toFixed(2)} (estimado)` : `Precio actualizado: $${newPrice.toFixed(2)}`, info.estimated ? 'info' : 'success', 3000);
 
     } catch (e) {
         console.error("Error actualizando precio:", e);
         // Si falla la red, mantenemos el precio que tenía
         modalPriceTag.innerText = `$${backup.toFixed(2)}`;
         modalPriceTag.style.color = "#ffeb3b"; // amarillo = dato viejo
-        showToast(`No se pudo actualizar: ${e.message}`, 'warning');
+        showToast('Las bases de datos de precios no responden ahora mismo. Se mantiene el último precio.', 'warning', 4000);
     } finally {
         if (refreshBtn) {
             refreshBtn.style.opacity = "1";
@@ -2375,7 +2385,7 @@ function openZoom(card, price, canSell, opts = {}) {
         const refreshBtn = document.createElement('button');
         refreshBtn.id = 'refresh-price-btn';
         refreshBtn.innerHTML = '↻';
-        refreshBtn.onclick = (e) => { e.stopPropagation(); updatePriceLive(card.id, modalPriceTag, sellBtn, currentPrice); };
+        refreshBtn.onclick = (e) => { e.stopPropagation(); updatePriceLive(card.id, modalPriceTag, sellBtn, currentPrice, card); };
         toolsContainer.appendChild(refreshBtn);
 
         // Botón de edición manual eliminado (opción D: precios automáticos)

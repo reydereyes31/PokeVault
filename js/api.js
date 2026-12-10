@@ -201,7 +201,8 @@ export async function fetchSetData(setId) {
 export async function fetchCardById(cardId) {
     const json = await fetchJsonWithRetry(
         `${BASE_URL}/cards/${encodeURIComponent(cardId)}`,
-        { headers: PTCG_HEADERS, timeoutMs: 20000, retries: 1 }
+        // pokemontcg.io falla a menudo a la primera (error 500 al azar): se insiste varias veces
+        { headers: PTCG_HEADERS, timeoutMs: 15000, retries: 4 }
     );
     if (!json?.data) throw new Error('La API no devolvió la carta');
     return json.data;
