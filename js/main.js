@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.28';
+var APP_VERSION = '1.29';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5200,6 +5200,7 @@ function renderBoxView(box, opts = {}) {
     packContainer.innerHTML = '';
     const opened = box.packs.filter(p => p.opened);
     const done = opened.length >= box.packs.length;
+    if (done) { renderBoxTicket(box, opts); return; }
     const nextIdx = box.packs.findIndex(p => !p.opened);
 
     const view = mkEl('div', 'bx-view');
@@ -5372,7 +5373,7 @@ async function openBoxPack(id, idx) {
                     const b = getBox(id);
                     if (!b) return;
                     b.packs[idx].value = value;
-                    b.packs[idx].best = { name: best.card.name, price: best.price, id: best.card.id };
+                    b.packs[idx].best = { name: best.card.name, price: best.price, id: best.card.id, img: best.card.images?.small || '' };
                     updateBox(b);
                     if (b.packs.every(p => p.opened)) { try { achEvent('box'); } catch (_) {} }
                     bumpBoxHistory(id, value);
@@ -5403,8 +5404,12 @@ async function openAllBox(id) {
     if (!box) return;
     const rem = box.packs.filter(p => !p.opened);
     if (!rem.length) return;
-    if (!(await pvAsk({ k: 'Caja', title: '¿Abrir todo?', text: `Se abren de golpe los ${rem.length} sobres que quedan en la caja.`, ok: `Abrir ${rem.length} sobres`, cancel: 'No' }))) return;
+    if (!(await pvAsk({ k: 'Caja', title: '¿Abrir todo?', text: `Se abren los ${rem.length} sobres que quedan en la caja, uno detrás de otro.`, ok: `Abrir ${rem.length} sobres`, cancel: 'No' }))) return;
     packOpenInProgress = true;
+    const ownedBefore = new Set(Object.entries(getInventoryData().owned_cards || {}).filter(([, it]) => (it?.quantity || 0) > 0).map(([k]) => k));
+    const revealIdx = rem.map(p => box.packs.indexOf(p));
+    const newIds = new Set();
+    let animate = false;
     try {
         const cards = await ensureBoxCards(box);
         const all = rem.flatMap(p => p.ids.map(i => cards.get(i)).filter(Boolean));
@@ -5417,8 +5422,9 @@ async function openAllBox(id) {
             pc.forEach(c => {
                 const price = getBestPrice(c);
                 v += price;
+                if (!ownedBefore.has(c.id)) newIds.add(c.id);
                 addCardToInventory(c.id, price);
-                if (!best || price > best.price) best = { name: c.name, price, id: c.id };
+                if (!best || price > best.price) best = { name: c.name, price, id: c.id, img: c.images?.small || '' };
             });
             p.opened = true;
             p.value = v;
@@ -5431,7 +5437,7 @@ async function openAllBox(id) {
         bumpBoxHistory(id, total);
         try { achEvent('box'); } catch (_) {}
         refreshUI();
-        if (rem.some(p => p.god)) { sfx.play('epic'); showToast('✦ ¡Ha salido un GOD PACK en la caja! ✦', 'gold', 5000); }
+        animate = true;
     } catch (e) {
         console.error(e);
         showToast(`❌ ${e.message || 'Error abriendo la caja'}`, 'warning');
@@ -5439,7 +5445,196 @@ async function openAllBox(id) {
         packOpenInProgress = false;
     }
     const b = getBox(id);
-    if (b) renderBoxView(b);
+    if (!b) return;
+    if (animate) await runBoxCalendar(b, revealIdx);
+    const b2 = getBox(id);
+    if (b2) renderBoxView(b2, { newCount: animate ? newIds.size : null });
+}
+
+// ── «Abrir todos»: calendario de 36 casillas que se destapan una a una ──
+var BOX_JOYA = 20, BOX_GOOD = 5;
+function runBoxCalendar(box, revealIdx) {
+    return new Promise(resolve => {
+        if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
+        flipNextCard = null;
+        packContainer.innerHTML = '';
+        let speed = 2;
+        try { speed = Number(localStorage.getItem('pokesim_box_speed')) || 2; } catch (_) {}
+        const reveal = new Set(revealIdx);
+        const view = mkEl('div', 'bxc-view');
+        const grid = mkEl('div', 'bxc-grid');
+        const tiles = box.packs.map((p, i) => {
+            const t = mkEl('div', 'bxc-tile');
+            t.appendChild(mkEl('span', 'bxc-back', String(i + 1)));
+            grid.appendChild(t);
+            return t;
+        });
+        const fill = (t, p, i) => {
+            const v = p.best?.price || 0;
+            t.classList.add('is-open');
+            if (v >= BOX_JOYA) t.classList.add('is-joya'); else if (v >= BOX_GOOD) t.classList.add('is-good');
+            if (p.god) t.classList.add('is-god');
+            t.innerHTML = '';
+            const img = mkEl('span', 'bxc-img');
+            if (p.best?.img) img.style.backgroundImage = `url('${p.best.img}')`;
+            const info = mkEl('span', 'bxc-info');
+            info.append(mkEl('small', null, `Nº ${i + 1}`), mkEl('b', null, p.best?.name || ''), mkEl('em', null, money2(v)));
+            t.append(img, info);
+            if (v >= BOX_JOYA) t.appendChild(mkEl('span', 'bxc-stamp', p.god ? 'God pack' : 'Joya'));
+        };
+        // Los sobres que ya estaban abiertos se ven destapados desde el principio
+        let sum = 0;
+        box.packs.forEach((p, i) => { if (!reveal.has(i) && p.opened) { fill(tiles[i], p, i); sum += p.value || 0; } });
+
+        const side = mkEl('aside', 'bxc-side');
+        side.appendChild(mkEl('span', 'pr-kicker', `Booster box · ${box.setName}`));
+        const title = mkEl('h2', 'bxc-title', '');
+        const vals = mkEl('div', 'bxc-vals');
+        const vGot = mkEl('div', 'bxc-val is-got'); vGot.append(mkEl('span', null, 'Valor sacado'), mkEl('b', null, money2(sum)));
+        const vBox = mkEl('div', 'bxc-val'); vBox.append(mkEl('span', null, 'Caja'), mkEl('b', null, money2(box.cost || 0)));
+        vals.append(vGot, vBox);
+        const legend = mkEl('div', 'bxc-legend');
+        legend.innerHTML = `<span class="bxc-leg-t">Leyenda</span>
+            <span><i></i>mejor carta de menos de $${BOX_GOOD}</span>
+            <span><i class="is-good"></i>de $${BOX_GOOD} a $${BOX_JOYA} (en verde)</span>
+            <span><i class="is-joya"></i>joya: más de $${BOX_JOYA}, brilla y se para un momento</span>`;
+        const ctl = mkEl('div', 'bxc-ctl');
+        ctl.appendChild(mkEl('span', null, 'Velocidad'));
+        const spBtns = [1, 2, 4].map(n => {
+            const b = mkEl('button', `bxc-sp${n === speed ? ' is-on' : ''}`, `×${n}`);
+            b.type = 'button';
+            b.onclick = () => { speed = n; try { localStorage.setItem('pokesim_box_speed', String(n)); } catch (_) {} spBtns.forEach(x => x.classList.toggle('is-on', x === b)); };
+            return b;
+        });
+        const skip = mkEl('button', 'bxc-skip', 'Saltar al final');
+        skip.type = 'button';
+        ctl.append(...spBtns, skip);
+        side.append(title, vals, legend, ctl);
+        view.append(grid, side);
+        packContainer.appendChild(view);
+
+        const order = [...revealIdx].sort((a, b) => a - b);
+        const total = box.packs.length;
+        let k = 0, timer = null, finished = false;
+        const setTitle = n => { title.textContent = `Sobre ${Math.min(n, total)} de ${total}`; };
+        setTitle(total - order.length);
+        const finish = () => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            order.slice(k).forEach(i => { fill(tiles[i], box.packs[i], i); sum += box.packs[i].value || 0; });
+            k = order.length;
+            vGot.querySelector('b').textContent = money2(sum);
+            setTitle(total);
+            if (box.packs.some(p => p.god)) { sfx.play('epic'); showToast('✦ ¡Ha salido un GOD PACK en la caja! ✦', 'gold', 5000); }
+            setTimeout(resolve, 900);
+        };
+        skip.onclick = finish;
+        const step = () => {
+            if (finished || !view.isConnected) { if (!finished) { finished = true; resolve(); } return; }
+            if (k >= order.length) { finish(); return; }
+            const i = order[k++];
+            const p = box.packs[i];
+            const t = tiles[i];
+            t.classList.add('is-flip');
+            setTimeout(() => {
+                fill(t, p, i);
+                sum += p.value || 0;
+                vGot.querySelector('b').textContent = money2(sum);
+                setTitle(total - order.length + k);
+                const v = p.best?.price || 0;
+                if (v >= BOX_JOYA) sfx.play('rare'); else if (speed < 4) sfx.play('flip');
+                if (t.scrollIntoView && window.matchMedia('(max-width: 760px)').matches) t.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                const wait = (v >= BOX_JOYA ? 1100 : 320) / speed;
+                timer = setTimeout(step, wait);
+            }, 160 / speed);
+        };
+        timer = setTimeout(step, 500);
+    });
+}
+
+// Ticket de caja: las 3 mejores, valor / pagado / neto y las mismas opciones que el ticket de un sobre
+function renderBoxTicket(box, opts = {}) {
+    packContainer.innerHTML = '';
+    const packs = box.packs;
+    const value = packs.reduce((a, p) => a + (p.value || 0), 0);
+    const net = value - (box.cost || 0);
+    const cardsN = packs.reduce((a, p) => a + (p.ids?.length || 11), 0);
+    const bests = packs.filter(p => p.best).map(p => p.best).sort((a, b) => b.price - a.price).slice(0, 3);
+    const joyas = packs.filter(p => (p.best?.price || 0) >= BOX_JOYA).length;
+    const gods = packs.filter(p => p.god).length;
+
+    const wrap = mkEl('div', 'bxt-wrap');
+    const tk = mkEl('div', 'bxt-ticket');
+    tk.appendChild(mkEl('span', 'bxt-stamp', 'Caja abierta'));
+    tk.appendChild(mkEl('span', 'bxt-kicker', `Ticket de caja · ${box.setName}`));
+    tk.appendChild(mkEl('h2', 'bxt-title', `${packs.length} sobres · ${cardsN} cartas`));
+    if (bests.length) {
+        const row = mkEl('div', 'bxt-best');
+        bests.forEach((b, i) => {
+            const c = mkEl('div', `bxt-card${i === 0 ? ' is-top' : ''}`);
+            const img = mkEl('span', 'bxt-img');
+            if (b.img) img.style.backgroundImage = `url('${b.img}')`;
+            c.append(img, mkEl('small', null, b.name), mkEl('b', null, money2(b.price)));
+            row.appendChild(c);
+        });
+        tk.appendChild(row);
+    }
+    const nums = mkEl('div', 'bxt-nums');
+    [['Valor', money2(value), ''], ['Pagado', money2(box.cost || 0), ''], ['Neto', `${net >= 0 ? '+' : '−'}${money2(Math.abs(net))}`, net >= 0 ? 'pos' : 'neg']].forEach(([l, v, cls]) => {
+        const d = mkEl('div'); d.append(mkEl('span', null, l), mkEl('b', cls, v)); nums.appendChild(d);
+    });
+    tk.appendChild(nums);
+    const bits = [];
+    if (gods) bits.push(gods > 1 ? `✦ ${gods} god packs` : '✦ god pack');
+    bits.push(joyas === 1 ? '1 joya' : `${joyas} joyas`);
+    if (opts.newCount != null) bits.push(opts.newCount === 1 ? '1 carta nueva para tu colección' : `${opts.newCount} cartas nuevas para tu colección`);
+    tk.appendChild(mkEl('p', 'bxt-note', bits.join(' · ')));
+
+    // Mismas opciones que el ticket de un sobre (de la misma colección)
+    const actions = mkEl('div', 'bx-actions bxt-actions');
+    const pc = (setSelector.value === box.setId && currentPackPrice) ? currentPackPrice : Math.round((box.packCost || 0) / (1 - BOX_DISCOUNT) * 100) / 100;
+    const withSet = fn => async () => {
+        if (packOpenInProgress) return;
+        if (setSelector.value !== box.setId || !currentSetData) {
+            setSelector.value = box.setId;
+            await initSet();
+        }
+        if (setSelector.value === box.setId && currentSetData) fn();
+        else showToast('No se pudo cargar la colección ahora mismo. Inténtalo de nuevo.', 'warning');
+    };
+    const one = mkEl('button', 'pr-btn pr-btn-big', `Abrir un sobre · ${money2(pc)}`);
+    one.type = 'button';
+    one.onclick = withSet(() => doOpenPacks(1));
+    const row = mkEl('div', 'pr-multi');
+    [5, 10].forEach(n => {
+        const b = mkEl('button', 'pr-btn-ghost', `${n} sobres · ${money2(pc * n)}`);
+        b.type = 'button';
+        b.onclick = withSet(() => doOpenPacks(n));
+        row.appendChild(b);
+    });
+    const again = mkEl('button', 'pr-btn-ghost bx-again', `Abrir otra caja · ${money2(box.cost || 0)}`);
+    again.type = 'button';
+    again.onclick = withSet(() => buyBox());
+    const row2 = mkEl('div', 'pr-multi');
+    const album = mkEl('button', 'pr-btn-ghost', 'Ver álbum');
+    album.type = 'button';
+    album.onclick = () => viewAlbumBtn.click();
+    const store = mkEl('button', 'pr-btn-ghost bx-store', '← Cambiar de colección');
+    store.type = 'button';
+    store.onclick = () => showStore(null);
+    row2.append(album, store);
+    actions.append(one, row, again, row2);
+    tk.appendChild(actions);
+    wrap.appendChild(tk);
+    packContainer.appendChild(wrap);
+
+    // Caja terminada: se quita de "pendientes" y se marca en el historial
+    const h = packHistory.find(e => e.boxId === box.id);
+    if (h && gods) h.godPack = true;
+    removeBox(box.id);
+    updateOpenButton();
+    setSelector.disabled = false;
 }
 
 // ═══════════════════════════════════════════════════════════════════
