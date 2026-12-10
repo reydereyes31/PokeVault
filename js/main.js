@@ -6,7 +6,7 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
 };
 
 import { getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
-import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
+import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
 import { updateWallet, addCardToInventory as invAddCard, getInventoryData, sellCard as invSellCard, saveInventoryData, gradeCard } from './inventory.js';
@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.26';
+var APP_VERSION = '1.27';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -874,6 +874,7 @@ function renderAlbum() {
         const passGrade = s => psaGradeFilter === 'all' || (psaGradeFilter === 'low' ? s.grade <= 7 : s.grade === Number(psaGradeFilter));
         filteredPSA = filteredPSA.filter(passGrade);
         renderPsaModes(filteredPSA);
+        setTimeout(() => autoRefreshSlabs().catch(() => {}), 400);
 
         ownedCount = filteredPSA.length;
         renderVitrine(filteredPSA, data, orderType);
@@ -3156,7 +3157,18 @@ function showMultiAuctionResults(results) {
 }
 
 // Catálogo del lote (antes de empezar): una fila por losa, estimaciones y total
-function openLotCatalog() {
+async function openLotCatalog() {
+    {
+        const d0 = getInventoryData();
+        const sel = [...selectedPSAIdxs].map(i => d0.psa_cards?.[i]).filter(Boolean);
+        if (sel.length) {
+            showToast('Comprobando el precio del día de cada losa…', 'info', 2500);
+            const idx = slabCardIndex();
+            let i = 0;
+            const worker = async () => { while (i < sel.length) await refreshSlabPrice(sel[i++], { force: true, index: idx }); };
+            await withTimeout(Promise.all(Array.from({ length: Math.min(4, sel.length) }, worker)), 8000);
+        }
+    }
     const data = getInventoryData();
     const order = [...selectedPSAIdxs].filter(i => data.psa_cards?.[i]);
     if (!order.length) return;
@@ -5976,7 +5988,8 @@ function openSlabSheet(index) {
             <h2 class="slab-name"></h2>
             <span class="slab-set"></span>
             <div class="slab-subs">${slab.subs.map(s => `<div class="slab-sub"><div><span>${s.label}</span><b>${s.value}</b></div><i><u style="width:${Math.round(s.value * 10)}%"></u></i></div>`).join('')}</div>
-            <div class="slab-value"><span>Valor estimado <small>($${slab.basePrice.toFixed(2)} × ${psaMult(g)})</small></span><b>$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>
+            <div class="slab-value"><span>Valor estimado <small class="slab-px-base">($${slab.basePrice.toFixed(2)} × ${psaMult(g)})</small></span><b class="slab-px-val">$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><button type="button" class="slab-px" title="Comprobar el precio del día" aria-label="Comprobar el precio del día">↻</button></div>
+            <span class="slab-px-date">${slab.pxAt ? `Precio comprobado el ${new Date(slab.pxAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : 'Precio del día en que se gradeó'}</span>
             <div class="slab-regrades"><span>Regradeos</span>${[1, 2].map(n => `<i class="${attempts - 1 >= n ? 'used' : ''}"></i>`).join('')}<small>${g >= 10 ? 'nota máxima, no hace falta' : attempts >= 3 ? 'sin regradeos' : `te ${3 - attempts === 1 ? 'queda 1' : 'quedan 2'}`}</small></div>
             <button type="button" class="slab-auction">Subastar carta</button>
             <button type="button" class="slab-regrade" ${canRegrade ? '' : 'disabled'}>${g >= 10 ? 'Regradear · no disponible en PSA 10' : attempts >= 3 ? 'Regradear · sin intentos' : 'Regradear · $15'}</button>
@@ -6020,11 +6033,100 @@ function openSlabSheet(index) {
 
     ov.addEventListener('click', e => { if (e.target === ov || e.target.classList.contains('slab-stage')) closeSlabSheet(); });
     ov.querySelector('.slab-close').onclick = closeSlabSheet;
-    ov.querySelector('.slab-auction').onclick = () => { closeSlabSheet(); openAuctionCatalog(index); };
+    ov.querySelector('.slab-px').onclick = async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        btn.disabled = true; btn.classList.add('is-spin');
+        const px = await refreshSlabPrice(slab, { force: true });
+        btn.disabled = false; btn.classList.remove('is-spin');
+        if (!(px > 0)) { showToast('No se pudo comprobar el precio ahora mismo. Se mantiene el anterior.', 'warning', 3500); return; }
+        const v = px * psaMult(g);
+        ov.querySelector('.slab-px-base').textContent = `($${px.toFixed(2)} × ${psaMult(g)})`;
+        ov.querySelector('.slab-px-val').textContent = `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        ov.querySelector('.slab-px-date').textContent = `Precio comprobado hoy`;
+        const diff = px - slab.basePrice;
+        showToast(Math.abs(diff) < 0.01 ? 'El precio sigue igual' : `Valor actualizado: $${v.toFixed(2)}`, Math.abs(diff) < 0.01 ? 'info' : 'success', 3000);
+        slab.basePrice = px;
+        refreshUI();
+        if (albumScreen.style.display === 'block' && activeAlbum === 'psa') renderAlbum();
+    };
+    ov.querySelector('.slab-auction').onclick = async () => {
+        closeSlabSheet();
+        // Antes de subastar se comprueba el precio del día (máx. 6 s; si no, el que hubiera)
+        showToast('Comprobando el precio del día…', 'info', 2000);
+        await withTimeout(refreshSlabPrice(slab, { force: true }), 6000);
+        openAuctionCatalog(index);
+    };
     ov.querySelector('.slab-regrade').onclick = () => { if (!canRegrade) return; closeSlabSheet(); openRegradeForm(index); };
     slabEsc = e => { if (e.key === 'Escape') closeSlabSheet(); };
     document.addEventListener('keydown', slabEsc);
     if (g >= 10) sfx.play('rare');
+}
+
+// ── Precio de las losas PSA al día (TCGdex) ───────────────────────────
+// El valor de una losa = precio de la carta × multiplicador de la nota. El precio de la carta
+// se pone al día (sube o baja) cada pocos días, con el botón ↻ y antes de subastar.
+var SLAB_PX_TTL = 3 * 24 * 60 * 60 * 1000;
+function slabCardIndex() {
+    const map = new Map();
+    Object.keys(localStorage).forEach(k => {
+        if (!k.startsWith('set_cache_')) return;
+        try { (JSON.parse(localStorage.getItem(k)) || []).forEach(c => { if (c?.id) map.set(c.id, c); }); } catch (_) {}
+    });
+    return map;
+}
+function slabCardRef(slab, index = null) {
+    const id = slab?.cardId;
+    if (!id) return null;
+    const known = (index || slabCardIndex()).get(id);
+    if (known?.set) return known;
+    const cd = slab.cardDetails || {};
+    const cut = String(id).lastIndexOf('-');
+    return { id, name: cd.name || '', number: cut > 0 ? String(id).slice(cut + 1) : '', rarity: cd.rarity, set: { id: cut > 0 ? String(id).slice(0, cut) : '', name: cd.setName || cd.set?.name || '' } };
+}
+const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+// Devuelve el precio nuevo de la carta (o null si no se pudo). force = sin mirar la fecha
+async function refreshSlabPrice(slab, { force = false, index = null } = {}) {
+    if (!slab) return null;
+    if (!force && slab.pxAt && Date.now() - slab.pxAt < SLAB_PX_TTL) return slab.basePrice;
+    const ref = slabCardRef(slab, index);
+    if (!ref?.set?.name && !ref?.set?.id) return null;
+    const cached = force ? null : getCachedExternalPrice(ref.id);
+    const px = cached || await fetchTcgdexPrice(ref, { force: true });
+    if (!(px > 0)) return null;
+    const d = getInventoryData();
+    const s2 = (d.psa_cards || []).find(x => x.cardId === slab.cardId && x.certNumber === slab.certNumber);
+    if (!s2) return null;
+    s2.basePrice = px;
+    s2.pxAt = Date.now();
+    saveInventoryData(d);
+    return px;
+}
+// Al entrar en la Cámara: pone al día las losas con precio de hace más de 3 días (en segundo plano)
+let slabAutoBusy = false;
+async function autoRefreshSlabs() {
+    if (slabAutoBusy) return;
+    try { if (Date.now() - Number(localStorage.getItem('pokesim_slab_px_ts') || 0) < 6 * 3600e3) return; } catch (_) {}
+    const slabs = (getInventoryData().psa_cards || []).filter(s => !s.pxAt || Date.now() - s.pxAt >= SLAB_PX_TTL);
+    if (!slabs.length) { try { localStorage.setItem('pokesim_slab_px_ts', String(Date.now())); } catch (_) {} return; }
+    slabAutoBusy = true;
+    const idx = slabCardIndex();
+    let i = 0, changed = 0, ok = 0;
+    const worker = async () => {
+        while (i < slabs.length) {
+            const sl = slabs[i++];
+            const before = sl.basePrice;
+            const px = await refreshSlabPrice(sl, { index: idx });
+            if (px > 0) { ok++; if (Math.abs(px - before) >= 0.01) changed++; }
+        }
+    };
+    try { await Promise.all(Array.from({ length: Math.min(3, slabs.length) }, worker)); } finally { slabAutoBusy = false; }
+    if (ok) { try { localStorage.setItem('pokesim_slab_px_ts', String(Date.now())); } catch (_) {} }
+    if (changed) {
+        refreshUI();
+        if (albumScreen.style.display === 'block' && activeAlbum === 'psa' && !multiSelectMode) renderAlbum();
+        showToast(`Precios de la Cámara al día: ${changed} losa${changed !== 1 ? 's' : ''} con valor nuevo`, 'info', 4000);
+    }
 }
 
 // ── Ficha de subasta (catálogo) ───────────────────────────────────────
