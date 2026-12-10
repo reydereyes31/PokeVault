@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.40';
+var APP_VERSION = '1.41';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5154,9 +5154,12 @@ async function renderProduct(setId) {
     const aside = mkEl('aside', 'pr-panel');
     aside.appendChild(mkEl('span', 'pr-kicker', [eraName(set.series), set.releaseDate?.slice(0, 4), total ? `${total} cartas` : null].filter(Boolean).join(' · ')));
     aside.appendChild(mkEl('h1', 'pr-title', set.name));
-    const progLine = mkEl('span', 'pr-prog', ownedCount ? `Tu colección: ${ownedCount}${total ? ` / ${total} (${Math.round(ownedCount / total * 100)} %)` : ''} · ` : 'Aún no tienes cartas de esta colección · ');
-    const folder = mkEl('button', 'pr-link', 'Ver carpeta');
+    const progLine = mkEl('div', 'pr-prog');
+    progLine.appendChild(mkEl('span', 'pr-prog-t', ownedCount ? `Tu colección: ${ownedCount}${total ? ` / ${total} (${Math.round(ownedCount / total * 100)} %)` : ''}` : 'Aún no tienes cartas de esta colección'));
+    // Etiqueta de papel «ver álbum →» (lleva al álbum de esta colección)
+    const folder = mkEl('button', 'pr-album-tag', 'ver álbum →');
     folder.type = 'button';
+    folder.setAttribute('aria-label', `Ver el álbum de ${set.name}`);
     folder.onclick = () => { viewAlbumBtn.click(); openAlbumSet(setId); };
     progLine.appendChild(folder);
     aside.appendChild(progLine);

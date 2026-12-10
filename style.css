@@ -5091,3 +5091,16 @@ button.bxt-card:hover .bxt-img { transform: translateY(-3px); }
     box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); transition: transform .12s, background .12s;
 }
 .pr-load .pr-load-link:hover { transform: translateY(-1px); background: #3A2A1C; }
+
+/* Ficha de colección: progreso a la izquierda y etiqueta de papel «ver álbum →» a la derecha */
+.pr-panel .pr-prog { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pr-prog-t { flex: 1 1 160px; }
+.pr-album-tag {
+    position: relative; flex: 0 0 auto; cursor: pointer;
+    padding: 4px 16px 5px 26px; background: #E9DCC0; border: 0; color: #2A1E14;
+    clip-path: polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 50%);
+    font-family: 'Caveat', cursive; font-weight: 700; font-size: 21px; line-height: 1.1; text-transform: none; letter-spacing: 0;
+    box-shadow: inset 0 0 0 1.5px #B9A27C; transform: rotate(-1.5deg); transition: transform .15s, background .15s;
+}
+.pr-album-tag::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #2A1E14; }
+.pr-album-tag:hover { background: #F3E3B5; transform: rotate(0deg) translateX(2px); }
