@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.63.4",
+    "date": "2026-12-11",
+    "notes": [
+      "Nuevo logo de PokeVault: en la cabecera, en la pantalla de inicio de sesión, en la pestaña del navegador y como icono de la app instalada"
+    ]
+  },
+  {
     "version": "1.63.3",
     "date": "2026-12-11",
     "notes": [
