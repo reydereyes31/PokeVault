@@ -5681,3 +5681,13 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .psa-lab .lab-regrade.is-black-hunt { border: 2px solid #C9A227; background: #111; color: #FFD54A; }
 .psa-lab .lab-regrade.is-black-hunt small { color: #C9A227; }
 .psa-lab .lab-regrade.is-black-hunt:hover:not(:disabled) { background: #1E1A10; }
+
+/* 1.58.2 · Regradeo en la cinta: sin etiqueta de nota; el resultado va en un papelito colgado */
+.psa-belt .belt-delta { bottom: auto; top: calc(100% + 18px); padding: 6px 12px 6px 12px; border-radius: 0; background: #FBF4E2; color: #6E6458;
+  font: 700 20px/1 Caveat, cursive; clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%, 0 8px);
+  filter: drop-shadow(0 4px 6px rgba(0,0,0,.45)); transform: translateX(-50%) rotate(-3deg); z-index: 3; }
+.psa-belt .belt-slab:has(.belt-delta)::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1.5px; height: 20px; background: #B89A5E; z-index: 3; }
+.psa-belt .belt-slab.is-up .belt-delta { background: #FBF4E2; color: #2F7A4E; }
+.psa-belt .belt-slab.is-same .belt-delta { color: #7A6F62; }
+.psa-belt .belt-delta.is-black, .psa-belt .belt-slab.is-up .belt-delta.is-black { background: #111; color: #FFD54A; }
+.psa-belt .belt-slab.is-same { filter: saturate(.75) brightness(.92); }

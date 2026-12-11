@@ -1,10 +1,11 @@
 {
-  "version": "1.58.1",
+  "version": "1.58.2",
   "date": "2026-12-11",
   "notes": [
-    "El PSA 10 Black Label ahora es súper exclusivo: sale 1 de cada 100.000 cartas gradeadas y vale ×50",
+    "El PSA 10 Black Label ahora es súper exclusivo: sale 1 de cada 100.000 cartas gradeadas (o regradeadas) y vale ×50",
     "Ya puedes regradear un PSA 10 para buscar el Black Label: 1 de cada 50.000 por intento (si no sale, sigue siendo PSA 10)",
+    "En «Regradear varias», los PSA 10 van en un lote aparte para buscar el Black Label",
     "Nuevo desplegable «Ver probabilidades de nota» al enviar cartas a PSA y al regradear",
-    "Al ampliar un slab en el álbum, el botón ahora dice «Regradear» o «Buscar Black Label» con los intentos que te quedan"
+    "En la cinta de regradeo, cada slab dice en un papelito si ha subido o se ha quedado igual"
   ]
 }
