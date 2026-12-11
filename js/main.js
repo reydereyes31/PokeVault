@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.58.2';
+var APP_VERSION = '1.59';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -69,7 +69,8 @@ const getAlbumCards = () => {
 // «Ver más valiosas»: la Carpeta enseña tus 50 cartas más caras (de todas las colecciones)
 // en vez de la colección abierta, hasta que vuelvas a la colección o abras otra.
 let albumTop = false;
-let albumShow = 'all';   // filtro de la carpeta: all | owned | missing | dupes
+let albumShow = 'all';
+let albumSort = 'number';   // orden de la cuadrícula: number | price-desc | price-asc | name | rarity   // filtro de la carpeta: all | owned | missing | dupes
 let albumGlobal = null;   // { term, cards } — resultados de la búsqueda Mundial
 function topValuableCards() {
     const owned = getInventoryData().owned_cards || {};
@@ -837,7 +838,7 @@ function renderAlbum() {
 
         // En la carpeta las cartas van siempre en su sitio (por número) y se ven todas
         const inBinder = albumMode === 'binder';
-        let sortMode = inBinder ? 'number' : (document.getElementById('nf-sort')?.value || 'number');
+        let sortMode = inBinder ? 'number' : albumSort;
         // Las más valiosas van siempre de la más cara a la más barata (salvo que elijas otro orden)
         if (albumTop && sortMode === 'number') sortMode = 'price-desc';
         const showMode = inBinder ? 'all' : albumShow;
@@ -869,9 +870,9 @@ function renderAlbum() {
             const bItem = data.owned_cards[b.id];
             switch (sortMode) {
                 case 'price-desc':
-                    return (bItem?.lastPrice || 0) - (aItem?.lastPrice || 0);
+                    return albumPriceOf(b, bItem) - albumPriceOf(a, aItem);
                 case 'price-asc':
-                    return (aItem?.lastPrice || 0) - (bItem?.lastPrice || 0);
+                    return albumPriceOf(a, aItem) - albumPriceOf(b, bItem);
                 case 'rarity':
                     return rarityRank(b.rarity) - rarityRank(a.rarity);
                 case 'name':
@@ -1211,6 +1212,7 @@ function createMissingSlot(card) {
         <div class="album-card-img" style="background-image: url('${card.images.small}'); filter: brightness(0.3) grayscale(1);"></div>
         <div class="album-card-info">
             <p style="color: #666; font-size: 12px;">#${card.number}</p>
+            ${albumPriceTag(albumPriceOf(card, null), true)}
         </div>
     `;
     return slot;
@@ -1231,9 +1233,7 @@ function createNormalSlot(card, item) {
         </div>
         <div class="album-card-info" style="text-align:center;padding:5px;">
             <p style="font-size:0.7rem;margin:0;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${card.name}</p>
-            <p style="font-size:0.8rem;margin:2px 0;color:var(--success);font-weight:bold;">
-                $${item.lastPrice.toFixed(2)}
-            </p>
+            ${albumPriceTag(item.lastPrice, false)}
             ${dupes >= 1 ? `
             <button class="sell-dupes-btn"
                 data-card-id="${card.id}"
@@ -4617,6 +4617,8 @@ function syncAlbumSide() {
         sel.querySelector('span').textContent = picking ? 'Dejar de seleccionar' : 'Seleccionar cartas';
     }
     const show = albumMode === 'binder' ? 'all' : albumShow;
+    const sortSel = document.getElementById('alb-sort');
+    if (sortSel) sortSel.value = albumMode === 'binder' ? 'number' : albumSort;
     document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.classList.toggle('is-on', c.dataset.show === show));
     renderSelBar();
 }
@@ -4657,6 +4659,21 @@ document.getElementById('alb-select-btn')?.addEventListener('click', () => {
     renderAlbum();
 });
 document.getElementById('alb-cur')?.addEventListener('click', () => { activeAlbum = 'shelf'; renderAlbum(); });
+document.getElementById('alb-sort')?.addEventListener('change', e => {
+    albumSort = e.target.value;
+    if (albumSort !== 'number' && albumMode === 'binder') setAlbumMode('grid');
+    else renderAlbum();
+});
+// Precio de una carta en el álbum: el tuyo si la tienes; si no, el de mercado
+function albumPriceOf(card, item) {
+    if (item && item.quantity > 0 && item.lastPrice) return item.lastPrice;
+    try { return getBestPrice(card) || 0; } catch (_) { return 0; }
+}
+// Etiquetita de papel con el precio (en gris si aún no tienes la carta)
+function albumPriceTag(price, missing) {
+    if (!(price > 0)) return '';
+    return `<span class="alb-ptag${missing ? ' is-missing' : ''}" title="${missing ? 'Precio de mercado (aún no la tienes)' : 'Precio de mercado'}">$${price.toFixed(2)}</span>`;
+}
 document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.addEventListener('click', () => {
     albumShow = c.dataset.show;
     if (albumShow !== 'all' && albumMode === 'binder') setAlbumMode('grid');
@@ -4665,7 +4682,7 @@ document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.addEventList
 
 function setAlbumMode(mode) {
     albumMode = mode;
-    if (mode === 'binder') albumShow = 'all';
+    if (mode === 'binder') { albumShow = 'all'; albumSort = 'number'; }
     try { localStorage.setItem('pokesim_album_mode', mode); } catch (e) {}
     if (mode === 'grid') document.getElementById('binder-wrap')?.remove();
     renderAlbum();
@@ -8416,7 +8433,7 @@ function verNewer(a, b) {
     return false;
 }
 let updInfo = null;
-const updBusy = () => !!document.querySelector('.psa-lab, .psa-belt, .pv-open, .bxc-view, .mo:not(.is-done), .upd-ov');
+const updBusy = () => !!document.querySelector('.psa-lab, .psa-belt, .pv-open, .bxc-view, .mo:not(.is-done)');
 async function checkForUpdate() {
     if (document.hidden) return;
     try {
@@ -8425,6 +8442,11 @@ async function checkForUpdate() {
         const j = await r.json();
         if (!j?.version || !verNewer(j.version, APP_VERSION)) return;
         updInfo = j;
+        // Si ya había un aviso (o la etiquetita) de una versión anterior, se cambia por el de la nueva
+        const openOv = document.querySelector('.upd-ov');
+        if (openOv) { if (openOv.dataset.v !== j.version) { openOv.remove(); showUpdateNotice(); } return; }
+        const oldMini = document.querySelector('.upd-mini');
+        if (oldMini && oldMini.dataset.v !== j.version) oldMini.remove();
         let seen = null;
         try { seen = sessionStorage.getItem('pv_upd_ok'); } catch (_) {}
         if (seen === j.version) { showUpdateMini(); return; }
@@ -8437,6 +8459,7 @@ function showUpdateNotice() {
     document.querySelector('.upd-mini')?.remove();
     const ov = document.createElement('div');
     ov.className = 'upd-ov';
+    ov.dataset.v = updInfo.version;
     const notes = (updInfo.notes || []).map(n => `<li>${escapeHtml(n)}</li>`).join('');
     ov.innerHTML = `<i class="upd-cord" aria-hidden="true"></i>
         <div class="upd-tag" role="dialog" aria-modal="true" aria-labelledby="upd-t">
@@ -8466,6 +8489,7 @@ function showUpdateMini() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'upd-mini';
+    b.dataset.v = updInfo.version;
     b.title = 'Ver las novedades';
     b.innerHTML = `v${escapeHtml(updInfo.version)} lista · <u>recarga la página</u>`;
     b.onclick = showUpdateNotice;

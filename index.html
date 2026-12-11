@@ -25,7 +25,7 @@
                 <img class="brand-icon" src="icons/icon-192.png" alt="" width="34" height="34">
                 <span class="brand-name">PokeVault</span>
                 <span class="brand-sub">Tienda de cartas</span>
-                <span id="app-version" class="app-version" data-version="1.58.2" title="Versión de PokeVault">v1.58.2</span>
+                <span id="app-version" class="app-version" data-version="1.59" title="Versión de PokeVault">v1.59</span>
             </div>
             <nav class="hdr-nav" aria-label="Secciones">
                 <button type="button" id="nav-store" class="nav-link is-active">Tienda</button>
@@ -103,6 +103,13 @@
                             <button type="button" class="alb-chip" data-show="missing">Me faltan</button>
                             <button type="button" class="alb-chip" data-show="dupes">Repetidas</button>
                         </div>
+                        <label class="alb-sort-l" title="Ordenar las cartas"><span>Orden</span><select id="alb-sort" aria-label="Ordenar las cartas">
+                            <option value="number">Nº de carta</option>
+                            <option value="price-desc">Precio: mayor a menor</option>
+                            <option value="price-asc">Precio: menor a mayor</option>
+                            <option value="name">Nombre A-Z</option>
+                            <option value="rarity">Rareza</option>
+                        </select></label>
                         <label class="alb-search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><input type="text" id="album-search" placeholder="Buscar aquí…" aria-label="Buscar en esta colección"></label>
                         <div class="album-modes" aria-label="Cómo ver la carpeta">
                             <button type="button" id="btn-mode-binder" class="album-mode is-active" title="Páginas"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8v15H3zM13 5h8v15h-8z"/></svg></button>

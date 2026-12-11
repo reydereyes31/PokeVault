@@ -5691,3 +5691,30 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .psa-belt .belt-slab.is-same .belt-delta { color: #7A6F62; }
 .psa-belt .belt-delta.is-black, .psa-belt .belt-slab.is-up .belt-delta.is-black { background: #111; color: #FFD54A; }
 .psa-belt .belt-slab.is-same { filter: saturate(.75) brightness(.92); }
+
+/* ── 1.59 · Orden de la carpeta + precio en etiquetita de papel ── */
+#album-screen #normal-filters { display: none !important; }
+.alb-sort-l { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 12px; border: 1.5px solid #5A4430; border-radius: 16px; color: #A8957A;
+  font-family: var(--shop-narrow), 'Archivo Narrow', sans-serif; font-weight: 700; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+#album-screen .alb-sort-l select { height: 28px; padding: 0 6px; border: 0; background: transparent; color: #F3E3B5; font: 700 12px Archivo, sans-serif; cursor: pointer; }
+#album-screen .alb-sort-l select option { background: #1E150E; color: #F3E3B5; }
+
+.alb-ptag { position: relative; display: inline-block; margin: 3px 0 0; padding: 2px 6px 2px 13px; background: #FBF4E2; color: #2A1E14;
+  font: 800 11px/1.25 Archivo, sans-serif; letter-spacing: .2px; white-space: nowrap;
+  clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+.alb-ptag::before { content: ''; position: absolute; left: 6px; top: 50%; width: 3.5px; height: 3.5px; margin-top: -1.75px; border-radius: 50%; background: #2A1E14; }
+.alb-ptag.is-missing { background: #CFC8BA; color: #3A3530; }
+.alb-ptag.is-missing::before { background: #3A3530; }
+/* En la carpeta: abajo a la izquierda, donde iba el precio verde */
+.binder-pocket .album-card-info .alb-ptag { margin: 0; pointer-events: none; }
+.binder-pocket .missing .album-card-info { left: 0; right: 0; top: 0; bottom: 0; transform: none; }
+.binder-pocket .missing .album-card-info p { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; }
+.binder-pocket .missing .album-card-info .alb-ptag { position: absolute; left: 4px; bottom: 4px; }
+/* En la cuadrícula */
+#album-grid .album-card-slot.missing .album-card-info { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+/* 1.59 · Móvil: el trato de la Trastienda sube por encima de la tabla de carteles de abajo */
+@media (max-width: 760px) {
+  body.has-signs .tr-deal-wrap { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  body.has-signs .tr-deal { max-height: calc(100vh - 170px - env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 170px - env(safe-area-inset-bottom, 0px)); }
+}
