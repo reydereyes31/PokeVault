@@ -5249,3 +5249,76 @@ header.shop-header .logros-btn { position: relative; }
 @keyframes lg-claim-pulse { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(-4deg) scale(1.06); } }
 .lg-claim-all { margin: 0 6px; padding: 5px 12px; border: 2px solid #C9A227; border-radius: 3px; background: #2A1E14; color: #F3E3B5;
   font: 800 12px var(--shop-narrow, 'Archivo Narrow', sans-serif); letter-spacing: 1px; text-transform: uppercase; cursor: pointer; box-shadow: none; min-height: 0; }
+
+/* ══════════════════════════════════════════════════════════════
+   MENÚ PRINCIPAL · carteles de madera colgados (opción B)
+   ══════════════════════════════════════════════════════════════ */
+body.has-signs header.shop-header .hdr-nav { gap: 12px; align-items: flex-start; align-self: stretch; }
+body.has-signs header.shop-header .nav-link {
+    position: relative; display: flex; flex-direction: column; align-items: center;
+    padding: 0 !important; border: 0 !important; background: none !important; margin-top: -2px;
+}
+body.has-signs .sign-ropes { display: flex; gap: 52px; height: 12px; }
+body.has-signs .sign-ropes::before, body.has-signs .sign-ropes::after { content: ''; width: 2px; height: 100%; background: #8A6D2E; }
+body.has-signs .sign {
+    display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px;
+    border-radius: 5px; border: 2px solid #3B2516;
+    background: repeating-linear-gradient(90deg, #5E3B20 0 26px, #553519 26px 28px);
+    color: #E2CFA8; font-family: var(--shop-narrow); font-weight: 800; font-size: 13.5px; letter-spacing: 1.3px; text-transform: uppercase; white-space: nowrap;
+    box-shadow: 0 8px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    transform: rotate(var(--tilt, 0deg)); transform-origin: 50% -12px; transition: transform .25s ease, background .2s, color .2s, border-color .2s;
+}
+body.has-signs .nav-link:hover .sign { transform: rotate(calc(var(--tilt, 0deg) * -1.6)); color: #FFF1C7; }
+body.has-signs .nav-link.is-active .sign {
+    background: repeating-linear-gradient(90deg, #8A5A30 0 26px, #7E522B 26px 28px);
+    border-color: #E8C766; color: #FFF1C7;
+}
+body.has-signs .sign-ico { flex: 0 0 auto; }
+body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
+
+/* ── Móvil: la tabla de madera va abajo, como una app ── */
+@media (max-width: 760px) {
+    body.has-signs { padding-bottom: 74px; }
+    body.has-signs header.shop-header .hdr-nav {
+        position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 900; order: 0 !important;
+        display: flex; gap: 3px !important; margin: 0 !important; padding: 6px 5px calc(6px + env(safe-area-inset-bottom)) !important;
+        flex-basis: auto !important; overflow: visible !important; justify-content: space-between;
+        background: repeating-linear-gradient(90deg, #5E3B20 0 40px, #553519 40px 42px);
+        border-top: 3px solid #3B2516; box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.5);
+    }
+    body.has-signs header.shop-header .nav-link { flex: 1 1 0; min-width: 0; margin: 0; }
+    body.has-signs .sign-ropes { display: none; }
+    body.has-signs .sign {
+        width: 100%; box-sizing: border-box; flex-direction: column; gap: 3px; padding: 6px 2px;
+        background: transparent; border: 1.5px solid transparent; box-shadow: none; transform: none !important;
+        font-size: 8.5px; letter-spacing: .4px; color: #F0E0BC;
+    }
+    body.has-signs .sign-ico { width: 21px; height: 21px; }
+    body.has-signs .sign-t { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    body.has-signs .nav-link.is-active .sign { background: #7E522B; border-color: #E8C766; }
+    body.has-signs header.shop-header .nav-link .cl-badge { top: -2px; right: calc(50% - 22px); }
+}
+@media (min-width: 761px) and (max-width: 1500px) {
+    body.has-signs header.shop-header .hdr-nav { gap: 8px; }
+    body.has-signs .sign { font-size: 12px; padding: 6px 10px; gap: 6px; letter-spacing: 1px; }
+    body.has-signs .sign-ico { width: 16px; height: 16px; }
+    body.has-signs .sign-ropes { gap: 44px; }
+}
+@media (min-width: 761px) and (max-width: 1250px) {
+    body.has-signs header.shop-header .hdr-nav { gap: 5px; }
+    body.has-signs .sign { font-size: 11px; padding: 5px 8px; gap: 5px; letter-spacing: .6px; }
+    body.has-signs .sign-ropes { gap: 36px; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+    body.has-signs .sign-t { display: none; }
+    body.has-signs .sign { padding: 7px 10px; }
+    body.has-signs .sign-ico { width: 19px; height: 19px; }
+    body.has-signs .sign-ropes { gap: 22px; }
+}
+@media (max-width: 760px) {
+    body.has-signs .sign { font-size: 8px; letter-spacing: .1px; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+    body.has-signs header.shop-header .hdr-nav { justify-content: center; gap: 10px; padding-bottom: 6px; }
+}

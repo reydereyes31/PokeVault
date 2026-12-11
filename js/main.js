@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.51';
+var APP_VERSION = '1.52';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -7835,6 +7835,28 @@ clientsBtn.type = 'button';
 clientsBtn.innerHTML = 'Ventanilla <span class="cl-badge" hidden>0</span>';
 clientsBtn.addEventListener('click', () => showClients());
 (document.getElementById('nav-counter') || viewAlbumBtn).insertAdjacentElement('afterend', clientsBtn);
+
+// ── Menú principal: carteles de madera colgados (en móvil, tabla de madera abajo) ──
+const NAV_SIGNS = {
+    'nav-store':      { t: 'Tienda',       i: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7"/><path d="M10 20v-4h4v4"/>' },
+    'nav-counter':    { t: 'Mostrador',    i: '<rect x="3" y="11" width="18" height="4" rx="1"/><path d="M5 15v5M19 15v5"/><rect x="8" y="4" width="5" height="7" rx="1"/><path d="M14 6l3 1-1.5 4"/>' },
+    'nav-clients':    { t: 'Ventanilla',   i: '<path d="M4 20V8a8 8 0 0 1 16 0v12"/><path d="M2 20h20"/><path d="M12 3v5"/><circle cx="12" cy="13" r="2.5"/>' },
+    'view-album-btn': { t: 'Mi colección', i: '<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><rect x="8" y="6" width="3.5" height="5" rx=".5"/><rect x="13" y="6" width="3.5" height="5" rx=".5"/>' },
+    'view-shop-btn':  { t: 'Trastienda',   i: '<path d="M3 4h18"/><path d="M5 4c0 6 2 10 7 16"/><path d="M19 4c0 6-2 10-7 16"/><path d="M9 9c1 1 2 1.5 3 1.5S14 10 15 9"/>' },
+};
+function decorateNav() {
+    const tilts = [-1.5, 1, -0.6, 1.3, -1, 1.5];
+    document.querySelectorAll('.hdr-nav .nav-link').forEach((b, k) => {
+        const d = NAV_SIGNS[b.id];
+        if (!d || b.querySelector('.sign')) return;
+        const badge = b.querySelector('.cl-badge');
+        b.innerHTML = `<span class="sign-ropes" aria-hidden="true"></span><span class="sign" style="--tilt:${tilts[k % tilts.length]}deg"><svg class="sign-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d.i}</svg><span class="sign-t">${d.t}</span></span>`;
+        if (badge) b.appendChild(badge);
+        b.setAttribute('aria-label', d.t);
+    });
+    document.body.classList.add('has-signs');
+}
+decorateNav();
 
 function showClients(mode = 'tablon', id = null) {
     setActiveNav('nav-clients');
