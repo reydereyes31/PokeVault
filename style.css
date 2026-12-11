@@ -5661,3 +5661,11 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .lab-stamp { right: 16px; bottom: 14px; }
 .album-card-slot.psa-slab.is-black .psa-grade-value { background: transparent !important; box-shadow: none !important; }
 .upd-mini, .upd-mini u { text-transform: none !important; letter-spacing: 0 !important; }
+
+/* 1.58 · «Ver probabilidades de nota» en el albarán de PSA y en el regradeo */
+.ship-form .ship-odds { margin: 2px 0 4px; font-size: 13px; }
+.ship-odds .idle-odds-row.is-black b { color: #111; }
+.ship-odds .idle-odds-row.is-black span { font-weight: 700; }
+.ship-odds .idle-odds-row.is-black span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: #111; box-shadow: 0 0 0 1.5px #C9A227; vertical-align: -1px; }
+.ship-odds .idle-odds-row.is-g10 b { color: #9A7412; }
+.ship-odds-note { margin: 6px 0 0; font-size: 12px; color: #8A7A60; }

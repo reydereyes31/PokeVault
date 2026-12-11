@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.57';
+var APP_VERSION = '1.58';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1131,7 +1131,7 @@ function createPSASlot(card, slab, index) {
         </div>
     `;
     
-    const hasAttemptsLeft = (slab.attempts || 1) < 3 && slab.grade < 10;
+    const hasAttemptsLeft = canRegradeSlab(slab);
     // Insignia pequeña con los regradeos que quedan (no sale si no queda ninguno o es PSA 10)
     if (hasAttemptsLeft && multiSelectMode !== 'auction') {
         const left = 3 - (slab.attempts || 1);
@@ -2763,7 +2763,7 @@ window._legacyZoomPSA = function(card, slab, index) {
                 <b style="font-size: 1.6rem; letter-spacing: 1px;">PSA ${slab.grade}</b>
             </div>
 
-            ${slab.attempts < 3 && slab.grade < 10 ? `
+            ${canRegradeSlab(slab) ? `
                 <button onclick="event.stopPropagation(); handleRegradePSA(${index})" 
                     style="position: absolute; right: 10px; background: white; border: none; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
                     🔄
@@ -3560,7 +3560,7 @@ function renderPsaModes(visible) {
     document.getElementById('multi-regrade-toggle')?.remove();
     const data = getInventoryData();
     const slabs = data.psa_cards || [];
-    const regradable = visible.filter(s => (s.attempts || 1) < 3 && s.grade < 10).length;
+    const regradable = visible.filter(canRegradeSlab).length;
     const mode = multiSelectMode === 'auction' || multiSelectMode === 'regrade' ? multiSelectMode : null;
     const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const HAMMER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m14 4 6 6M11 7l6 6M12.5 5.5l-4 4 6 6 4-4zM9.5 12.5 3 19"/><path d="M13 21h8"/></svg>';
@@ -3606,7 +3606,7 @@ function updateMultiRegradePanel() {
 
 function executeMultiRegrade() {
     const data0 = getInventoryData();
-    const idxs = [...selectedRegradeIdxs].filter(i => data0.psa_cards[i] && (data0.psa_cards[i].attempts || 1) < 3);
+    const idxs = [...selectedRegradeIdxs].filter(i => canRegradeSlab(data0.psa_cards[i]));
     if (!idxs.length) return;
     const total = idxs.length * GRADE_FEE;
     document.querySelector('.ship-overlay')?.remove();
@@ -3629,6 +3629,9 @@ function executeMultiRegrade() {
         list.appendChild(sp);
     });
     if (idxs.length > 8) list.appendChild(Object.assign(document.createElement('span'), { textContent: `… y ${idxs.length - 8} más` }));
+    const allTens = idxs.every(i => data0.psa_cards[i].grade >= 10);
+    if (allTens) ov.querySelector('.ship-block').innerHTML = `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>siguen en PSA 10</b></div><div class="ship-row"><span>Intentos</span><b>se gasta 1 por slab</b></div>`;
+    ov.querySelector('.ship-actions').before(gradeOddsBox(allTens ? 'regrade10' : 'regrade'));
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
     ov.querySelector('.ship-cancel').onclick = () => ov.remove();
@@ -3652,26 +3655,14 @@ function runMultiRegrade(idxs) {
 
     idxs.forEach(idx => {
         const slab = data.psa_cards[idx];
-        if (!slab || (slab.attempts || 1) >= 3) return;
+        if (!canRegradeSlab(slab)) return;
 
         // Cobrar y consumir intento
         data.wallet   -= 15;
         slab.attempts  = (slab.attempts || 1) + 1;
 
         // Generar nueva nota (mismo algoritmo que el regrade individual)
-        const rand = Math.random() * 100;
-        let newGrade;
-        if      (rand > 90) newGrade = 10;
-        else if (rand > 70) newGrade = 9;
-        else if (rand > 40) newGrade = 8;
-        else newGrade = Math.floor(Math.random() * 7) + 1;
-
-        const improved = newGrade > slab.grade;
-        const oldGrade = slab.grade;
-        if (improved) slab.grade = newGrade;
-
-        if (improved) { slab.subs = makeSubs(slab.grade); slab.black = isBlackSubs(slab.grade, slab.subs); }
-        else if (!slab.subs) slab.subs = makeSubs(slab.grade, { noBlack: true });
+        const { oldGrade, improved } = applyRegrade(slab);
         results.push({
             black: !!slab.black,
             name: slab.cardDetails.name,
@@ -6173,8 +6164,45 @@ function psaMult(g) {
     return 0.3;
 }
 // PSA 10 «Black Label»: las cuatro subnotas son 10. Etiqueta negra y vale ×20 en vez de ×10.
-var BLACK_MULT = 20;
-var BLACK_CHANCE = 0.15;   // de cada PSA 10, cuántos salen con las cuatro subnotas en 10
+var BLACK_MULT = 50;
+// Súper exclusivo: 1 de cada 100.000 cartas gradeadas. Como un 5 % salen PSA 10,
+// dentro de los PSA 10 es 1 de cada 5.000.
+var BLACK_CHANCE = 1 / 5000;
+var BLACK_FROM_REGRADE10 = 1 / 50000;   // regradear un PSA 10 normal para buscar el Black Label
+var canRegradeSlab = s => !!s && (s.attempts || 1) < 3 && !(s.grade >= 10 && s.black);
+// Un intento de regradeo sobre el slab (cobro e intento van aparte). Solo cambia si mejora.
+function applyRegrade(s) {
+    const oldGrade = s.grade;
+    let improved = false;
+    if (s.grade >= 10) {
+        if (Math.random() < BLACK_FROM_REGRADE10) {
+            s.black = true;
+            s.subs = SUB_LABELS.map(label => ({ label, value: 10 }));
+            improved = true;
+        } else if (!s.subs) s.subs = makeSubs(10, { noBlack: true });
+    } else {
+        const rand = Math.random() * 100;
+        const rolled = rand > 90 ? 10 : rand > 70 ? 9 : rand > 40 ? 8 : Math.floor(Math.random() * 7) + 1;
+        if (rolled > oldGrade) {
+            s.grade = rolled; s.subs = makeSubs(rolled); s.black = isBlackSubs(rolled, s.subs);
+            improved = true;
+        } else if (!s.subs) s.subs = makeSubs(oldGrade, { noBlack: true });
+    }
+    return { oldGrade, improved };
+}
+// Desplegable «Ver probabilidades de nota» (al enviar a PSA y al regradear)
+function gradeOddsBox(kind) {
+    const rows = kind === 'regrade10'
+        ? [['PSA 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 50.000', 'is-black'], ['Se queda en PSA 10', 'no baja nunca', 'el resto', '']]
+        : kind === 'regrade'
+        ? [['PSA 10 · Black Label', '×' + BLACK_MULT, '1 de cada 50.000', 'is-black'], ['PSA 10', '×10', '10 %', 'is-g10'], ['PSA 9', '×3', '20 %', ''], ['PSA 8', '×1.5', '30 %', ''], ['PSA 7 a 1', 'cada una ≈ 5,7 %', '40 %', '']]
+        : [['PSA 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['PSA 10', '×10', '5 % · 1 de cada 20', 'is-g10'], ['PSA 9', '×3', '15 %', ''], ['PSA 8', '×1.5', '30 %', ''], ['PSA 7 a 1', 'cada una ≈ 7 %', '50 %', '']];
+    const note = kind === 'grade' ? '' : `<p class="ship-odds-note">${kind === 'regrade10' ? 'Si no sale, el slab se queda como está: PSA 10.' : 'Solo cambia si sube de nota; si sale igual o peor, se queda como está.'}</p>`;
+    const d = document.createElement('details');
+    d.className = 'idle-odds ship-odds';
+    d.innerHTML = `<summary>Ver probabilidades de nota</summary><div class="idle-odds-list">${rows.map(([a, b, c, cls]) => `<div class="idle-odds-row ${cls}"><span>${a}<small> · ${b}</small></span><b>${c}</b></div>`).join('')}</div>${note}`;
+    return d;
+}
 var isBlackSubs = (g, subs) => g >= 10 && Array.isArray(subs) && subs.length === 4 && subs.every(x => Number(x.value) === 10);
 function slabMult(s) { return s && s.black && s.grade >= 10 ? BLACK_MULT : psaMult(s?.grade); }
 var gradeLabel = g => (g >= 10 ? 'GEM MT' : g === 9 ? 'MINT' : g === 8 ? 'NM-MT' : g === 7 ? 'NM' : g === 6 ? 'EX-MT' : g === 5 ? 'EX' : g === 4 ? 'VG-EX' : 'GOOD');
@@ -6244,6 +6272,7 @@ function openShipForm(cards, opts = {}) {
         <div class="ship-row big"><span class="js-fee-label"></span><b class="js-fee"></b></div>
         <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar al laboratorio</button></div>
         <span class="ship-note">${anyMulti ? 'Elige cuántas copias de cada carta quieres enviar · ' : 'Se envía 1 copia · '}la nota sale de 4 subnotas</span>`;
+    form.querySelector('.ship-actions').before(gradeOddsBox('grade'));
     ov.appendChild(form);
     document.body.appendChild(ov);
 
@@ -6398,7 +6427,7 @@ function runGradeLab(card, opts = {}) {
         q('.lab-label-grade small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
         q('.lab-stamp b').textContent = `PSA ${g}`;
         q('.lab-stamp small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
-        headline(regrade ? (regrade.improved ? '¡Ha subido de nota!' : 'Se queda igual') : black ? '¡Black Label!' : g >= 10 ? '¡Gem Mint!' : '¡Ya tiene nota!');
+        headline(regrade ? (black && regrade.improved ? '¡Black Label!' : regrade.improved ? '¡Ha subido de nota!' : 'Se queda igual') : black ? '¡Black Label!' : g >= 10 ? '¡Gem Mint!' : '¡Ya tiene nota!');
         q('.lab-skip').hidden = true;
         if (black) { sfx.play('epic'); sparkBurst(q('.lab-scene'), 60, ['#FFE066', '#FFCB05', '#FFFFFF', '#1A1A1A']); }
         else if (g >= 10) { sfx.play('epic'); sparkBurst(q('.lab-scene'), 40, ['#FFE066', '#FFCB05', '#FFFFFF']); }
@@ -6409,13 +6438,13 @@ function runGradeLab(card, opts = {}) {
         const price = result.price || 0;
         const res = q('.lab-result');
         let title;
-        if (regrade) title = regrade.improved ? `¡Sube a PSA ${g}!` : `Se mantiene en PSA ${g}`;
+        if (regrade) title = black && regrade.improved ? 'PSA 10 · Black Label' : regrade.improved ? `¡Sube a PSA ${g}!` : `Se mantiene en PSA ${g}`;
         else title = black ? 'PSA 10 · Black Label' : g >= 10 ? '¡PSA 10!' : `PSA ${g}`;
         const mult = black ? BLACK_MULT : psaMult(g);
         res.innerHTML = `
             <span class="lab-title">${title}</span>
             <span class="lab-value">valía $${price.toFixed(2)} → ahora <b>$${(price * mult).toFixed(2)}</b></span>
-            ${black ? `<span class="lab-note">Las cuatro subnotas en 10: vale ×${BLACK_MULT} en vez de ×10</span>` : ''}
+            ${black && (!regrade || regrade.improved) ? `<span class="lab-note">Las cuatro subnotas en 10: vale ×${BLACK_MULT} en vez de ×10 · sale 1 de cada 100.000</span>` : ''}
             ${regrade ? `<span class="lab-note">${regrade.attemptsLeft === 1 ? 'Te queda 1 regradeo' : regrade.attemptsLeft ? `Te quedan ${regrade.attemptsLeft} regradeos` : 'Ya no quedan regradeos'}</span>` : ''}
             <div class="lab-actions"><button type="button" class="lab-vault"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><rect x="7" y="4" width="10" height="3"/><rect x="7.5" y="9" width="9" height="10.5" rx="1"/></svg>Ver en la Cámara</button><button type="button" class="lab-again">${regrade ? 'Cerrar' : 'Gradear otra'}</button></div>`;
         res.hidden = false;
@@ -6425,7 +6454,7 @@ function runGradeLab(card, opts = {}) {
         const list = getInventoryData().psa_cards || [];
         const sIdx = cert ? list.findIndex(x => x.certNumber === cert) : -1;
         const slabNow = list[sIdx];
-        if (slabNow && slabNow.grade < 10 && (slabNow.attempts || 1) < 3) {
+        if (canRegradeSlab(slabNow)) {
             const left = 3 - (slabNow.attempts || 1);
             const wallet = getInventoryData().wallet;
             const rg = document.createElement('button');
@@ -6503,7 +6532,7 @@ function showConveyor(results, opts = {}) {
         const el = document.createElement('div');
         el.className = `belt-slab ${hidden ? '' : gradeTier(r.grade)}${!hidden && r.black ? ' is-black' : ''}${!hidden && regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
         const shown = hidden ? (regrade ? r.oldGrade : '?') : r.grade;
-        el.innerHTML = `<div class="belt-label"><span></span><b>${shown}</b></div><div class="belt-img" style="background-image:url('${r.card.images?.small || ''}')"></div>${regrade && !hidden ? `<i class="belt-delta">${r.improved ? `▲ ${r.oldGrade} → ${r.grade}` : `= ${r.grade}`}</i>` : ''}${hidden ? '' : beltTag(r)}`;
+        el.innerHTML = `<div class="belt-label"><span></span><b>${shown}</b></div><div class="belt-img" style="background-image:url('${r.card.images?.small || ''}')"></div>${regrade && !hidden ? `<i class="belt-delta">${r.improved ? (r.oldGrade >= 10 ? '★ Black Label' : `▲ ${r.oldGrade} → ${r.grade}`) : `= ${r.grade}`}</i>` : ''}${hidden ? '' : beltTag(r)}`;
         el.querySelector('.belt-label span').textContent = r.card.name.toUpperCase();
         return el;
     };
@@ -6529,7 +6558,7 @@ function showConveyor(results, opts = {}) {
             if (regrade) {
                 const d = document.createElement('i');
                 d.className = 'belt-delta';
-                d.textContent = r.improved ? `▲ ${r.oldGrade} → ${r.grade}` : `= ${r.grade}`;
+                d.textContent = r.improved ? (r.oldGrade >= 10 ? '★ Black Label' : `▲ ${r.oldGrade} → ${r.grade}`) : `= ${r.grade}`;
                 el.appendChild(d);
             }
             bump(r.grade);
@@ -6584,7 +6613,8 @@ function openRegradeForm(index) {
     if (!slab) return;
     const attempts = slab.attempts || 1;
     if (attempts >= 3) { showToast('Este slab ya no tiene regradeos', 'warning'); return; }
-    if (slab.grade >= 10) { showToast('Este slab ya tiene la nota máxima (PSA 10)', 'gold'); return; }
+    if (slab.grade >= 10 && slab.black) { showToast('Este slab ya es Black Label: no se puede mejorar', 'gold'); return; }
+    const ten = slab.grade >= 10;
     document.querySelector('.ship-overlay')?.remove();
     const ov = document.createElement('div');
     ov.className = 'ship-overlay';
@@ -6594,11 +6624,14 @@ function openRegradeForm(index) {
             <div class="ship-row"><span>Carta</span><b></b></div>
             <div class="ship-row"><span>Nota actual</span><b>PSA ${slab.grade}</b></div>
             <div class="ship-row"><span>Regradeos usados</span><b>${attempts - 1} / 2</b></div>
-            <div class="ship-block"><div class="ship-row"><span>Si sube la nota</span><b>se actualiza</b></div><div class="ship-row"><span>Si no sube</span><b>se queda igual</b></div></div>
+            <div class="ship-block">${ten
+                ? `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>se queda en PSA 10</b></div>`
+                : `<div class="ship-row"><span>Si sube la nota</span><b>se actualiza</b></div><div class="ship-row"><span>Si no sube</span><b>se queda igual</b></div>`}</div>
             <div class="ship-row big"><span>Tarifa</span><b>$${GRADE_FEE.toFixed(2)}</b></div>
             <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar a revisión</button></div>
         </div>`;
     ov.querySelector('.ship-row b').textContent = slab.cardDetails?.name || '';
+    ov.querySelector('.ship-actions').before(gradeOddsBox(ten ? 'regrade10' : 'regrade'));
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
     ov.querySelector('.ship-cancel').onclick = () => ov.remove();
@@ -6619,21 +6652,12 @@ function doRegrade(index) {
     const s = d.psa_cards?.[index];
     if (!s) return { ok: false, msg: 'No se encuentra el slab' };
     if ((s.attempts || 1) >= 3) return { ok: false, msg: 'Este slab ya no tiene regradeos' };
-    if (s.grade >= 10) return { ok: false, msg: 'Este slab ya tiene la nota máxima (PSA 10)' };
+    if (s.grade >= 10 && s.black) return { ok: false, msg: 'Este slab ya es Black Label: no se puede mejorar' };
     if (d.wallet < GRADE_FEE) return { ok: false, msg: `Caja insuficiente: necesitas $${GRADE_FEE.toFixed(2)}` };
     d.wallet -= GRADE_FEE;
     s.attempts = (s.attempts || 1) + 1;
-    // Mismas probabilidades que antes; solo se actualiza si mejora
-    const rand = Math.random() * 100;
-    let rolled;
-    if (rand > 90) rolled = 10;
-    else if (rand > 70) rolled = 9;
-    else if (rand > 40) rolled = 8;
-    else rolled = Math.floor(Math.random() * 7) + 1;
-    const oldGrade = s.grade;
-    const improved = rolled > oldGrade;
-    if (improved) { s.grade = rolled; s.subs = makeSubs(rolled); s.black = isBlackSubs(rolled, s.subs); }
-    else if (!s.subs) s.subs = makeSubs(oldGrade, { noBlack: true });
+    // Solo se actualiza si mejora (un PSA 10 solo puede «mejorar» a Black Label)
+    const { oldGrade, improved } = applyRegrade(s);
     saveInventoryData(d);
     try { achEvent('regrade', { oldGrade, newGrade: s.grade, value: (s.basePrice || 0) * slabMult(s) }); } catch (_) {}
     refreshUI();
@@ -6727,7 +6751,7 @@ function openSlabSheet(index) {
     const tier = gradeTier(g);
     const value = slab.basePrice * slabMult(slab);
     const attempts = slab.attempts || 1;
-    const canRegrade = attempts < 3 && g < 10;
+    const canRegrade = canRegradeSlab(slab);
 
     const ov = document.createElement('div');
     ov.className = `slab-ov slab-${tier}${slab.black ? ' is-black' : ''}`;
@@ -6756,9 +6780,9 @@ function openSlabSheet(index) {
             <div class="slab-subs">${slab.subs.map(s => `<div class="slab-sub"><div><span>${s.label}</span><b>${s.value}</b></div><i><u style="width:${Math.round(s.value * 10)}%"></u></i></div>`).join('')}</div>
             <div class="slab-value"><span>Valor estimado <small class="slab-px-base">($${slab.basePrice.toFixed(2)} × ${slabMult(slab)})</small></span><b class="slab-px-val">$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><button type="button" class="slab-px" title="Comprobar el precio del día" aria-label="Comprobar el precio del día">↻</button></div>
             <span class="slab-px-date">${slab.pxAt ? `Precio comprobado el ${new Date(slab.pxAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : 'Precio del día en que se gradeó'}</span>
-            <div class="slab-regrades"><span>Regradeos</span>${[1, 2].map(n => `<i class="${attempts - 1 >= n ? 'used' : ''}"></i>`).join('')}<small>${g >= 10 ? 'nota máxima, no hace falta' : attempts >= 3 ? 'sin regradeos' : `te ${3 - attempts === 1 ? 'queda 1' : 'quedan 2'}`}</small></div>
+            <div class="slab-regrades"><span>Regradeos</span>${[1, 2].map(n => `<i class="${attempts - 1 >= n ? 'used' : ''}"></i>`).join('')}<small>${slab.black ? 'Black Label, no se puede mejorar' : attempts >= 3 ? 'sin regradeos' : `te ${3 - attempts === 1 ? 'queda 1' : 'quedan 2'}${g >= 10 ? ' · solo por el Black Label' : ''}`}</small></div>
             <button type="button" class="slab-auction">Subastar carta</button>
-            <button type="button" class="slab-regrade" ${canRegrade ? '' : 'disabled'}>${g >= 10 ? 'Regradear · no disponible en PSA 10' : attempts >= 3 ? 'Regradear · sin intentos' : 'Regradear · $15'}</button>
+            <button type="button" class="slab-regrade" ${canRegrade ? '' : 'disabled'}>${slab.black ? 'Regradear · ya es Black Label' : attempts >= 3 ? 'Regradear · sin intentos' : g >= 10 ? 'Buscar Black Label · $15' : 'Regradear · $15'}</button>
             <button type="button" class="slab-close">Cerrar</button>
         </aside>`;
     document.body.appendChild(ov);
