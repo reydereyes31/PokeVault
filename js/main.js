@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.62';
+var APP_VERSION = '1.63';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8121,7 +8121,7 @@ function clTick(silent = false) {
     if (!st.seeded) {
         for (let i = 0; i < 3; i++) { const c = clMake(st, now); if (c) st.list.push(c); }
         st.seeded = st.list.length > 0;
-        st.nextAt = now + clRand(10, 20) * 60000;
+        st.nextAt = now + clRand(3, 7) * 60000;
         changed = true;
     }
     let guard = 0;
@@ -8130,10 +8130,10 @@ function clTick(silent = false) {
             const c = clMake(st, Math.max(st.nextAt, now - 30 * 60000));
             if (c && c.expiresAt > now) { st.list.push(c); arrived++; }
         }
-        st.nextAt += clRand(10, 20) * 60000;
+        st.nextAt += clRand(3, 7) * 60000;
         changed = true;
     }
-    if (st.nextAt <= now) st.nextAt = now + clRand(10, 20) * 60000;
+    if (st.nextAt <= now) st.nextAt = now + clRand(3, 7) * 60000;
     if (changed) clSave(st);
     clBadge(st);
     // Ya no sale aviso: suena la campanilla de la puerta y sube el número de la pestaña
@@ -8270,6 +8270,7 @@ function renderClients() {
         });
         const nx = clientsScreen.querySelector('[data-next]');
         if (nx) { const left = +nx.dataset.next - now; nx.textContent = clFmt(left); if (left <= 0) expired = true; }
+        clientsScreen.querySelectorAll('[data-renew]').forEach(el => { const left = +el.dataset.renew - now; el.textContent = clFmt(left); if (left <= 0) expired = true; });
         if (expired && !clientsScreen.querySelector('.cl-busy')) renderClients();
     }, 1000);
 }
@@ -8288,6 +8289,50 @@ function clPctTxt(c) {
     return `${d < 0 ? '−' : '+'}${Math.abs(d)} %`;
 }
 
+// ── Renovar la ventanilla: con la ventanilla vacía, pagas y llegan 3 clientes de golpe ──
+// 5 renovaciones; el precio sube ×1,5 cada vez y todo se restablece 30 min después de la primera.
+var CL_RENEW_PRICES = [100, 150, 225, 340, 505];
+var CL_RENEW_WINDOW = 30 * 60000;
+function clRenewInfo(st) {
+    const r = st.renew || { used: 0, resetAt: 0 };
+    if (r.resetAt && Date.now() >= r.resetAt) { r.used = 0; r.resetAt = 0; }
+    st.renew = r;
+    return { used: r.used, resetAt: r.resetAt, left: CL_RENEW_PRICES.length - r.used, price: CL_RENEW_PRICES[r.used] ?? null };
+}
+function clRenewHtml(st, empty) {
+    const r = clRenewInfo(st);
+    const timer = r.resetAt ? ` · se restablecen en <b data-renew="${r.resetAt}">${clFmt(r.resetAt - Date.now())}</b>` : '';
+    if (r.price == null) return `<div class="cl-renew is-off"><b>Sin renovaciones (${r.used}/${CL_RENEW_PRICES.length})</b><small>se restablecen en <b data-renew="${r.resetAt}">${clFmt(r.resetAt - Date.now())}</b></small></div>`;
+    if (!empty) return `<div class="cl-renew is-off"><b>Llamar a 3 clientes · $${r.price}</b><small>atiende o despide a todos para renovar</small><small>renovaciones ${r.used}/${CL_RENEW_PRICES.length}${timer}</small></div>`;
+    const wallet = getInventoryData().wallet;
+    return `<button type="button" class="cl-renew${wallet < r.price ? ' is-poor' : ''}"><b>Llamar a 3 clientes</b><em>$${r.price}</em><small>renovaciones ${r.used}/${CL_RENEW_PRICES.length}${timer}</small></button>`;
+}
+async function clRenew() {
+    const st0 = clLoad();
+    const r = clRenewInfo(st0);
+    if (r.price == null || st0.list.length) return renderClients();
+    if (getInventoryData().wallet < r.price) { showToast(`Te faltan $${(r.price - getInventoryData().wallet).toFixed(2)} para llamar a más clientes`, 'warning', 3000); return; }
+    const ok = await pvAsk({ k: 'Ventanilla', title: '¿Llamar a 3 clientes?', text: `Cuesta $${r.price}. Te quedarán ${r.left - 1} renovación${r.left - 1 === 1 ? '' : 'es'}${r.resetAt ? '' : ' y empezará la cuenta de 30 minutos para recuperarlas'}.`, ok: `Llamar · $${r.price}`, cancel: 'No' });
+    if (!ok) return;
+    const st = clLoad();
+    const ri = clRenewInfo(st);
+    if (ri.price == null || st.list.length) return renderClients();
+    const d = getInventoryData();
+    if (d.wallet < ri.price) return renderClients();
+    d.wallet -= ri.price;
+    saveInventoryData(d);
+    const now = Date.now();
+    let n = 0;
+    for (let i = 0; i < 3; i++) { const c = clMake(st, now); if (c) { st.list.push(c); n++; } }
+    st.renew.used++;
+    if (!st.renew.resetAt) st.renew.resetAt = now + CL_RENEW_WINDOW;
+    clSave(st);
+    refreshUI();
+    clBadge(st);
+    if (n) doorBell();
+    renderClients();
+}
+
 function renderTablon(st) {
     const pool = getShopCardPool();
     const list = [...st.list].sort((a, b) => a.expiresAt - b.expiresAt);
@@ -8295,7 +8340,7 @@ function renderTablon(st) {
     if (pool.length < 10 && !list.length) {
         body = `<div class="cl-empty"><b>Aún no viene nadie</b><span>Abre algunos sobres primero: los clientes preguntan por cartas de las colecciones que conoces.</span></div>`;
     } else if (!list.length) {
-        body = `<div class="cl-empty"><b>No hay nadie en la ventanilla</b><span>Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b></span></div>`;
+        body = `<div class="cl-empty"><b>No hay nadie en la ventanilla</b><span>Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b></span>${clRenewHtml(st, true)}</div>`;
     } else {
         body = `<div class="cl-board">${list.map((c, i) => {
             const pay = clPrice(c);
@@ -8315,8 +8360,9 @@ function renderTablon(st) {
           ${clFameHtml(st)}
         </div>
         ${body}
-        ${list.length ? `<p class="cl-foot">Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b> · caben ${clMax(st)} a la vez · atendidos: ${st.served}</p>` : ''}
+        ${list.length ? `<p class="cl-foot">Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b> · caben ${clMax(st)} a la vez · atendidos: ${st.served}</p><div class="cl-foot-renew">${clRenewHtml(st, false)}</div>` : ''}
       </div>`;
+    clientsScreen.querySelector('button.cl-renew')?.addEventListener('click', clRenew);
     clientsScreen.querySelectorAll('.cl-attend').forEach(b => b.onclick = () => { clView = { mode: 'ventanilla', id: b.dataset.id, flash: null }; renderClients(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 }
 
@@ -8342,6 +8388,7 @@ function renderVentanilla(st) {
            <div class="tr-row ${c.multi > 1 ? 'bad' : 'good'}"><span>Pide</span><b>${clPctTxt(c)}</b></div>
            <div class="tr-row ${diff >= 0 ? 'good' : 'bad'}"><span>${diff >= 0 ? 'Ahorras' : 'Pagas de más'}</span><b>$${Math.abs(diff).toFixed(2)}</b></div>
            <div class="tr-row ${wallet < price ? 'bad' : ''}"><span>${wallet < price ? 'Te faltan' : 'Tu caja tras pagar'}</span><b>$${Math.abs(wallet - price).toFixed(2)}</b></div>`;
+    const noLabel = isBuy && q <= 0 ? 'No la tengo, lo siento' : !isBuy && wallet < price ? 'No tengo dinero suficiente, lo siento' : 'No, gracias';
     const mainLabel = isBuy ? (lockedOnly ? '🔒 Carta bloqueada' : q > 0 ? 'Vender' : 'No la tienes') : (wallet >= price ? 'Comprar' : 'Caja insuficiente');
     clientsScreen.innerHTML = `
       <div class="cl-wrap cl-v">
@@ -8374,7 +8421,7 @@ function renderVentanilla(st) {
                 <button type="button" class="tr-deal-btn cl-do" ${canDo ? '' : 'disabled'}>${mainLabel}</button>
                 <button type="button" class="cl-haggle" ${c.haggled ? 'disabled' : ''}>${c.haggled ? 'Ya has regateado' : (isBuy ? 'Regatear +10 %' : 'Regatear −10 %')}</button>
               </div>
-              <button type="button" class="cl-no">No, gracias</button>
+              <button type="button" class="cl-no">${noLabel}</button>
             </div>
           </div>
         </div>
@@ -8386,7 +8433,7 @@ function renderVentanilla(st) {
     $('.cl-back').onclick = () => { clView = { mode: 'tablon', id: null }; renderClients(); };
     $('.tr-deal-img').onclick = () => openZoom(c.card, c.market, false);
     clientsScreen.querySelectorAll('.cl-q').forEach(b => b.onclick = () => { clView = { mode: 'ventanilla', id: b.dataset.id, flash: null }; renderClients(); });
-    $('.cl-no').onclick = () => clFinish(c.id, { xp: 0, text: '¡Otra vez será!', mood: 'meh' });
+    $('.cl-no').onclick = () => clFinish(c.id, { xp: 0, text: isBuy && q <= 0 ? 'Vaya… pues lo buscaré en otro sitio.' : !isBuy && wallet < price ? 'Vaya… otra vez será, entonces.' : '¡Otra vez será!', mood: 'meh' });
     $('.cl-do').onclick = () => clDeal(c.id);
     $('.cl-haggle').onclick = () => clHaggle(c.id);
 }

@@ -5807,3 +5807,21 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .mo-flyer.t-joya { border-color: #FFCB05; }
 .bxc-tile.is-pack:not(.is-open) { background: var(--logo, none) center / 80% auto no-repeat, linear-gradient(180deg, #5A4330, #2A1D14 60%, #1A120C); }
 .bxc-tile.is-pack.has-art:not(.is-open) { background: var(--art) center / contain no-repeat, linear-gradient(180deg, #3A2A1C, #1A120C); }
+
+/* ── 1.63 · Renovar la ventanilla ── */
+.cl-renew { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; margin: 14px auto 0; padding: 10px 20px 8px; border: 0; border-radius: 3px;
+  background: #FBF4E2; color: #2A1E14; cursor: pointer; transform: rotate(-1.5deg); box-shadow: 0 10px 20px rgba(0,0,0,.45); font-family: Archivo, sans-serif; text-transform: none; letter-spacing: 0; transition: transform .15s; }
+.cl-renew:hover { transform: rotate(0) translateY(-2px); }
+.cl-renew b { font-size: 15px; font-weight: 800; }
+.cl-renew em { font-style: normal; font: 700 28px/1 Caveat, cursive; color: #2F7A4E; }
+.cl-renew.is-poor em { color: #A2402A; }
+.cl-renew small { font-size: 11px; font-weight: 600; color: #8A6D2E; letter-spacing: .5px; }
+.cl-renew small b { font-size: 11px; }
+.cl-renew.is-off { cursor: default; transform: none; background: transparent; box-shadow: none; border: 1.5px dashed #8A7660; color: #A8957A; }
+.cl-renew.is-off b { font-size: 13px; }
+.cl-renew.is-off small { color: #A8957A; }
+.cl-empty .cl-renew { display: flex; width: max-content; }
+.cl-foot-renew { display: flex; justify-content: center; margin-top: 4px; }
+.cl-empty .cl-renew b { font: 800 15px Archivo, sans-serif; color: #2A1E14; }
+.cl-empty .cl-renew small b { font-size: 11px; color: inherit; }
+.cl-empty .cl-renew.is-off b { color: #A8957A; font-size: 13px; }

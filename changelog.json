@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.63",
+    "date": "2026-12-11",
+    "notes": [
+      "Los clientes de la ventanilla llegan mucho más a menudo: cada 3 a 7 minutos (antes cada 10 a 20)",
+      "Nuevo: con la ventanilla vacía puedes pagar para llamar a 3 clientes de golpe. Empieza en $100 y sube cada vez ($150, $225, $340, $505); tienes 5 renovaciones que se recuperan 30 minutos después de la primera, con su cuenta atrás",
+      "Si un cliente quiere comprarte una carta que no tienes, el botón dice «No la tengo, lo siento»; si viene a venderte y no te llega, «No tengo dinero suficiente, lo siento»"
+    ]
+  },
+  {
     "version": "1.62",
     "date": "2026-12-11",
     "notes": [
