@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.58';
+var APP_VERSION = '1.58.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2752,24 +2752,26 @@ window._legacyZoomPSA = function(card, slab, index) {
     psaContainer.style.cssText = "width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 15px;";
     
     // MANTENEMOS TU DISEÑO DORADO DE CABECERA
-    const headerStyle = slab.grade === 10 
+    const isBlackSlab = slab.black && slab.grade >= 10;
+    const headerStyle = isBlackSlab
+        ? "background: #111; border: 2px solid #C9A227; box-shadow: 0 0 18px rgba(255, 203, 5, 0.7);"
+        : slab.grade === 10
         ? "background: linear-gradient(45deg, #bf953f, #fcf6ba, #b38728, #fcf6ba, #aa771c); box-shadow: 0 0 15px rgba(212, 175, 55, 0.8);" 
         : "background: #d10000;";
+    const leftRg = 3 - (slab.attempts || 1);
 
     psaContainer.innerHTML = `
-        <div style="${headerStyle} color: ${slab.grade === 10 ? '#000' : '#fff'}; padding: 10px; border-radius: 5px; display: flex; justify-content: center; align-items: center; position: relative;">
+        <div style="${headerStyle} color: ${isBlackSlab ? '#FFD54A' : slab.grade === 10 ? '#000' : '#fff'}; padding: 10px; border-radius: 5px; display: flex; justify-content: center; align-items: center; position: relative;">
             <div style="text-align: center;">
-                <span style="font-size: 0.7rem; display: block; opacity: 0.9; text-transform: uppercase; font-weight: bold;">Certificación Máxima</span>
+                <span style="font-size: 0.7rem; display: block; opacity: 0.9; text-transform: uppercase; font-weight: bold;">${isBlackSlab ? 'Black Label · ×' + BLACK_MULT : slab.grade >= 10 ? 'Gem Mint' : 'Certificación PSA'}</span>
                 <b style="font-size: 1.6rem; letter-spacing: 1px;">PSA ${slab.grade}</b>
             </div>
-
-            ${canRegradeSlab(slab) ? `
-                <button onclick="event.stopPropagation(); handleRegradePSA(${index})" 
-                    style="position: absolute; right: 10px; background: white; border: none; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
-                    🔄
-                </button>
-            ` : ''}
         </div>
+        ${canRegradeSlab(slab) ? `
+            <button type="button" class="psa-zoom-regrade${slab.grade >= 10 ? ' is-black-hunt' : ''}" onclick="event.stopPropagation(); handleRegradePSA(${index})">
+                ${slab.grade >= 10 ? '★ Buscar Black Label · $15' : '↻ Regradear · $15'}
+                <small>${slab.grade >= 10 ? '1 de cada 50.000 · ' : ''}${leftRg === 1 ? 'queda 1 intento' : `quedan ${leftRg} intentos`}</small>
+            </button>` : isBlackSlab ? '<div class="psa-zoom-regrade is-off">Black Label · no se puede mejorar</div>' : ''}
 
         <div style="background: #1a1a1a; border: 1px solid ${slab.grade === 10 ? '#bf953f' : '#444'}; padding: 12px; border-radius: 5px; text-align: center;">
             <div style="color: #28a745; font-weight: bold; font-size: 1.2rem; margin-bottom: 5px;">
@@ -6460,8 +6462,10 @@ function runGradeLab(card, opts = {}) {
             const rg = document.createElement('button');
             rg.type = 'button';
             rg.className = 'lab-regrade';
-            rg.innerHTML = `Regradear · $${GRADE_FEE.toFixed(2)} <small>${left === 1 ? 'último intento' : `quedan ${left}`}</small>`;
-            if (wallet < GRADE_FEE) { rg.disabled = true; rg.innerHTML = `Regradear · caja insuficiente`; }
+            const hunt = slabNow.grade >= 10;
+            if (hunt) rg.classList.add('is-black-hunt');
+            rg.innerHTML = `${hunt ? '★ Buscar Black Label' : 'Regradear'} · $${GRADE_FEE.toFixed(2)} <small>${hunt ? '1 de cada 50.000 · ' : ''}${left === 1 ? 'último intento' : `quedan ${left}`}</small>`;
+            if (wallet < GRADE_FEE) { rg.disabled = true; rg.innerHTML = `${hunt ? 'Buscar Black Label' : 'Regradear'} · caja insuficiente`; }
             rg.onclick = () => {
                 const r = doRegrade(sIdx);
                 if (!r.ok) { showToast(r.msg, 'warning'); return; }
@@ -8437,7 +8441,7 @@ function showUpdateNotice() {
         showUpdateMini();
         document.removeEventListener('keydown', onKey);
     };
-    const onKey = e => { if (e.key === 'Escape') close(); };
+    const onKey = () => {};   // a propósito: solo se cierra con «Aceptar»
     ov.querySelector('.upd-ok').onclick = close;
     document.addEventListener('keydown', onKey);
     ov.querySelector('.upd-ok').focus();
