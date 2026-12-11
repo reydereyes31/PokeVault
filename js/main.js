@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.61';
+var APP_VERSION = '1.62';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -6042,11 +6042,20 @@ function runBoxCalendar(box, revealIdx) {
         const view = mkEl('div', 'bxc-view');
         const grid = mkEl('div', 'bxc-grid');
         const tiles = box.packs.map((p, i) => {
-            const t = mkEl('div', 'bxc-tile');
-            t.appendChild(mkEl('span', 'bxc-back', String(i + 1)));
+            // Boca abajo: la portada de ese sobre (la misma que en la bandeja) o, si no hay fotos, el logo de la colección
+            const t = mkEl('div', 'bxc-tile is-pack');
+            if (box.logo) t.style.setProperty('--logo', `url("${box.logo}")`);
+            t.setAttribute('aria-label', `Sobre ${i + 1}`);
             grid.appendChild(t);
             return t;
         });
+        const paintCal = list => {
+            if (!list?.length) return;
+            tiles.forEach((t, i) => { t.style.setProperty('--art', `url("${list[strHash(`${box.id}-${i}`) % list.length]}")`); t.classList.add('has-art'); });
+        };
+        const knownCal = packArtKnown(box.setId);
+        if (knownCal) paintCal(knownCal);
+        else packArtList(box.setId).then(paintCal).catch(() => {});
         const fill = (t, p, i) => {
             const v = p.best?.price || 0;
             t.classList.add('is-open');

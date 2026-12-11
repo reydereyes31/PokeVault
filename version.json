@@ -1,7 +1,10 @@
 {
-  "version": "1.61",
+  "version": "1.62",
   "date": "2026-12-11",
   "notes": [
+    "En «Abrir todos (rápido)» de la caja, cada casilla muestra la foto de su sobre (la misma que en la caja) en vez de un número; si la colección no tiene fotos, sale su logo",
+    "Al abrir ×5 y ×10, las cartas boca abajo tienen el reverso de las cartas Pokémon en vez del fondo azul",
+    "El reverso de las cartas pesa mucho menos (imagen nueva en .webp), así que carga más rápido",
     "Nuevo candado: bloquea una carta desde su ficha y no se podrá vender ni mandar a PSA (si tienes repetidas, protege 1 copia y el resto sí se puede vender). Sale un candado pequeño arriba a la izquierda",
     "Los slabs PSA también se pueden bloquear uno a uno: no se subastan, pero sí se pueden regradear o buscar el Black Label",
     "En la ventanilla, si un cliente pide una carta que solo tienes bloqueada, el tablón lo marca como «Bloqueada», te avisa y no deja venderla (los slabs PSA no cuentan)",
@@ -9,6 +12,7 @@
     "Buscar en el álbum en modo carpeta deja solo las cartas que coinciden, juntas desde la primera página",
     "El buscador sale también en la Cámara PSA, para poder borrar o cambiar la búsqueda desde ahí",
     "En la búsqueda Mundial, la colección de cada carta va en una tira de papel dentro de la carta y ya no se monta con las de al lado",
-    "Las cartas del álbum dicen cuál es tu mejor slab: «En PSA 10» si solo la tienes en PSA, o «×3 · en PSA 9» si también tienes copias en el álbum (en negro si es un Black Label)"
+    "Las cartas del álbum dicen cuál es tu mejor slab: «En PSA 10» si solo la tienes en PSA, o «×3 · en PSA 9» si también tienes copias en el álbum (en negro si es un Black Label)",
+    "Arreglado: las cartas que solo tienes en PSA ya no muestran el número en el centro; va arriba a la izquierda, como en el resto"
   ]
 }

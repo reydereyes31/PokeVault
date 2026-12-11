@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.62",
+    "date": "2026-12-11",
+    "notes": [
+      "En «Abrir todos (rápido)» de la caja, cada casilla muestra la foto de su sobre (la misma que en la caja) en vez de un número; si la colección no tiene fotos, sale su logo",
+      "Al abrir ×5 y ×10, las cartas boca abajo tienen el reverso de las cartas Pokémon en vez del fondo azul",
+      "El reverso de las cartas pesa mucho menos (imagen nueva en .webp), así que carga más rápido"
+    ]
+  },
+  {
+    "version": "1.61.1",
+    "date": "2026-12-11",
+    "notes": [
+      "Arreglado: las cartas que solo tienes en PSA ya no muestran el número en el centro; va arriba a la izquierda, como en el resto"
+    ]
+  },
+  {
     "version": "1.61",
     "date": "2026-12-11",
     "notes": [
