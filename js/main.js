@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.53';
+var APP_VERSION = '1.54';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5142,15 +5142,33 @@ function rarityGroupOf(c) {
     if (!r && t === 'base') return 'com';   // energías y cartas sin rareza
     return t;
 }
-function cpRing(size, owned, total, color, width, fs, track) {
-    const c = size / 2, r = c - width / 2 - 1, len = 2 * Math.PI * r;
-    const p = total ? Math.min(1, owned / total) : 0;
-    return `<svg class="cp-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
-        <circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${track}" stroke-width="${width}"/>
-        <circle class="cp-arc" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="${p >= 1 ? 'butt' : 'round'}"
-            stroke-dasharray="${len.toFixed(2)}" stroke-dashoffset="${len.toFixed(2)}" data-off="${(len * (1 - p)).toFixed(2)}" transform="rotate(-90 ${c} ${c})" ${p ? '' : 'stroke-opacity="0"'}/>
-        <text x="${c}" y="${c}" dy=".34em" text-anchor="middle" font-size="${fs}">${Math.floor(p * 100)}%</text>
-    </svg>`;
+function cpArc(c, r, a0, a1) {
+    const x0 = c + r * Math.cos(a0), y0 = c + r * Math.sin(a0), x1 = c + r * Math.cos(a1), y1 = c + r * Math.sin(a1);
+    return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+// Anillo repartido en trozos de color (uno por rareza); cada trozo se rellena con las que tienes
+function cpSegRing(size, groups, total, owned, width, fs) {
+    const c = size / 2, r = c - width / 2 - 2, gap = groups.length > 1 ? 0.045 : 0;
+    let a = -Math.PI / 2, out = '';
+    groups.forEach(g => {
+        const span = 2 * Math.PI * g.t / total;
+        const a0 = a + gap / 2, a1 = a + span - gap / 2;
+        if (a1 > a0) {
+            const d = cpArc(c, r, a0, Math.min(a1, a0 + 2 * Math.PI - 0.0001));
+            const len = r * (a1 - a0), p = g.o / g.t;
+            out += `<path d="${d}" fill="none" stroke="${g.col}" stroke-opacity=".22" stroke-width="${width}"/>`;
+            if (p > 0) out += `<path class="cp-arc" d="${d}" fill="none" stroke="${g.col}" stroke-width="${width}" stroke-dasharray="${len.toFixed(2)} ${(len + 20).toFixed(2)}" stroke-dashoffset="${len.toFixed(2)}" data-off="${(len * (1 - p)).toFixed(2)}"/>`;
+        }
+        a += span;
+    });
+    const pct = total ? Math.floor(owned / total * 100) : 0;
+    return `<svg class="cp-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${out}
+        <text x="${c}" y="${c - fs * 0.05}" dy=".3em" text-anchor="middle" font-size="${fs}">${pct}%</text>
+        <text class="cp-sub" x="${c}" y="${c + fs * 0.62}" text-anchor="middle" font-size="${Math.round(fs * 0.24)}">${owned} / ${total}</text></svg>`;
+}
+function cpMiniRing(size, o, t, col) {
+    const c = size / 2, w = 4, r = c - w / 2 - 1, len = 2 * Math.PI * r, p = t ? o / t : 0;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#E5D6B0" stroke-width="${w}"/>${p ? `<circle class="cp-arc" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="${p >= 1 ? 'butt' : 'round'}" stroke-dasharray="${len.toFixed(2)}" stroke-dashoffset="${len.toFixed(2)}" data-off="${(len * (1 - p)).toFixed(2)}" transform="rotate(-90 ${c} ${c})"/>` : ''}</svg>`;
 }
 function progressPanelHtml(cards, data, value) {
     const psa = new Set((data.psa_cards || []).map(s => s.cardId));
@@ -5163,31 +5181,44 @@ function progressPanelHtml(cards, data, value) {
         const it = data.owned_cards[c.id];
         if ((it && it.quantity > 0) || psa.has(c.id)) { b.o++; owned++; }
     });
-    const total = cards.length;
-    const minis = RARITY_GROUPS.filter(([k]) => by[k]).map(([k, label, col]) => {
-        const b = by[k], done = b.o >= b.t;
-        return `<div class="cp-mini${done ? ' is-done' : ''}" title="${label}: ${b.o} de ${b.t}">
-            ${cpRing(66, b.o, b.t, col, 6, 19, '#E5D6B0')}
-            <b style="color:${col}">${label}</b><span>${b.o}<small>/${b.t}</small></span></div>`;
-    }).join('');
-    return `<div class="cpb">
-        <div class="cpb-main">
-            <div class="cpb-k">Colección completa al</div>
-            ${cpRing(150, owned, total, '#2A1E14', 13, 44, '#E5D6B0')}
-            <div class="cpb-n">${owned} de ${total} cartas</div>
-            <div class="cpb-v">valor <b>$${value.toFixed(2)}</b></div>
-        </div>
-        <i class="cpb-string" aria-hidden="true"></i>
-        <div class="cpb-tag">
-            <div class="cpb-k">Por rareza</div>
-            <div class="cpb-grid">${minis}</div>
+    const total = cards.length, left = total - owned;
+    const groups = RARITY_GROUPS.filter(([k]) => by[k]).map(([k, label, col]) => ({ k, label, col, ...by[k] }));
+    const rows = groups.map(g => `<div class="cpt-row${g.o >= g.t ? ' is-done' : ''}">${cpMiniRing(26, g.o, g.t, g.col)}
+        <span class="cpt-name">${g.label}</span><span class="cpt-n">${g.o}<small>/${g.t}</small></span>
+        <b class="cpt-p" style="color:${g.col}">${Math.floor(g.o / g.t * 100)}%</b><i class="cpt-ok">${g.o >= g.t ? '✓' : ''}</i></div>`).join('');
+    return `<div class="cpa">
+        <button type="button" class="cpa-card" aria-expanded="false" title="Ver el desglose por rareza">
+            <span class="cpa-k">Completado</span>
+            ${cpSegRing(190, groups, total || 1, owned, 18, 54)}
+            <span class="cpa-left">${left ? `te faltan ${left} ${left === 1 ? 'carta' : 'cartas'}` : '¡colección completa!'}</span>
+            <span class="cpa-v">valor <b>$${value.toFixed(2)}</b></span>
+            <span class="cpa-more">ver desglose <i>▾</i></span>
+        </button>
+        <div class="cpa-tag" hidden>
+            <div class="cpa-tag-head"><span class="cpa-k">Esta colección</span><b>${owned} de ${total} · ${total ? Math.floor(owned / total * 100) : 0}%</b></div>
+            ${rows}
         </div>
     </div>`;
 }
 function animateProgressRings(root) {
     requestAnimationFrame(() => requestAnimationFrame(() => {
-        root.querySelectorAll('.cp-arc').forEach(a => { a.style.strokeDashoffset = a.dataset.off; });
+        root.querySelectorAll('.cpa-card .cp-arc').forEach(a => { a.style.strokeDashoffset = a.dataset.off; });
     }));
+    const wrap = root.querySelector('.cpa');
+    if (!wrap) return;
+    const btn = wrap.querySelector('.cpa-card'), tag = wrap.querySelector('.cpa-tag');
+    const close = () => {
+        btn.setAttribute('aria-expanded', 'false'); wrap.classList.remove('is-open');
+        tag.hidden = true; document.removeEventListener('pointerdown', outside, true);
+    };
+    const outside = ev => { if (!wrap.contains(ev.target)) close(); };
+    btn.addEventListener('click', () => {
+        if (wrap.classList.contains('is-open')) return close();
+        tag.hidden = false; wrap.classList.add('is-open'); btn.setAttribute('aria-expanded', 'true');
+        tag.querySelectorAll('.cp-arc').forEach(a => { a.style.strokeDashoffset = a.getAttribute('stroke-dasharray'); });
+        requestAnimationFrame(() => requestAnimationFrame(() => tag.querySelectorAll('.cp-arc').forEach(a => { a.style.strokeDashoffset = a.dataset.off; })));
+        document.addEventListener('pointerdown', outside, true);
+    });
 }
 
 function storeTile(s, ownedCount, isNew, hasPendingBox) {
