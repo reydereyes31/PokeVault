@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.52';
+var APP_VERSION = '1.53';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -949,22 +949,20 @@ function renderAlbum() {
             : (allCardsInSet[0]?.set || {});
         if (albumTop && !allCardsInSet.length) albumGrid.innerHTML = '<p class="placeholder-text">Aún no tienes cartas valiosas.</p>';
         if (albumGlobal && !allCardsInSet.length) albumGrid.innerHTML = '<p class="placeholder-text">No se ha encontrado ninguna carta con ese nombre.</p>';
-        collectionProgress.innerHTML = (albumTop || albumGlobal) ? `
+        const statsBox = document.getElementById('collection-stats');
+        if (albumTop || albumGlobal) {
+            statsBox?.classList.remove('has-cpb');
+            collectionProgress.innerHTML = `
             <div class="album-set-title"><span></span></div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:12px;flex-wrap:wrap;">
                 <span>${albumTop ? `${allCardsInSet.length} cartas · de todas tus colecciones` : `${allCardsInSet.length} cartas encontradas · tienes ${ownedCount}`}</span>
                 <span style="color:var(--gold);font-weight:bold;">💰 $${setTotalValue.toFixed(2)}</span>
-            </div>` : `
-            <div class="album-set-title">${albumSet.images?.symbol ? `<img src="${albumSet.images.symbol}" alt="">` : ''}<span></span></div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:12px;flex-wrap:wrap;">
-                <span>${ownedCount} / ${allCardsInSet.length} cartas</span>
-                <span style="color:var(--gold);font-weight:bold;">💰 $${setTotalValue.toFixed(2)}</span>
-            </div>
-            <div style="background:#333;border-radius:10px;height:6px;overflow:hidden;">
-                <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#2a75bb,var(--gold));border-radius:10px;transition:width 0.4s ease;"></div>
-            </div>
-            <div style="font-size:0.65rem;color:#888;margin-top:3px;">${pct}% completado</div>
-        `;
+            </div>`;
+        } else {
+            statsBox?.classList.add('has-cpb');
+            collectionProgress.innerHTML = `<div class="album-set-title">${albumSet.images?.symbol ? `<img src="${albumSet.images.symbol}" alt="">` : ''}<span></span></div>` + progressPanelHtml(allCardsInSet, data, setTotalValue);
+            animateProgressRings(collectionProgress);
+        }
         collectionProgress.querySelector('.album-set-title span').textContent = albumSet.name || '';
     } 
     else {
@@ -5128,6 +5126,68 @@ async function renderStoreList() {
     sort.onchange = () => { storeState.sort = sort.value; drawGrid(); };
     drawEras();
     drawGrid();
+}
+
+// ── Progreso de la colección (anillo general + un anillito por rareza) ──
+const RARITY_GROUPS = [
+    ['com', 'Común', '#8C8273'], ['unc', 'Infrecuente', '#4E7A3A'], ['base', 'Rara', '#3A5A9C'],
+    ['holo', 'Rara holo', '#2F8F8C'], ['double', 'Doble rara', '#C87A2E'], ['shiny', 'Shiny', '#7E9A2E'],
+    ['ultra', 'Ultra rara', '#6B4FA0'], ['ir', 'Ilustración', '#C96D8C'], ['sir', 'Ilustr. especial', '#A2402A'],
+    ['hyper', 'Secreta', '#C9A227'], ['special', 'Especial', '#5B6B7A'],
+];
+function rarityGroupOf(c) {
+    const r = String(c?.rarity || '').toLowerCase();
+    const t = cardTier(c);
+    if (t === null) return r.includes('uncommon') ? 'unc' : 'com';
+    if (!r && t === 'base') return 'com';   // energías y cartas sin rareza
+    return t;
+}
+function cpRing(size, owned, total, color, width, fs, track) {
+    const c = size / 2, r = c - width / 2 - 1, len = 2 * Math.PI * r;
+    const p = total ? Math.min(1, owned / total) : 0;
+    return `<svg class="cp-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+        <circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${track}" stroke-width="${width}"/>
+        <circle class="cp-arc" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="${p >= 1 ? 'butt' : 'round'}"
+            stroke-dasharray="${len.toFixed(2)}" stroke-dashoffset="${len.toFixed(2)}" data-off="${(len * (1 - p)).toFixed(2)}" transform="rotate(-90 ${c} ${c})" ${p ? '' : 'stroke-opacity="0"'}/>
+        <text x="${c}" y="${c}" dy=".34em" text-anchor="middle" font-size="${fs}">${Math.floor(p * 100)}%</text>
+    </svg>`;
+}
+function progressPanelHtml(cards, data, value) {
+    const psa = new Set((data.psa_cards || []).map(s => s.cardId));
+    const by = {};
+    let owned = 0;
+    cards.forEach(c => {
+        const g = rarityGroupOf(c);
+        const b = by[g] || (by[g] = { o: 0, t: 0 });
+        b.t++;
+        const it = data.owned_cards[c.id];
+        if ((it && it.quantity > 0) || psa.has(c.id)) { b.o++; owned++; }
+    });
+    const total = cards.length;
+    const minis = RARITY_GROUPS.filter(([k]) => by[k]).map(([k, label, col]) => {
+        const b = by[k], done = b.o >= b.t;
+        return `<div class="cp-mini${done ? ' is-done' : ''}" title="${label}: ${b.o} de ${b.t}">
+            ${cpRing(66, b.o, b.t, col, 6, 19, '#E5D6B0')}
+            <b style="color:${col}">${label}</b><span>${b.o}<small>/${b.t}</small></span></div>`;
+    }).join('');
+    return `<div class="cpb">
+        <div class="cpb-main">
+            <div class="cpb-k">Colección completa al</div>
+            ${cpRing(150, owned, total, '#2A1E14', 13, 44, '#E5D6B0')}
+            <div class="cpb-n">${owned} de ${total} cartas</div>
+            <div class="cpb-v">valor <b>$${value.toFixed(2)}</b></div>
+        </div>
+        <i class="cpb-string" aria-hidden="true"></i>
+        <div class="cpb-tag">
+            <div class="cpb-k">Por rareza</div>
+            <div class="cpb-grid">${minis}</div>
+        </div>
+    </div>`;
+}
+function animateProgressRings(root) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        root.querySelectorAll('.cp-arc').forEach(a => { a.style.strokeDashoffset = a.dataset.off; });
+    }));
 }
 
 function storeTile(s, ownedCount, isNew, hasPendingBox) {
