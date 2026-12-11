@@ -1,7 +1,11 @@
 {
-  "version": "1.59",
+  "version": "1.60",
   "date": "2026-12-11",
   "notes": [
+    "Nuevo «Novedades» en Ajustes (el engranaje): el historial de todas las versiones con sus cambios, desde la 1.57",
+    "El aviso de versión nueva tiene un enlace para ver todas las novedades",
+    "La Cámara PSA tiene los filtros con el mismo estilo que el álbum: «Colección» y «Orden» como desplegables redondeados, y las notas (10, 9, 8…) como píldoras",
+    "El orden (precio, nombre, rareza…) y los filtros Tengo · Me faltan · Repetidas ahora también funcionan en modo álbum, sin pasarte a cuadrícula",
     "Cada carta del álbum lleva su precio en una etiquetita de papel, también las que aún no tienes (en gris): así ves si una colección te sale rentable",
     "Nuevo selector «Orden» en el álbum: número, precio de mayor a menor, de menor a mayor, nombre A-Z o rareza",
     "Si sale una versión nueva mientras tienes el aviso abierto, el aviso se cambia por el de la más reciente",

@@ -1,0 +1,65 @@
+[
+  {
+    "version": "1.60",
+    "date": "2026-12-11",
+    "notes": [
+      "Nuevo «Novedades» en Ajustes (el engranaje): el historial de todas las versiones con sus cambios, desde la 1.57",
+      "El aviso de versión nueva tiene un enlace para ver todas las novedades"
+    ]
+  },
+  {
+    "version": "1.59.1",
+    "date": "2026-12-11",
+    "notes": [
+      "La Cámara PSA tiene los filtros con el mismo estilo que el álbum: «Colección» y «Orden» como desplegables redondeados, y las notas (10, 9, 8…) como píldoras",
+      "El orden (precio, nombre, rareza…) y los filtros Tengo · Me faltan · Repetidas ahora también funcionan en modo álbum, sin pasarte a cuadrícula"
+    ]
+  },
+  {
+    "version": "1.59",
+    "date": "2026-12-11",
+    "notes": [
+      "Cada carta del álbum lleva su precio en una etiquetita de papel, también las que aún no tienes (en gris): así ves si una colección te sale rentable",
+      "Nuevo selector «Orden» en el álbum: número, precio de mayor a menor, de menor a mayor, nombre A-Z o rareza",
+      "Si sale una versión nueva mientras tienes el aviso abierto, el aviso se cambia por el de la más reciente",
+      "Arreglado: en el móvil, el botón para cerrar el trato de la Trastienda ya no queda tapado por la barra de abajo"
+    ]
+  },
+  {
+    "version": "1.58.2",
+    "date": "2026-12-11",
+    "notes": [
+      "En «Regradear varias», los PSA 10 van en un lote aparte para buscar el Black Label",
+      "Regradear un 9 o menos da Black Label 1 de cada 100.000, igual que al gradear",
+      "En la cinta de regradeo, cada slab dice en un papelito si ha subido o se ha quedado igual"
+    ]
+  },
+  {
+    "version": "1.58.1",
+    "date": "2026-12-11",
+    "notes": [
+      "Tras sacar un PSA 10 en el laboratorio, el botón dice «Buscar Black Label» con su probabilidad y los intentos que quedan",
+      "El aviso de versión nueva solo se cierra con «Aceptar»"
+    ]
+  },
+  {
+    "version": "1.58",
+    "date": "2026-12-11",
+    "notes": [
+      "El PSA 10 Black Label ahora es súper exclusivo: sale 1 de cada 100.000 cartas gradeadas y vale ×50",
+      "Ya puedes regradear un PSA 10 para buscar el Black Label: 1 de cada 50.000 por intento (si no sale, sigue siendo PSA 10)",
+      "Nuevo desplegable «Ver probabilidades de nota» al enviar cartas a PSA y al regradear"
+    ]
+  },
+  {
+    "version": "1.57",
+    "date": "2026-12-11",
+    "notes": [
+      "El laboratorio PSA, ahora en papel: hoja de tasación escrita a mano y la nota cae como un sello de goma",
+      "Nuevo PSA 10 Black Label: si las cuatro subnotas son 10, etiqueta negra y vale más",
+      "Mi colección renovada: anillo de «Completado» por rarezas, Top 50 y buscar en todas las colecciones",
+      "Seleccionar cartas: envía a PSA o vende varias a la vez",
+      "Avisos de versión nueva como este, con sus novedades"
+    ]
+  }
+]

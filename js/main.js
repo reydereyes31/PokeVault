@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.59';
+var APP_VERSION = '1.60';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -838,10 +838,10 @@ function renderAlbum() {
 
         // En la carpeta las cartas van siempre en su sitio (por número) y se ven todas
         const inBinder = albumMode === 'binder';
-        let sortMode = inBinder ? 'number' : albumSort;
+        let sortMode = albumSort;   // la carpeta también respeta el orden elegido
         // Las más valiosas van siempre de la más cara a la más barata (salvo que elijas otro orden)
         if (albumTop && sortMode === 'number') sortMode = 'price-desc';
-        const showMode = inBinder ? 'all' : albumShow;
+        const showMode = albumShow;
         const binderSlots = [];
         const place = (slot, card) => {
             if (inBinder) { binderSlots.push({ slot, card }); return; }
@@ -988,20 +988,19 @@ function renderAlbum() {
         if (!document.getElementById('psa-filters')) {
             const filtersDiv = document.createElement('div');
             filtersDiv.id = 'psa-filters';
-            filtersDiv.style.cssText = 'display: flex; gap: 10px; margin-bottom: 20px; padding: 10px; background: #252525; border-radius: 8px; border: 1px solid gold; width: 100%; box-sizing: border-box;';
-            
+            filtersDiv.className = 'psa-filters-row';
             filtersDiv.innerHTML = `
-                <select id="psa-filter-set" style="background:#1a1a1a; color:white; border:1px solid gold; padding:5px; border-radius:4px; flex:1; cursor:pointer;">
-                    <option value="all">Todos los Sets</option>
-                </select>
-                <select id="psa-order" style="background:#1a1a1a; color:white; border:1px solid gold; padding:5px; border-radius:4px; flex:1; cursor:pointer;">
-                    <option value="grade-desc" selected>Por nota · baldas (10 arriba)</option>
-                    <option value="grade-asc">Por nota · baldas (1 arriba)</option>
-                    <option value="price-desc">Precio (Mayor a Menor)</option>
-                    <option value="price-asc">Precio (Menor a Mayor)</option>
+                <label class="alb-sort-l" title="Ver solo los slabs de una colección"><span>Colección</span><select id="psa-filter-set" aria-label="Colección">
+                    <option value="all">Todas</option>
+                </select></label>
+                <label class="alb-sort-l" title="Ordenar los slabs"><span>Orden</span><select id="psa-order" aria-label="Ordenar los slabs">
+                    <option value="grade-desc" selected>Por nota (10 arriba)</option>
+                    <option value="grade-asc">Por nota (1 arriba)</option>
+                    <option value="price-desc">Precio: mayor a menor</option>
+                    <option value="price-asc">Precio: menor a mayor</option>
                     <option value="recent">Más recientes</option>
-                    <option value="roi">💸 Más rentable vender</option>
-                </select>
+                    <option value="roi">Más rentable vender</option>
+                </select></label>
                 <div id="psa-grade-chips" class="psa-chips"></div>
             `;
             albumGrid.parentNode.insertBefore(filtersDiv, albumGrid);
@@ -1017,7 +1016,7 @@ function renderAlbum() {
         const setsEnColeccion = [...new Set(psaCards.map(slab => slab.cardDetails?.setName).filter(Boolean))];
         const valorAntesDeLimpiar = filterSetSelect.value;
         
-        filterSetSelect.innerHTML = '<option value="all">Todos los Sets</option>';
+        filterSetSelect.innerHTML = '<option value="all">Todas</option>';
         setsEnColeccion.forEach(setName => {
             const opt = document.createElement('option');
             opt.value = setName;
@@ -4616,9 +4615,9 @@ function syncAlbumSide() {
         sel.classList.toggle('is-on', picking);
         sel.querySelector('span').textContent = picking ? 'Dejar de seleccionar' : 'Seleccionar cartas';
     }
-    const show = albumMode === 'binder' ? 'all' : albumShow;
+    const show = albumShow;
     const sortSel = document.getElementById('alb-sort');
-    if (sortSel) sortSel.value = albumMode === 'binder' ? 'number' : albumSort;
+    if (sortSel) sortSel.value = albumSort;
     document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.classList.toggle('is-on', c.dataset.show === show));
     renderSelBar();
 }
@@ -4661,8 +4660,8 @@ document.getElementById('alb-select-btn')?.addEventListener('click', () => {
 document.getElementById('alb-cur')?.addEventListener('click', () => { activeAlbum = 'shelf'; renderAlbum(); });
 document.getElementById('alb-sort')?.addEventListener('change', e => {
     albumSort = e.target.value;
-    if (albumSort !== 'number' && albumMode === 'binder') setAlbumMode('grid');
-    else renderAlbum();
+    binderSpread = 0;   // al cambiar el orden, la carpeta vuelve a la primera página
+    renderAlbum();
 });
 // Precio de una carta en el álbum: el tuyo si la tienes; si no, el de mercado
 function albumPriceOf(card, item) {
@@ -4676,13 +4675,13 @@ function albumPriceTag(price, missing) {
 }
 document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.addEventListener('click', () => {
     albumShow = c.dataset.show;
-    if (albumShow !== 'all' && albumMode === 'binder') setAlbumMode('grid');
-    else renderAlbum();
+    binderSpread = 0;
+    renderAlbum();
 }));
 
 function setAlbumMode(mode) {
     albumMode = mode;
-    if (mode === 'binder') { albumShow = 'all'; albumSort = 'number'; }
+    binderSpread = 0;
     try { localStorage.setItem('pokesim_album_mode', mode); } catch (e) {}
     if (mode === 'grid') document.getElementById('binder-wrap')?.remove();
     renderAlbum();
@@ -7758,6 +7757,7 @@ function openSettings() {
         </button>
         <div class="set-sec"><span class="set-sec-k">Sonido</span><div class="snd-inline">${soundRow('sfx', 'Efectos')}${soundRow('music', 'Música')}<p class="snd-hint" hidden></p></div></div>
         <button type="button" class="set-row set-row-bal"><span class="set-txt"><b>Balance de la sesión actual</b><small>los sobres que has abierto desde que entraste</small></span><span class="set-arrow" aria-hidden="true">›</span></button>
+        <button type="button" class="set-row set-row-news"><span class="set-txt"><b>Novedades</b><small>todo lo que ha cambiado en cada versión</small></span><span class="set-arrow" aria-hidden="true">›</span></button>
         <button type="button" class="set-row set-row-tour"><span class="set-txt"><b>Ver de nuevo el tutorial</b></span><span class="set-arrow" aria-hidden="true">›</span></button>
         ${canInstall ? `<button type="button" class="set-row set-row-inst"><span class="set-txt"><b>Instalar aplicación</b><small>con su icono y a pantalla completa</small></span><span class="set-arrow" aria-hidden="true">›</span></button>` : ''}
         <span class="set-ver">PokeVault v${APP_VERSION}</span>`;
@@ -7801,6 +7801,7 @@ function openSettings() {
     p.querySelector('.set-row-game').onclick = () => { close(); openGameSheet(); };
     p.querySelector('.set-row-bal').onclick = () => { close(); showPackHistory(); };
     p.querySelector('.set-row-tour').onclick = () => { close(); startTour(); };
+    p.querySelector('.set-row-news').onclick = () => { close(); openChangelog(); };
     p.querySelector('.set-row-inst')?.addEventListener('click', () => { close(); inst.click(); });
 }
 document.getElementById('settings-btn')?.addEventListener('click', openSettings);
@@ -8469,6 +8470,7 @@ function showUpdateNotice() {
             <ul class="upd-list">${notes}</ul>
             <p class="upd-warn"><b>Recarga la página lo antes posible</b> para tener la versión nueva. Tu partida está guardada.</p>
             <p class="upd-how">En el PC pulsa F5 · en el móvil cierra la app y vuelve a abrirla.</p>
+            <button type="button" class="upd-all">ver todas las novedades →</button>
             <button type="button" class="upd-ok"><b>ACEPTAR</b><small>ENTENDIDO</small></button>
         </div>`;
     document.body.appendChild(ov);
@@ -8481,8 +8483,43 @@ function showUpdateNotice() {
     };
     const onKey = () => {};   // a propósito: solo se cierra con «Aceptar»
     ov.querySelector('.upd-ok').onclick = close;
+    ov.querySelector('.upd-all').onclick = () => openChangelog();
     document.addEventListener('keydown', onKey);
     ov.querySelector('.upd-ok').focus();
+}
+// ── Novedades: historial de versiones (changelog.json) ────────────────
+// Solo se descarga al abrirlo. Las 3 versiones más nuevas salen abiertas y el resto plegadas.
+async function openChangelog() {
+    document.querySelector('.chg-ov')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'chg-ov';
+    ov.innerHTML = `<div class="chg-sheet" role="dialog" aria-modal="true" aria-labelledby="chg-t">
+        <button type="button" class="chg-x" aria-label="Cerrar">✕</button>
+        <span class="upd-k">PokeVault</span>
+        <h2 id="chg-t">Novedades</h2>
+        <span class="upd-sub">todo lo que ha cambiado en cada versión</span>
+        <div class="chg-list"><p class="chg-msg">Cargando…</p></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    ov.querySelector('.chg-x').onclick = close;
+    const list = ov.querySelector('.chg-list');
+    try {
+        const r = await fetch(`changelog.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status);
+        const log = await r.json();
+        const fmt = d => { try { return new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (_) { return d || ''; } };
+        list.innerHTML = (Array.isArray(log) ? log : []).map((v, i) => `
+            <details class="chg-ver${v.version === APP_VERSION ? ' is-mine' : ''}${verNewer(v.version, APP_VERSION) ? ' is-new' : ''}" ${i < 3 ? 'open' : ''}>
+                <summary><b>v${escapeHtml(v.version)}</b><span>${escapeHtml(fmt(v.date))}</span>${v.version === APP_VERSION ? '<em>tu versión</em>' : verNewer(v.version, APP_VERSION) ? '<em class="is-new">nueva · recarga</em>' : ''}</summary>
+                <ul class="upd-list">${(v.notes || []).map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>
+            </details>`).join('') || '<p class="chg-msg">Aún no hay novedades.</p>';
+    } catch (_) {
+        list.innerHTML = '<p class="chg-msg">No se han podido cargar las novedades. Prueba otra vez en un rato.</p>';
+    }
 }
 function showUpdateMini() {
     if (!updInfo || document.querySelector('.upd-mini')) return;

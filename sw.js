@@ -1,7 +1,7 @@
 // Service worker de PokeVault: permite instalar la app y abrirla con mala conexión.
 // Estrategia "primero la red": siempre intenta la versión nueva y solo usa la copia
 // guardada si no hay conexión, así nunca se queda una versión vieja tras subir cambios.
-const CACHE = 'pokevault-1.59';   // misma versión que APP_VERSION en main.js
+const CACHE = 'pokevault-1.60';   // misma versión que APP_VERSION en main.js
 // Imágenes (portadas de sobres, cajas y clientes): se guardan aparte y NO se borran al
 // cambiar de versión. Se sirven al instante desde lo guardado y se revisan por detrás.
 const ASSETS = 'pokevault-assets';
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
     if (req.method !== 'GET') return;
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;   // APIs de cartas y precios: siempre por red
-    if (url.pathname.endsWith('/version.json')) return;   // aviso de versión nueva: siempre por red, sin guardar
+    if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/changelog.json')) return;   // aviso de versión nueva y novedades: siempre por red, sin guardar
     if (/\/assets\/(img|clients)\/.+\.(webp|png|jpe?g|gif)$/i.test(url.pathname)) {
         e.respondWith(caches.open(ASSETS).then(async c => {
             const hit = await c.match(req);
