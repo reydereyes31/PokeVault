@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.63.1",
+    "date": "2026-12-11",
+    "notes": [
+      "Arreglado: la cuenta del próximo cliente ya va de 3 a 7 minutos también en partidas que venían de antes (se recalcula al entrar)",
+      "Con la ventanilla llena la cuenta se para y pone «Ventanilla llena»; al liberarse un hueco vuelve a empezar desde cero",
+      "El tablón ya no muestra el número de clientes atendidos (irá en el futuro perfil con estadísticas)"
+    ]
+  },
+  {
     "version": "1.63",
     "date": "2026-12-11",
     "notes": [

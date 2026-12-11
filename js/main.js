@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.63';
+var APP_VERSION = '1.63.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8124,16 +8124,22 @@ function clTick(silent = false) {
         st.nextAt = now + clRand(3, 7) * 60000;
         changed = true;
     }
+    // Un cliente nuevo cada 3–7 min. Con la ventanilla llena la cuenta se para (nextAt = 0)
+    // y vuelve a arrancar desde cero cuando se libera un hueco.
+    const gap = () => clRand(3, 7) * 60000;
+    if (st.nextAt && st.nextAt - now > 7 * 60000) { st.nextAt = now + gap(); changed = true; }   // cuentas viejas (de 10–20 min)
     let guard = 0;
-    while (st.seeded && st.nextAt <= now && guard++ < 8) {
-        if (st.list.length < clMax(st)) {
-            const c = clMake(st, Math.max(st.nextAt, now - 30 * 60000));
-            if (c && c.expiresAt > now) { st.list.push(c); arrived++; }
-        }
-        st.nextAt += clRand(3, 7) * 60000;
+    while (st.seeded && st.nextAt && st.nextAt <= now && guard++ < 8) {
+        if (st.list.length >= clMax(st)) { st.nextAt = 0; changed = true; break; }
+        const c = clMake(st, Math.max(st.nextAt, now - 30 * 60000));
+        if (c && c.expiresAt > now) { st.list.push(c); arrived++; }
+        st.nextAt = st.list.length >= clMax(st) ? 0 : st.nextAt + gap();
         changed = true;
     }
-    if (st.nextAt <= now) st.nextAt = now + clRand(3, 7) * 60000;
+    if (st.seeded) {
+        if (st.list.length >= clMax(st)) { if (st.nextAt) { st.nextAt = 0; changed = true; } }
+        else if (!st.nextAt || st.nextAt <= now) { st.nextAt = now + gap(); changed = true; }
+    }
     if (changed) clSave(st);
     clBadge(st);
     // Ya no sale aviso: suena la campanilla de la puerta y sube el número de la pestaña
@@ -8360,7 +8366,7 @@ function renderTablon(st) {
           ${clFameHtml(st)}
         </div>
         ${body}
-        ${list.length ? `<p class="cl-foot">Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b> · caben ${clMax(st)} a la vez · atendidos: ${st.served}</p><div class="cl-foot-renew">${clRenewHtml(st, false)}</div>` : ''}
+        ${list.length ? `<p class="cl-foot">${list.length >= clMax(st) || !st.nextAt ? `Ventanilla llena · caben ${clMax(st)} a la vez` : `Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b> · caben ${clMax(st)} a la vez`}</p><div class="cl-foot-renew">${clRenewHtml(st, false)}</div>` : ''}
       </div>`;
     clientsScreen.querySelector('button.cl-renew')?.addEventListener('click', clRenew);
     clientsScreen.querySelectorAll('.cl-attend').forEach(b => b.onclick = () => { clView = { mode: 'ventanilla', id: b.dataset.id, flash: null }; renderClients(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
