@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.63.3",
+    "date": "2026-12-11",
+    "notes": [
+      "Arreglado: el precio de los sobres se calculó sin esperar a que cargaran todos los precios de mercado, y en muchas colecciones (sobre todo las antiguas) abrir sobres o cajas daba muchísima ganancia. Ahora se han recalculado las 139 colecciones abriendo 4.000 sobres de cada una con los precios reales, así que de media recuperas el 75 % de lo que pagas",
+      "Algunos precios nuevos: Skyridge $815, Aquapolis $330, Expedition $300, Gym Challenge $285, Gym Heroes $210, POP Series 5 $1250, Base Set $59, Celebrations $25, 30th Celebration $19.50, Hidden Fates $26 y Crown Zenith $13. Otras colecciones bajan porque estaban por encima de lo que valían",
+      "El precio de las cajas se ajusta solo al nuevo precio de sobre"
+    ]
+  },
+  {
+    "version": "1.63.2",
+    "date": "2026-12-11",
+    "notes": [
+      "Precios de sobre recalculados en las colecciones que incluyen subcolección (abriendo 4.000 sobres de cada una): 30th Celebration $22, Celebrations $27, Hidden Fates $26, Crown Zenith $14, Shining Fates $3.25, Brilliant Stars $5.50, Astral Radiance $5.25, Lost Origin $9 y Silver Tempest $6.50",
+      "Las cajas de Brilliant Stars, Astral Radiance, Lost Origin y Silver Tempest se ajustan a su nuevo precio de sobre"
+    ]
+  },
+  {
     "version": "1.63.1",
     "date": "2026-12-11",
     "notes": [
@@ -110,4 +127,4 @@
       "Avisos de versión nueva como este, con sus novedades"
     ]
   }
-]
+]

@@ -5,182 +5,183 @@
 // ═══════════════════════════════════════════════════════════════════
 // PACK_EV = valor medio de un sobre ($), simulando 4.000 sobres por colección con el
 // propio generatePack del juego y los precios de mercado (TCGplayer / Cardmarket con
-// control de sentido común). Simulado el 10/12/2026. Precio del sobre = PACK_EV ÷ 0,75:
+// control de sentido común). Re-simulado entero el 11/12/2026 esperando a que carguen
+// todos los precios de mercado y con las subcolecciones ya juntas. Precio del sobre = PACK_EV ÷ 0,75:
 // de media el jugador recupera el 75 % de lo que paga.
 export const PACK_RTP = 0.75;
 const PACK_MIN = 1;
 export const PACK_EV = {
     // Mega Evolution
-    "me6": 2.96,            // Delta Reign (2026) · 10 cartas
-    "me55": 2.68,           // 30th Celebration (2026) · 10 cartas
-    "me5": 2.85,            // Pitch Black (2026) · 10 cartas
-    "me4": 2.89,            // Chaos Rising (2026) · 10 cartas
-    "me3": 2.9,             // Perfect Order (2026) · 10 cartas
-    "me2pt5": 2.87,         // Ascended Heroes (2026) · 10 cartas
-    "me2": 6.89,            // Phantasmal Flames (2025) · 10 cartas
-    "me1": 5.51,            // Mega Evolution (2025) · 10 cartas
+    "me6": 3.53,            // Delta Reign (2026) · 10 cartas
+    "me55": 14.59,           // 30th Celebration (2026) · 10 cartas
+    "me5": 3.15,            // Pitch Black (2026) · 10 cartas
+    "me4": 2.69,            // Chaos Rising (2026) · 10 cartas
+    "me3": 2.78,             // Perfect Order (2026) · 10 cartas
+    "me2pt5": 4.66,         // Ascended Heroes (2026) · 10 cartas
+    "me2": 5.35,            // Phantasmal Flames (2025) · 10 cartas
+    "me1": 4.32,            // Mega Evolution (2025) · 10 cartas
     // Scarlet & Violet
-    "rsv10pt5": 8.86,       // White Flare (2025) · 10 cartas
-    "zsv10pt5": 9.93,       // Black Bolt (2025) · 10 cartas
-    "sv10": 4.53,           // Destined Rivals (2025) · 10 cartas
-    "sv9": 3.38,            // Journey Together (2025) · 10 cartas
-    "sv8pt5": 5.04,         // Prismatic Evolutions (2025) · 10 cartas
-    "sv8": 3.72,            // Surging Sparks (2024) · 10 cartas
-    "sv7": 4.09,            // Stellar Crown (2024) · 10 cartas
-    "sv6pt5": 5.02,         // Shrouded Fable (2024) · 10 cartas
-    "sv6": 5.02,            // Twilight Masquerade (2024) · 10 cartas
-    "sv5": 4.68,            // Temporal Forces (2024) · 10 cartas
-    "sv4pt5": 4.9,          // Paldean Fates (2024) · 10 cartas
-    "sv4": 3.57,            // Paradox Rift (2023) · 10 cartas
-    "sv3pt5": 8.74,         // 151 (2023) · 10 cartas
-    "sv3": 3.68,            // Obsidian Flames (2023) · 10 cartas
-    "sv2": 5.06,            // Paldea Evolved (2023) · 10 cartas
-    "sv1": 3.24,            // Scarlet & Violet (2023) · 10 cartas
+    "rsv10pt5": 5.82,       // White Flare (2025) · 10 cartas
+    "zsv10pt5": 6.75,       // Black Bolt (2025) · 10 cartas
+    "sv10": 3.98,           // Destined Rivals (2025) · 10 cartas
+    "sv9": 2.29,            // Journey Together (2025) · 10 cartas
+    "sv8pt5": 2.21,         // Prismatic Evolutions (2025) · 10 cartas
+    "sv8": 4.55,            // Surging Sparks (2024) · 10 cartas
+    "sv7": 2.6,            // Stellar Crown (2024) · 10 cartas
+    "sv6pt5": 3.09,         // Shrouded Fable (2024) · 10 cartas
+    "sv6": 2.69,            // Twilight Masquerade (2024) · 10 cartas
+    "sv5": 3.17,            // Temporal Forces (2024) · 10 cartas
+    "sv4pt5": 3.21,          // Paldean Fates (2024) · 10 cartas
+    "sv4": 2.27,            // Paradox Rift (2023) · 10 cartas
+    "sv3pt5": 7.9,         // 151 (2023) · 10 cartas
+    "sv3": 2.03,            // Obsidian Flames (2023) · 10 cartas
+    "sv2": 3.11,            // Paldea Evolved (2023) · 10 cartas
+    "sv1": 1.96,            // Scarlet & Violet (2023) · 10 cartas
     // Sword & Shield
-    "swsh12pt5": 10.98,     // Crown Zenith (2023) · 10 cartas
-    "swsh12": 6.04,         // Silver Tempest (2022) · 10 cartas
-    "swsh11": 6.17,         // Lost Origin (2022) · 10 cartas
-    "pgo": 5.75,            // Pokémon GO (2022) · 10 cartas
-    "swsh10": 3.95,         // Astral Radiance (2022) · 10 cartas
-    "swsh9": 5,             // Brilliant Stars (2022) · 10 cartas
-    "swsh8": 4.02,          // Fusion Strike (2021) · 10 cartas
-    "cel25": 10.35,         // Celebrations (2021) · 4 cartas
-    "swsh7": 7.52,          // Evolving Skies (2021) · 10 cartas
-    "swsh6": 3.6,           // Chilling Reign (2021) · 10 cartas
-    "swsh5": 3.43,          // Battle Styles (2021) · 10 cartas
-    "swsh45": 2.86,         // Shining Fates (2021) · 10 cartas
-    "swsh4": 2.63,          // Vivid Voltage (2020) · 10 cartas
-    "swsh35": 4.08,         // Champion's Path (2020) · 10 cartas
-    "swsh3": 2.1,           // Darkness Ablaze (2020) · 10 cartas
-    "swsh2": 2.92,          // Rebel Clash (2020) · 10 cartas
-    "swsh1": 3.1,           // Sword & Shield (2020) · 10 cartas
+    "swsh12pt5": 9.71,     // Crown Zenith (2023) · 10 cartas
+    "swsh12": 4.66,         // Silver Tempest (2022) · 10 cartas
+    "swsh11": 4.97,         // Lost Origin (2022) · 10 cartas
+    "pgo": 3.99,            // Pokémon GO (2022) · 10 cartas
+    "swsh10": 3.8,         // Astral Radiance (2022) · 10 cartas
+    "swsh9": 4.32,             // Brilliant Stars (2022) · 10 cartas
+    "swsh8": 2.37,          // Fusion Strike (2021) · 10 cartas
+    "cel25": 19.06,         // Celebrations (2021) · 4 cartas
+    "swsh7": 6.1,          // Evolving Skies (2021) · 10 cartas
+    "swsh6": 2.68,           // Chilling Reign (2021) · 10 cartas
+    "swsh5": 1.96,          // Battle Styles (2021) · 10 cartas
+    "swsh45": 2.46,         // Shining Fates (2021) · 10 cartas
+    "swsh4": 2.6,          // Vivid Voltage (2020) · 10 cartas
+    "swsh35": 3.17,         // Champion's Path (2020) · 10 cartas
+    "swsh3": 2.28,           // Darkness Ablaze (2020) · 10 cartas
+    "swsh2": 2.47,          // Rebel Clash (2020) · 10 cartas
+    "swsh1": 3.97,           // Sword & Shield (2020) · 10 cartas
     // Sun & Moon
-    "sm12": 20.39,          // Cosmic Eclipse (2019) · 10 cartas
-    "sm115": 16.11,         // Hidden Fates (2019) · 10 cartas
-    "sm11": 15.13,          // Unified Minds (2019) · 10 cartas
-    "sm10": 16.63,          // Unbroken Bonds (2019) · 10 cartas
-    "det1": 16.26,          // Detective Pikachu (2019) · 4 cartas
-    "sm9": 31.66,           // Team Up (2019) · 10 cartas
-    "sm8": 11.85,           // Lost Thunder (2018) · 10 cartas
-    "sm75": 16.77,          // Dragon Majesty (2018) · 10 cartas
-    "sm7": 10.44,           // Celestial Storm (2018) · 10 cartas
-    "sm6": 10.39,           // Forbidden Light (2018) · 10 cartas
-    "sm5": 10.62,           // Ultra Prism (2018) · 10 cartas
-    "sm4": 6.46,            // Crimson Invasion (2017) · 10 cartas
-    "sm35": 18.44,          // Shining Legends (2017) · 10 cartas
-    "sm3": 7.51,            // Burning Shadows (2017) · 10 cartas
-    "sm2": 7.24,            // Guardians Rising (2017) · 10 cartas
-    "sm1": 4.22,            // Sun & Moon (2017) · 10 cartas
+    "sm12": 40.47,          // Cosmic Eclipse (2019) · 10 cartas
+    "sm115": 19.72,         // Hidden Fates (2019) · 10 cartas
+    "sm11": 12.61,          // Unified Minds (2019) · 10 cartas
+    "sm10": 11.64,          // Unbroken Bonds (2019) · 10 cartas
+    "det1": 14.12,          // Detective Pikachu (2019) · 4 cartas
+    "sm9": 25.12,           // Team Up (2019) · 10 cartas
+    "sm8": 12.11,           // Lost Thunder (2018) · 10 cartas
+    "sm75": 15.82,          // Dragon Majesty (2018) · 10 cartas
+    "sm7": 7.92,           // Celestial Storm (2018) · 10 cartas
+    "sm6": 10.28,           // Forbidden Light (2018) · 10 cartas
+    "sm5": 6.24,           // Ultra Prism (2018) · 10 cartas
+    "sm4": 4.01,            // Crimson Invasion (2017) · 10 cartas
+    "sm35": 12.49,          // Shining Legends (2017) · 10 cartas
+    "sm3": 3.62,            // Burning Shadows (2017) · 10 cartas
+    "sm2": 3.37,            // Guardians Rising (2017) · 10 cartas
+    "sm1": 3.49,            // Sun & Moon (2017) · 10 cartas
     // XY
-    "xy12": 12.69,          // Evolutions (2016) · 10 cartas
-    "xy11": 5.4,            // Steam Siege (2016) · 10 cartas
-    "xy10": 11.18,          // Fates Collide (2016) · 10 cartas
-    "g1": 34.47,            // Generations (2016) · 10 cartas
-    "xy9": 12.46,           // BREAKpoint (2016) · 10 cartas
-    "xy8": 12.94,           // BREAKthrough (2015) · 10 cartas
-    "xy7": 19.68,           // Ancient Origins (2015) · 10 cartas
-    "xy6": 19.8,            // Roaring Skies (2015) · 10 cartas
-    "dc1": 264.77,          // Double Crisis (2015) · 7 cartas
-    "xy5": 15.23,           // Primal Clash (2015) · 10 cartas
-    "xy4": 18.75,           // Phantom Forces (2014) · 10 cartas
-    "xy3": 13.7,            // Furious Fists (2014) · 10 cartas
-    "xy2": 19.24,           // Flashfire (2014) · 10 cartas
-    "xy1": 15.82,           // XY (2014) · 10 cartas
+    "xy12": 14.15,          // Evolutions (2016) · 10 cartas
+    "xy11": 6.47,            // Steam Siege (2016) · 10 cartas
+    "xy10": 7.92,          // Fates Collide (2016) · 10 cartas
+    "g1": 32.24,            // Generations (2016) · 10 cartas
+    "xy9": 12.48,           // BREAKpoint (2016) · 10 cartas
+    "xy8": 11.28,           // BREAKthrough (2015) · 10 cartas
+    "xy7": 11.74,           // Ancient Origins (2015) · 10 cartas
+    "xy6": 16.48,            // Roaring Skies (2015) · 10 cartas
+    "dc1": 103.12,          // Double Crisis (2015) · 7 cartas
+    "xy5": 10.04,           // Primal Clash (2015) · 10 cartas
+    "xy4": 19.75,           // Phantom Forces (2014) · 10 cartas
+    "xy3": 10.19,            // Furious Fists (2014) · 10 cartas
+    "xy2": 13.62,           // Flashfire (2014) · 10 cartas
+    "xy1": 7.48,           // XY (2014) · 10 cartas
     // Black & White
-    "bw11": 33.98,          // Legendary Treasures (2013) · 10 cartas
-    "bw10": 18.18,          // Plasma Blast (2013) · 10 cartas
-    "bw9": 27.78,           // Plasma Freeze (2013) · 10 cartas
-    "bw8": 21.68,           // Plasma Storm (2013) · 10 cartas
-    "bw7": 21.57,           // Boundaries Crossed (2012) · 10 cartas
-    "dv1": 62.37,           // Dragon Vault (2012) · 5 cartas
-    "bw6": 19.97,           // Dragons Exalted (2012) · 10 cartas
-    "bw5": 21.64,           // Dark Explorers (2012) · 10 cartas
-    "bw4": 16.63,           // Next Destinies (2012) · 10 cartas
-    "bw3": 12.01,           // Noble Victories (2011) · 10 cartas
-    "bw2": 5.99,            // Emerging Powers (2011) · 10 cartas
-    "bw1": 14.26,           // Black & White (2011) · 10 cartas
+    "bw11": 56.3,          // Legendary Treasures (2013) · 10 cartas
+    "bw10": 24.37,          // Plasma Blast (2013) · 10 cartas
+    "bw9": 25.14,           // Plasma Freeze (2013) · 10 cartas
+    "bw8": 30.06,           // Plasma Storm (2013) · 10 cartas
+    "bw7": 16.98,           // Boundaries Crossed (2012) · 10 cartas
+    "dv1": 42.77,           // Dragon Vault (2012) · 5 cartas
+    "bw6": 32.19,           // Dragons Exalted (2012) · 10 cartas
+    "bw5": 24.68,           // Dark Explorers (2012) · 10 cartas
+    "bw4": 18.97,           // Next Destinies (2012) · 10 cartas
+    "bw3": 13.87,           // Noble Victories (2011) · 10 cartas
+    "bw2": 3.85,            // Emerging Powers (2011) · 10 cartas
+    "bw1": 11.13,           // Black & White (2011) · 10 cartas
     // HeartGold & SoulSilver
-    "col1": 56.66,          // Call of Legends (2011) · 10 cartas
-    "hgss4": 19.55,         // HS—Triumphant (2010) · 10 cartas
-    "hgss3": 17.15,         // HS—Undaunted (2010) · 10 cartas
-    "hgss2": 12.73,         // HS—Unleashed (2010) · 10 cartas
-    "hgss1": 22.14,         // HeartGold & SoulSilver (2010) · 10 cartas
+    "col1": 126.61,          // Call of Legends (2011) · 10 cartas
+    "hgss4": 16.34,         // HS—Triumphant (2010) · 10 cartas
+    "hgss3": 32.75,         // HS—Undaunted (2010) · 10 cartas
+    "hgss2": 9.25,         // HS—Unleashed (2010) · 10 cartas
+    "hgss1": 27.75,         // HeartGold & SoulSilver (2010) · 10 cartas
     // Platinum
-    "pl4": 34.25,           // Arceus (2009) · 10 cartas
-    "pl3": 23.11,           // Supreme Victors (2009) · 10 cartas
-    "pl2": 20.03,           // Rising Rivals (2009) · 10 cartas
+    "pl4": 105.9,           // Arceus (2009) · 10 cartas
+    "pl3": 44.51,           // Supreme Victors (2009) · 10 cartas
+    "pl2": 17.29,           // Rising Rivals (2009) · 10 cartas
     // POP
-    "pop9": 23.47,          // POP Series 9 (2009) · 2 cartas
+    "pop9": 20.79,          // POP Series 9 (2009) · 2 cartas
     // Platinum
-    "pl1": 18.27,           // Platinum (2009) · 10 cartas
+    "pl1": 41,           // Platinum (2009) · 10 cartas
     // Diamond & Pearl
-    "dp7": 26.82,           // Stormfront (2008) · 10 cartas
+    "dp7": 44.51,           // Stormfront (2008) · 10 cartas
     // POP
-    "pop8": 13.65,          // POP Series 8 (2008) · 2 cartas
+    "pop8": 7.62,          // POP Series 8 (2008) · 2 cartas
     // Diamond & Pearl
-    "dp6": 23.02,           // Legends Awakened (2008) · 10 cartas
-    "dp5": 26.71,           // Majestic Dawn (2008) · 10 cartas
+    "dp6": 19.01,           // Legends Awakened (2008) · 10 cartas
+    "dp5": 27.89,           // Majestic Dawn (2008) · 10 cartas
     // POP
-    "pop7": 19.22,          // POP Series 7 (2008) · 2 cartas
+    "pop7": 22.02,          // POP Series 7 (2008) · 2 cartas
     // Diamond & Pearl
-    "dp4": 12.68,           // Great Encounters (2008) · 10 cartas
-    "dp3": 15.02,           // Secret Wonders (2007) · 10 cartas
+    "dp4": 10.03,           // Great Encounters (2008) · 10 cartas
+    "dp3": 11.5,           // Secret Wonders (2007) · 10 cartas
     // POP
-    "pop6": 9.53,           // POP Series 6 (2007) · 2 cartas
+    "pop6": 30.08,           // POP Series 6 (2007) · 2 cartas
     // Diamond & Pearl
-    "dp2": 16.5,            // Mysterious Treasures (2007) · 10 cartas
-    "dp1": 20.09,           // Diamond & Pearl (2007) · 10 cartas
+    "dp2": 13.05,            // Mysterious Treasures (2007) · 10 cartas
+    "dp1": 11.8,           // Diamond & Pearl (2007) · 10 cartas
     // POP
-    "pop5": 351.37,         // POP Series 5 (2007) · 2 cartas
+    "pop5": 938.42,         // POP Series 5 (2007) · 2 cartas
     // EX
-    "ex16": 51.08,          // Power Keepers (2007) · 9 cartas
-    "ex15": 50.54,          // Dragon Frontiers (2006) · 9 cartas
+    "ex16": 39.46,          // Power Keepers (2007) · 9 cartas
+    "ex15": 45.51,          // Dragon Frontiers (2006) · 9 cartas
     // POP
-    "pop4": 272.97,         // POP Series 4 (2006) · 2 cartas
+    "pop4": 184.14,         // POP Series 4 (2006) · 2 cartas
     // EX
-    "ex14": 49.96,          // Crystal Guardians (2006) · 9 cartas
-    "ex13": 68.61,          // Holon Phantoms (2006) · 9 cartas
+    "ex14": 40.52,          // Crystal Guardians (2006) · 9 cartas
+    "ex13": 61.87,          // Holon Phantoms (2006) · 9 cartas
     // POP
-    "pop3": 57.34,          // POP Series 3 (2006) · 2 cartas
+    "pop3": 83.63,          // POP Series 3 (2006) · 2 cartas
     // EX
-    "ex12": 50.11,          // Legend Maker (2006) · 9 cartas
-    "ex11": 123.63,         // Delta Species (2005) · 9 cartas
-    "ex10": 74.69,          // Unseen Forces (2005) · 9 cartas
+    "ex12": 52.37,          // Legend Maker (2006) · 9 cartas
+    "ex11": 117.4,         // Delta Species (2005) · 9 cartas
+    "ex10": 75.54,          // Unseen Forces (2005) · 9 cartas
     // POP
-    "pop2": 34.42,          // POP Series 2 (2005) · 2 cartas
+    "pop2": 92.57,          // POP Series 2 (2005) · 2 cartas
     // EX
-    "ex9": 44.37,           // Emerald (2005) · 9 cartas
-    "ex8": 58.79,           // Deoxys (2005) · 9 cartas
-    "ex7": 158.91,          // Team Rocket Returns (2004) · 9 cartas
+    "ex9": 39.51,           // Emerald (2005) · 9 cartas
+    "ex8": 47.33,           // Deoxys (2005) · 9 cartas
+    "ex7": 167.19,          // Team Rocket Returns (2004) · 9 cartas
     // POP
-    "pop1": 68.25,          // POP Series 1 (2004) · 2 cartas
+    "pop1": 95.92,          // POP Series 1 (2004) · 2 cartas
     // EX
-    "ex6": 75.02,           // FireRed & LeafGreen (2004) · 9 cartas
-    "ex5": 42.14,           // Hidden Legends (2004) · 9 cartas
-    "ex4": 56.24,           // Team Magma vs Team Aqua (2004) · 9 cartas
-    "ex3": 64.64,           // Dragon (2003) · 9 cartas
-    "ex2": 57.71,           // Sandstorm (2003) · 9 cartas
-    "ex1": 30.36,           // Ruby & Sapphire (2003) · 9 cartas
+    "ex6": 101.95,           // FireRed & LeafGreen (2004) · 9 cartas
+    "ex5": 66.35,           // Hidden Legends (2004) · 9 cartas
+    "ex4": 46.87,           // Team Magma vs Team Aqua (2004) · 9 cartas
+    "ex3": 55.55,           // Dragon (2003) · 9 cartas
+    "ex2": 35.94,           // Sandstorm (2003) · 9 cartas
+    "ex1": 27.83,           // Ruby & Sapphire (2003) · 9 cartas
     // E-Card
-    "ecard3": 238.08,       // Skyridge (2003) · 9 cartas
-    "ecard2": 155.35,       // Aquapolis (2003) · 9 cartas
-    "ecard1": 113.78,       // Expedition Base Set (2002) · 9 cartas
+    "ecard3": 611.94,       // Skyridge (2003) · 9 cartas
+    "ecard2": 246.64,       // Aquapolis (2003) · 9 cartas
+    "ecard1": 225.15,       // Expedition Base Set (2002) · 9 cartas
     // Other
-    "base6": 53.57,         // Legendary Collection (2002) · 11 cartas
+    "base6": 127.22,         // Legendary Collection (2002) · 11 cartas
     // Neo
-    "neo4": 128.17,         // Neo Destiny (2002) · 11 cartas
-    "neo3": 95.85,          // Neo Revelation (2001) · 11 cartas
-    "neo2": 53.93,          // Neo Discovery (2001) · 11 cartas
-    "neo1": 44.64,          // Neo Genesis (2000) · 11 cartas
+    "neo4": 102.91,         // Neo Destiny (2002) · 11 cartas
+    "neo3": 93.55,          // Neo Revelation (2001) · 11 cartas
+    "neo2": 42.82,          // Neo Discovery (2001) · 11 cartas
+    "neo1": 25.8,          // Neo Genesis (2000) · 11 cartas
     // Gym
-    "gym2": 75.45,          // Gym Challenge (2000) · 11 cartas
-    "gym1": 50.32,          // Gym Heroes (2000) · 11 cartas
+    "gym2": 215.01,          // Gym Challenge (2000) · 11 cartas
+    "gym1": 157.09,          // Gym Heroes (2000) · 11 cartas
     // Base
-    "base5": 54.84,         // Team Rocket (2000) · 11 cartas
-    "base4": 32.04,         // Base Set 2 (2000) · 11 cartas
-    "base3": 36.44,         // Fossil (1999) · 11 cartas
-    "base2": 33.83,         // Jungle (1999) · 11 cartas
-    "base1": 56.43,         // Base (1999) · 11 cartas
+    "base5": 47.36,         // Team Rocket (2000) · 11 cartas
+    "base4": 24.96,         // Base Set 2 (2000) · 11 cartas
+    "base3": 39.41,         // Fossil (1999) · 11 cartas
+    "base2": 27.28,         // Jungle (1999) · 11 cartas
+    "base1": 44.45,         // Base (1999) · 11 cartas
 };
 
 // ═══════════════════════════════════════════════════════════════════

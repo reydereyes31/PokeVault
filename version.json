@@ -1,9 +1,9 @@
 {
-  "version": "1.63.1",
+  "version": "1.63.3",
   "date": "2026-12-11",
   "notes": [
-    "Arreglado: la cuenta del próximo cliente ya va de 3 a 7 minutos también en partidas que venían de antes (se recalcula al entrar)",
-    "Con la ventanilla llena la cuenta se para y pone «Ventanilla llena»; al liberarse un hueco vuelve a empezar desde cero",
-    "El tablón ya no muestra el número de clientes atendidos (irá en el futuro perfil con estadísticas)"
+    "Arreglado: el precio de los sobres se calculó sin esperar a que cargaran todos los precios de mercado, y en muchas colecciones (sobre todo las antiguas) abrir sobres o cajas daba muchísima ganancia. Ahora se han recalculado las 139 colecciones abriendo 4.000 sobres de cada una con los precios reales, así que de media recuperas el 75 % de lo que pagas",
+    "Algunos precios nuevos: Skyridge $815, Aquapolis $330, Expedition $300, Gym Challenge $285, Gym Heroes $210, POP Series 5 $1250, Base Set $59, Celebrations $25, 30th Celebration $19.50, Hidden Fates $26 y Crown Zenith $13. Otras colecciones bajan porque estaban por encima de lo que valían",
+    "El precio de las cajas se ajusta solo al nuevo precio de sobre"
   ]
-}
+}
