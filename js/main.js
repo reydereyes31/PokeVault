@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.54';
+var APP_VERSION = '1.55';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -69,6 +69,7 @@ const getAlbumCards = () => {
 // «Ver más valiosas»: la Carpeta enseña tus 50 cartas más caras (de todas las colecciones)
 // en vez de la colección abierta, hasta que vuelvas a la colección o abras otra.
 let albumTop = false;
+let albumShow = 'all';   // filtro de la carpeta: all | owned | missing | dupes
 let albumGlobal = null;   // { term, cards } — resultados de la búsqueda Mundial
 function topValuableCards() {
     const owned = getInventoryData().owned_cards || {};
@@ -89,7 +90,8 @@ function syncValuableBtn() {
     const b = document.getElementById('view-valuable-btn');
     if (!b) return;
     b.classList.toggle('is-on', inSpecialView());
-    b.textContent = inSpecialView() ? '← Volver a la colección' : '⭐ Ver más valiosas';
+    const t = b.querySelector('span') || b;
+    t.textContent = inSpecialView() ? '← Volver a la colección' : 'Top 50 cartas más valiosas';
 }
 // ═══════════════════════════════════════════════════════════════════
 //  IMÁGENES SIN «SALTOS»: precarga + espera corta + recuerdo entre sesiones
@@ -307,8 +309,17 @@ const globalSearchBtn = document.getElementById('global-search-btn');
 
 const globalSearchCache = new Map();   // término → cartas (durante la sesión)
 let globalSearchSeq = 0;
-globalSearchBtn.addEventListener('click', async () => {
-    const term = albumSearch.value.trim();
+const gsForm = document.getElementById('alb-gs');
+const gsInput = document.getElementById('alb-gs-input');
+gsForm?.addEventListener('submit', e => e.preventDefault());
+document.getElementById('alb-gs-toggle')?.addEventListener('click', () => {
+    gsForm.hidden = !gsForm.hidden;
+    document.getElementById('alb-gs-toggle').classList.toggle('is-on', !gsForm.hidden);
+    if (!gsForm.hidden) gsInput.focus();
+});
+globalSearchBtn.addEventListener('click', async e => {
+    e.preventDefault();
+    const term = (gsInput?.value || '').trim();
     if (term.length < 3) {
         showToast('Escribe al menos 3 letras para buscar en todas las colecciones.', 'warning');
         return;
@@ -368,7 +379,7 @@ globalSearchBtn.addEventListener('click', async () => {
 // Resultados «Mundial»: se ven en la Carpeta como una colección más (Páginas o Cuadrícula,
 // selección para PSA, vender duplicados…) hasta que vuelvas a la colección.
 function renderGlobalResults(cards) {
-    albumGlobal = { term: albumSearch.value.trim(), cards: cards || [] };
+    albumGlobal = { term: (gsInput?.value || '').trim(), cards: cards || [] };
     albumTop = false;
     activeAlbum = 'normal';
     binderSpread = 0;
@@ -829,7 +840,7 @@ function renderAlbum() {
         let sortMode = inBinder ? 'number' : (document.getElementById('nf-sort')?.value || 'number');
         // Las más valiosas van siempre de la más cara a la más barata (salvo que elijas otro orden)
         if (albumTop && sortMode === 'number') sortMode = 'price-desc';
-        const showMode = inBinder ? 'all' : (document.getElementById('nf-show')?.value || 'all');
+        const showMode = inBinder ? 'all' : albumShow;
         const binderSlots = [];
         const place = (slot, card) => {
             if (inBinder) { binderSlots.push({ slot, card }); return; }
@@ -919,7 +930,7 @@ function renderAlbum() {
                 `;
                 slot.appendChild(badge);
                 slot.onclick = () => {
-                    if (multiSelectMode === 'grade' || multiSelectMode === 'sell') return;
+                    if (multiSelectMode === 'grade' || multiSelectMode === 'sell' || multiSelectMode === 'pick') return;
                     openZoom(card, 0, false);
                 };
                 place(slot, card);
@@ -964,6 +975,11 @@ function renderAlbum() {
             animateProgressRings(collectionProgress);
         }
         collectionProgress.querySelector('.album-set-title span').textContent = albumSet.name || '';
+        const cur = document.getElementById('alb-cur');
+        if (cur) {
+            cur.querySelector('small').textContent = albumSet.series || 'Colección';
+            cur.querySelector('b').textContent = albumSet.name || '';
+        }
     } 
     else {
         // --- MODO CÁMARA PSA ---
@@ -1186,7 +1202,7 @@ function createMissingSlot(card) {
         slot.classList.add('can-zoom');
         slot.title = card.name || '';
         slot.onclick = () => {
-            if (multiSelectMode === 'grade' || multiSelectMode === 'sell') return;
+            if (multiSelectMode === 'grade' || multiSelectMode === 'sell' || multiSelectMode === 'pick') return;
             openZoom({ ...card, images: { ...card.images, large: card.images.large || card.images.small } }, 0, false, { missing: true });
         };
     }
@@ -1202,7 +1218,7 @@ function createMissingSlot(card) {
 // Dibuja una carta NORMAL que SÍ tienes
 function createNormalSlot(card, item) {
     const slot = document.createElement('div');
-    const pickSet = multiSelectMode === 'grade' ? selectedCardIds : multiSelectMode === 'sell' ? selectedSellIds : null;
+    const pickSet = multiSelectMode === 'grade' || multiSelectMode === 'pick' ? selectedCardIds : multiSelectMode === 'sell' ? selectedSellIds : null;
     const isSelected = !!pickSet && pickSet.has(card.id);
     slot.className = `album-card-slot owned${pickSet ? ' is-pickable' : ''}${isSelected ? ' is-lot' + (multiSelectMode === 'sell' ? ' is-sell' : '') : ''}`;
 
@@ -1249,8 +1265,8 @@ function createNormalSlot(card, item) {
     // Etiqueta de papel en las cartas elegidas
     if (isSelected) {
         const tag = document.createElement('span');
-        tag.className = `psa-lot-tag${multiSelectMode === 'sell' ? ' is-sell' : ''}`;
-        tag.textContent = multiSelectMode === 'sell' ? 'Venta' : `PSA ${[...pickSet].indexOf(card.id) + 1}`;
+        tag.className = `psa-lot-tag${multiSelectMode === 'sell' ? ' is-sell' : multiSelectMode === 'pick' ? ' is-pick' : ''}`;
+        tag.textContent = multiSelectMode === 'sell' ? 'Venta' : multiSelectMode === 'pick' ? '✓' : `PSA ${[...pickSet].indexOf(card.id) + 1}`;
         slot.style.position = 'relative';
         slot.appendChild(tag);
     }
@@ -3514,7 +3530,7 @@ async function executeMultiSell() {
     if (!ok) return;
     let got = 0;
     plan.forEach(p => { if (sellCard(p.id, p.price, p.q)) got += p.q * p.price; });
-    multiSelectMode = null; selectedSellIds.clear();
+    multiSelectMode = null; selectedSellIds.clear(); selectedCardIds.clear();
     refreshUI();
     renderAlbum();
     showToast(`+$${got.toFixed(2)} — vendidas ${copies} copia${copies !== 1 ? 's' : ''}`, 'gold', 4000);
@@ -4567,10 +4583,70 @@ function syncAlbumTabs() {
     document.getElementById('btn-mode-binder')?.classList.toggle('is-active', albumMode === 'binder');
     document.getElementById('btn-mode-grid')?.classList.toggle('is-active', albumMode === 'grid');
     if (activeAlbum !== 'normal') document.getElementById('binder-wrap')?.remove();
+    if (multiSelectMode === 'pick' && activeAlbum !== 'normal') { multiSelectMode = null; selectedCardIds.clear(); }
+    syncAlbumSide();
 }
+
+// ── Mi colección: columna lateral, filtros y modo «Seleccionar cartas» ──
+function syncAlbumSide() {
+    const picking = multiSelectMode === 'pick';
+    albumScreen.classList.toggle('is-picking', picking);
+    albumScreen.classList.toggle('is-special', inSpecialView());
+    const sel = document.getElementById('alb-select-btn');
+    if (sel) {
+        sel.classList.toggle('is-on', picking);
+        sel.querySelector('span').textContent = picking ? 'Dejar de seleccionar' : 'Seleccionar cartas';
+    }
+    const show = albumMode === 'binder' ? 'all' : albumShow;
+    document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.classList.toggle('is-on', c.dataset.show === show));
+    renderSelBar();
+}
+function renderSelBar() {
+    const bar = document.getElementById('alb-selbar');
+    if (!bar) return;
+    const on = multiSelectMode === 'pick' && activeAlbum === 'normal';
+    bar.hidden = !on;
+    if (!on) { bar.innerHTML = ''; return; }
+    const owned = getInventoryData().owned_cards || {};
+    const n = selectedCardIds.size;
+    let value = 0, copies = 0, sellTotal = 0;
+    selectedCardIds.forEach(id => {
+        const it = owned[id]; if (!it || it.quantity <= 0) return;
+        value += it.lastPrice || 0;
+        const q = sellKeepOne ? it.quantity - 1 : it.quantity;
+        copies += q; sellTotal += q * (it.lastPrice || 0);
+    });
+    const PSA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><rect x="7" y="4" width="10" height="3"/><rect x="7.5" y="9" width="9" height="10.5" rx="1"/></svg>';
+    const TAG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>';
+    bar.innerHTML = `<div class="asb-in">
+        <div class="asb-info">${n ? `<b class="asb-n">${n} carta${n !== 1 ? 's' : ''}</b><span class="asb-v">valen $${value.toFixed(2)}</span>` : '<b class="asb-n is-hint">Toca las cartas que quieras elegir</b>'}</div>
+        <label class="asb-keep"><input type="checkbox" ${sellKeepOne ? 'checked' : ''}> quedarme con 1 de cada</label>
+        <div class="asb-acts">
+            <button type="button" class="asb-psa" ${n ? '' : 'disabled'}>${PSA}<span>Enviar a PSA${n ? ` · $${(n * GRADE_FEE).toFixed(2)}` : ''}</span></button>
+            <button type="button" class="asb-sell" ${copies ? '' : 'disabled'}>${TAG}<span>Vender${copies ? ` · $${sellTotal.toFixed(2)}` : ''}</span></button>
+            <button type="button" class="asb-x">✕ cancelar</button>
+        </div></div>`;
+    bar.querySelector('.asb-keep input').onchange = e => { sellKeepOne = e.target.checked; renderSelBar(); };
+    bar.querySelector('.asb-x').onclick = () => { multiSelectMode = null; selectedCardIds.clear(); renderAlbum(); };
+    bar.querySelector('.asb-psa').onclick = () => executeMultiGrade();
+    bar.querySelector('.asb-sell').onclick = () => { selectedSellIds = new Set(selectedCardIds); executeMultiSell(); };
+}
+document.getElementById('alb-select-btn')?.addEventListener('click', () => {
+    multiSelectMode = multiSelectMode === 'pick' ? null : 'pick';
+    selectedCardIds.clear(); selectedSellIds.clear();
+    activeAlbum = 'normal';
+    renderAlbum();
+});
+document.getElementById('alb-cur')?.addEventListener('click', () => { activeAlbum = 'shelf'; renderAlbum(); });
+document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.addEventListener('click', () => {
+    albumShow = c.dataset.show;
+    if (albumShow !== 'all' && albumMode === 'binder') setAlbumMode('grid');
+    else renderAlbum();
+}));
 
 function setAlbumMode(mode) {
     albumMode = mode;
+    if (mode === 'binder') albumShow = 'all';
     try { localStorage.setItem('pokesim_album_mode', mode); } catch (e) {}
     if (mode === 'grid') document.getElementById('binder-wrap')?.remove();
     renderAlbum();

@@ -25,7 +25,7 @@
                 <img class="brand-icon" src="icons/icon-192.png" alt="" width="34" height="34">
                 <span class="brand-name">PokeVault</span>
                 <span class="brand-sub">Tienda de cartas</span>
-                <span id="app-version" class="app-version" data-version="1.54" title="Versión de PokeVault">v1.54</span>
+                <span id="app-version" class="app-version" data-version="1.55" title="Versión de PokeVault">v1.55</span>
             </div>
             <nav class="hdr-nav" aria-label="Secciones">
                 <button type="button" id="nav-store" class="nav-link is-active">Tienda</button>
@@ -74,30 +74,46 @@
     <section id="store-screen" style="display: none;"></section>
 
     <section id="album-screen" style="display: none;">
-        <div class="album-nav">
-            <div class="album-topline">
-                <button type="button" id="back-to-game" class="album-back">← Mostrador</button>
-                <div class="album-tabs" role="tablist" aria-label="Vistas del álbum">
-                    <button type="button" id="btn-view-shelf" class="album-tab">Estantería</button>
-                    <button type="button" id="btn-view-normal" class="album-tab is-active">Carpeta</button>
-                    <button type="button" id="btn-view-psa" class="album-tab">Cámara PSA</button>
-                </div>
-                <div class="album-modes" aria-label="Cómo ver la carpeta">
-                    <button type="button" id="btn-mode-binder" class="album-mode is-active">Páginas</button>
-                    <button type="button" id="btn-mode-grid" class="album-mode">Cuadrícula</button>
-                </div>
-            </div>
-            <div class="album-filters">
-                <button type="button" id="view-valuable-btn">⭐ Ver más valiosas</button>
-                <div class="search-container">
-                    <input type="text" id="album-search" placeholder="Buscar Pokémon...">
-                    <button type="button" id="global-search-btn" title="Buscar en todas las colecciones">Mundial</button>
-                </div>
+        <button type="button" id="back-to-game" class="album-back" hidden>← Mostrador</button>
+        <div class="alb-layout">
+            <aside class="alb-side">
+                <button type="button" id="alb-cur" class="alb-cur" title="Cambiar de colección"><span class="alb-cur-txt"><small></small><b></b></span><em>Cambiar ▾</em></button>
                 <div id="collection-stats"><div id="collection-progress"></div></div>
+                <div class="alb-tools">
+                    <button type="button" id="alb-gs-toggle" class="alb-tool"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><span>Buscar en todas las colecciones</span></button>
+                    <form id="alb-gs" class="alb-gs" hidden>
+                        <input type="search" id="alb-gs-input" placeholder="Nombre del Pokémon…" aria-label="Buscar en todas las colecciones" autocomplete="off">
+                        <button type="submit" id="global-search-btn">Buscar</button>
+                    </form>
+                    <button type="button" id="view-valuable-btn" class="alb-tool"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Top 50 cartas más valiosas</span></button>
+                    <button type="button" id="alb-select-btn" class="alb-tool is-dark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span>Seleccionar cartas</span></button>
+                </div>
+            </aside>
+            <div class="alb-main">
+                <div class="alb-head">
+                    <div class="album-tabs" role="tablist" aria-label="Vistas de Mi colección">
+                        <button type="button" id="btn-view-normal" class="album-tab is-active"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8v15H3zM13 5h8v15h-8z"/></svg><span>Álbum</span></button>
+                        <button type="button" id="btn-view-shelf" class="album-tab"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M3 12h18"/><rect x="5" y="4" width="3" height="8"/><rect x="9" y="5" width="3" height="7"/><rect x="14" y="13" width="3" height="7"/><rect x="18" y="14" width="2" height="6"/></svg><span>Estantería</span></button>
+                        <button type="button" id="btn-view-psa" class="album-tab"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><rect x="7" y="4" width="10" height="3"/><rect x="7.5" y="9" width="9" height="10.5" rx="1"/></svg><span>Cámara PSA</span></button>
+                    </div>
+                    <div class="alb-tools-r">
+                        <div class="alb-chips" role="group" aria-label="Qué cartas ver">
+                            <button type="button" class="alb-chip is-on" data-show="all">Todas</button>
+                            <button type="button" class="alb-chip" data-show="owned">Tengo</button>
+                            <button type="button" class="alb-chip" data-show="missing">Me faltan</button>
+                            <button type="button" class="alb-chip" data-show="dupes">Repetidas</button>
+                        </div>
+                        <label class="alb-search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><input type="text" id="album-search" placeholder="Buscar aquí…" aria-label="Buscar en esta colección"></label>
+                        <div class="album-modes" aria-label="Cómo ver la carpeta">
+                            <button type="button" id="btn-mode-binder" class="album-mode is-active" title="Páginas"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8v15H3zM13 5h8v15h-8z"/></svg></button>
+                            <button type="button" id="btn-mode-grid" class="album-mode" title="Cuadrícula"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg></button>
+                        </div>
+                    </div>
+                </div>
+                <div id="album-grid"></div>
             </div>
         </div>
-
-        <div id="album-grid"></div>
+        <div id="alb-selbar" class="alb-selbar" hidden></div>
     </section>
 
 
