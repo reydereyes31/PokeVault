@@ -16,7 +16,27 @@ function addCardToInventory(cardId, price) {
     invAddCard(cardId, price);
     try { achEvent('card', { id: cardId }); } catch (_) {}
 }
+// ── Candado ──
+// Cartas del álbum: el candado protege 1 copia (las repetidas se pueden vender o gradear).
+// Slabs PSA: cada slab se bloquea por separado (no se subasta; regradear sí se puede).
+const LOCK_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+function lockedCopies(id) { return getInventoryData().owned_cards?.[id]?.locked ? 1 : 0; }
+// El mejor slab que tienes de una carta (la nota más alta; a igual nota, el Black Label)
+function psaBestOf(id) {
+    let best = null;
+    (getInventoryData().psa_cards || []).forEach(sl => {
+        if (sl?.cardId !== id) return;
+        const black = !!(sl.black && sl.grade >= 10);
+        if (!best || sl.grade > best.grade || (sl.grade === best.grade && black && !best.black)) best = { grade: sl.grade, black };
+    });
+    return best;
+}
+function freeCopies(id) {
+    const it = getInventoryData().owned_cards?.[id];
+    return it ? Math.max(0, (it.quantity || 0) - (it.locked ? 1 : 0)) : 0;
+}
 function sellCard(cardId, price, qty = 1) {
+    if (qty > freeCopies(cardId)) { showToast('🔒 Esa carta está bloqueada: desbloquéala para venderla', 'warning', 3500); return false; }
     const ok = invSellCard(cardId, price, qty);
     if (ok) { try { achEvent('sale', { id: cardId, price, qty, left: getInventoryData().owned_cards?.[cardId]?.quantity || 0 }); } catch (_) {} }
     return ok;
@@ -24,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.60';
+var APP_VERSION = '1.61';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -844,6 +864,14 @@ function renderAlbum() {
         const showMode = albumShow;
         const binderSlots = [];
         const place = (slot, card) => {
+            // Búsqueda Mundial: cada carta lleva una tira de papel con su colección
+            if (albumGlobal && card.set?.name && !slot.querySelector('.alb-set-strip')) {
+                const strip = document.createElement('span');
+                strip.className = `alb-set-strip${slot.classList.contains('missing') ? ' is-missing' : ''}`;
+                strip.textContent = card.set.name;
+                strip.title = card.set.name;
+                (slot.querySelector('.album-card-img') || slot).appendChild(strip);
+            }
             if (inBinder) { binderSlots.push({ slot, card }); return; }
             albumGrid.appendChild(slot);
         };
@@ -895,7 +923,7 @@ function renderAlbum() {
         // ── Filtrar y renderizar ──────────────────────────────────────────
         allCardsInSet.forEach(card => {
             // En la carpeta la búsqueda no quita cartas: salta a su página y la resalta
-            if (!inBinder && !albumGlobal && !card.name.toLowerCase().includes(searchTerm)) return;
+            if (!albumGlobal && searchTerm && !card.name.toLowerCase().includes(searchTerm)) return;
 
             const item     = data.owned_cards[card.id];
             const hasInPSA = data.psa_cards && data.psa_cards.some(s => s.cardId === card.id);
@@ -918,18 +946,14 @@ function renderAlbum() {
                 slot.style.border = "2px solid #ffcb05";
                 slot.style.boxShadow = "0 0 10px rgba(255,203,5,0.3)";
                 const imgDiv = slot.querySelector('.album-card-img');
-                if (imgDiv) imgDiv.style.filter = "none";
+                if (imgDiv) { imgDiv.style.filter = "none"; imgDiv.style.backgroundImage = `url('${card.images.small}')`; imgDiv.style.opacity = '1'; }
+                slot.classList.add('in-psa');
+                const best = psaBestOf(card.id);
                 const badge = document.createElement('div');
-                badge.innerText = "EN PSA";
-                badge.style.cssText = `
-                    position:absolute; top:5px; right:5px;
-                    background:#ffcb05; color:#000;
-                    font-size:10px; font-weight:bold;
-                    padding:2px 6px; border-radius:4px;
-                    box-shadow:0 2px 4px rgba(0,0,0,0.5);
-                    z-index:10; border:1px solid black;
-                `;
-                slot.appendChild(badge);
+                badge.className = `card-count is-psa${best?.black ? ' is-black' : ''}`;
+                badge.textContent = best ? `En PSA ${best.grade}` : 'En PSA';
+                badge.title = best?.black ? 'Tu mejor slab de esta carta es un PSA 10 Black Label' : `Tu mejor slab de esta carta es un PSA ${best?.grade ?? ''}`;
+                (slot.querySelector('.album-card-img') || slot).appendChild(badge);   // la imagen ya va sin filtro gris
                 slot.onclick = () => {
                     if (multiSelectMode === 'grade' || multiSelectMode === 'sell' || multiSelectMode === 'pick') return;
                     openZoom(card, 0, false);
@@ -938,11 +962,7 @@ function renderAlbum() {
             } else {
                 const miss = createMissingSlot(card);
                 // En la búsqueda Mundial las cartas son de muchas colecciones: se dice de cuál
-                if (albumGlobal) {
-                    const lab = miss.querySelector('.album-card-info p');
-                    if (lab) lab.textContent = `${card.set?.name || ''} · #${card.number}`;
-                    miss.title = `${card.name} — ${card.set?.name || ''}`;
-                }
+                if (albumGlobal) miss.title = `${card.name} — ${card.set?.name || ''}`;
                 place(miss, card);
             }
         });
@@ -1109,7 +1129,7 @@ function createPSASlot(card, slab, index) {
     const slot = document.createElement('div');
     const isGrade10 = slab.grade === 10;
     
-    slot.className = `album-card-slot owned psa-slab ${isGrade10 ? 'grade-10' : ''}${isGrade10 && slab.black ? ' is-black' : ''}`;
+    slot.className = `album-card-slot owned psa-slab ${isGrade10 ? 'grade-10' : ''}${isGrade10 && slab.black ? ' is-black' : ''}${slab.locked ? ' is-locked' : ''}`;
 
     const psaPrice = slab.basePrice * slabMult(slab);
 
@@ -1122,7 +1142,7 @@ function createPSASlot(card, slab, index) {
         <div class="psa-card-header">
             <span>${isGrade10 && slab.black ? 'PSA · BLACK' : 'PSA'}</span><span class="psa-grade-value">${slab.grade}</span>
         </div>
-        <div class="album-card-img" style="background-image: url('${card.images.small}')"></div>
+        <div class="album-card-img" style="background-image: url('${card.images.small}'); position: relative;">${slab.locked ? `<i class="alb-lock" title="Slab bloqueado: no se puede subastar">${LOCK_SVG}</i>` : ''}</div>
         <div class="album-card-info">
             <p style="font-size: 11px; color: ${nameColor}; font-weight: ${nameWeight}; text-shadow: ${nameShadow}; margin: 5px 0 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
                 ${card.name}
@@ -1144,7 +1164,11 @@ function createPSASlot(card, slab, index) {
         if (hdr) hdr.firstElementChild.after(rb); else slot.appendChild(rb);
     }
 
-    if (multiSelectMode === 'auction') {
+    if (multiSelectMode === 'auction' && slab.locked) {
+        slot.classList.add('is-off');
+        slot.title = 'Slab bloqueado: no se puede subastar';
+        slot.onclick = () => showToast('🔒 Este slab está bloqueado: desbloquéalo en su ficha para subastarlo', 'warning', 3000);
+    } else if (multiSelectMode === 'auction') {
         const isSelected = selectedPSAIdxs.has(index);
         slot.classList.add('is-pickable');
         if (isSelected) {
@@ -1208,7 +1232,7 @@ function createMissingSlot(card) {
         };
     }
     slot.innerHTML = `
-        <div class="album-card-img" style="background-image: url('${card.images.small}'); filter: brightness(0.3) grayscale(1);"></div>
+        <div class="album-card-img" style="background-image: linear-gradient(rgba(14,10,7,.8), rgba(14,10,7,.8)), url('${card.images.small}'); filter: grayscale(1); position: relative;"></div>
         <div class="album-card-info">
             <p style="color: #666; font-size: 12px;">#${card.number}</p>
             ${albumPriceTag(albumPriceOf(card, null), true)}
@@ -1222,13 +1246,15 @@ function createNormalSlot(card, item) {
     const slot = document.createElement('div');
     const pickSet = multiSelectMode === 'grade' || multiSelectMode === 'pick' ? selectedCardIds : multiSelectMode === 'sell' ? selectedSellIds : null;
     const isSelected = !!pickSet && pickSet.has(card.id);
-    slot.className = `album-card-slot owned${pickSet ? ' is-pickable' : ''}${isSelected ? ' is-lot' + (multiSelectMode === 'sell' ? ' is-sell' : '') : ''}`;
+    const lockedOut = !!item.locked && item.quantity <= 1;   // la única copia está bloqueada
+    slot.className = `album-card-slot owned${pickSet && !lockedOut ? ' is-pickable' : ''}${isSelected ? ' is-lot' + (multiSelectMode === 'sell' ? ' is-sell' : '') : ''}${item.locked ? ' is-locked' : ''}${pickSet && lockedOut ? ' is-off' : ''}`;
 
     const dupes = item.quantity - 1; // copias extra vendibles
 
     slot.innerHTML = `
         <div class="album-card-img" style="background-image: url('${card.images.small}'); position:relative;">
-            <div class="card-count">x${item.quantity}</div>
+            ${(() => { const best = psaBestOf(card.id); return `<div class="card-count${best ? ' is-psa' + (best.black ? ' is-black' : '') : ''}"${best ? ` title="Tienes ${item.quantity} en el álbum y tu mejor slab es PSA ${best.grade}${best.black ? ' Black Label' : ''}"` : ''}>x${item.quantity}${best ? ` · en PSA ${best.grade}` : ''}</div>`; })()}
+            ${item.locked ? `<i class="alb-lock" title="Bloqueada: 1 copia protegida">${LOCK_SVG}</i>` : ''}
         </div>
         <div class="album-card-info" style="text-align:center;padding:5px;">
             <p style="font-size:0.7rem;margin:0;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${card.name}</p>
@@ -1254,6 +1280,7 @@ function createNormalSlot(card, item) {
     slot.onclick = (e) => {
         if (e.target.classList.contains('sell-dupes-btn')) return;
         if (pickSet) {
+            if (lockedOut) { showToast('🔒 Esta carta está bloqueada: no se puede vender ni mandar a PSA', 'warning', 3000); return; }
             if (pickSet.has(card.id)) pickSet.delete(card.id);
             else pickSet.add(card.id);
             renderAlbum();
@@ -2599,9 +2626,12 @@ function openZoom(card, price, canSell, opts = {}) {
     document.getElementById('market-link-btn')?.remove();
     let marketLink = null;
 
+    const zFree = canSell ? freeCopies(card.id) : 0;
+    const zLocked = canSell ? !!lockedCopies(card.id) : false;
     if (canSell) {
         sellBtn.style.display = 'block';
-        sellBtn.innerText = `VENDER POR $${currentPrice.toFixed(2)}`;
+        sellBtn.disabled = zFree <= 0;
+        sellBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no se vende' : `VENDER POR $${currentPrice.toFixed(2)}`;
         sellBtn.onclick = () => ejecutarVenta(card, currentPrice);
         sellBtn.style.marginBottom = "10px"; // Separación del botón de PSA
 
@@ -2642,7 +2672,8 @@ function openZoom(card, price, canSell, opts = {}) {
             text-transform: uppercase;
         `;
 
-        gradeBtn.innerText = 'Enviar a PSA · $15.00';
+        gradeBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no va a PSA' : 'Enviar a PSA · $15.00';
+        gradeBtn.disabled = zFree <= 0;
         gradeBtn.style.cssText = '';
         gradeBtn.onclick = () => openShipForm([card], { single: true, price: currentPrice });
 
@@ -2669,7 +2700,7 @@ function openZoom(card, price, canSell, opts = {}) {
         title.textContent = card.name;
         const meta = document.createElement('span');
         meta.className = 'sheet-meta';
-        meta.textContent = [card.rarity, `tienes ${qty} copia${qty === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+        meta.textContent = [card.rarity, `tienes ${qty} copia${qty === 1 ? '' : 's'}`, zLocked ? '1 bloqueada' : null].filter(Boolean).join(' · ');
         const priceRow = document.createElement('div');
         priceRow.className = 'sheet-price';
         const lbl = document.createElement('span');
@@ -2681,6 +2712,22 @@ function openZoom(card, price, canSell, opts = {}) {
         const gb = document.getElementById('grade-psa-btn');
         if (gb) actions.appendChild(gb);
         actions.appendChild(sellBtn);
+        const lockBtn = document.createElement('button');
+        lockBtn.type = 'button';
+        lockBtn.className = `sheet-lock${zLocked ? ' is-on' : ''}`;
+        lockBtn.innerHTML = `${LOCK_SVG}<span>${zLocked ? 'Desbloquear' : 'Bloquear una copia'}</span><small>${zLocked ? 'volverás a poder venderla o gradearla' : 'no se podrá vender ni mandar a PSA'}</small>`;
+        lockBtn.onclick = () => {
+            const d = getInventoryData();
+            const it = d.owned_cards[card.id];
+            if (!it) return;
+            if (it.locked) delete it.locked; else it.locked = true;
+            saveInventoryData(d);
+            sfx.play('place');
+            showToast(it.locked ? `🔒 «${card.name}» bloqueada: 1 copia protegida` : `🔓 «${card.name}» desbloqueada`, 'info', 2500);
+            if (albumScreen.style.display === 'block') renderAlbum();
+            openZoom(card, price, canSell, opts);
+        };
+        actions.appendChild(lockBtn);
         panel.append(kicker, title, meta, priceRow, actions);
         if (marketLink && marketLink.style.display !== 'none') panel.appendChild(marketLink);
         const close = document.createElement('button');
@@ -2838,13 +2885,12 @@ function removePSAParticles() {
 }
 
 async function ejecutarVenta(card, precio) {
-    const data = getInventoryData();
-    const cantPoseida = data.owned_cards[card.id]?.quantity || 0;
-    if (cantPoseida <= 0) return;
+    const cantPoseida = freeCopies(card.id);   // sin contar la copia bloqueada
+    if (cantPoseida <= 0) { if (lockedCopies(card.id)) showToast('🔒 Esta carta está bloqueada', 'warning'); return; }
 
     let cantidadAVender = 1;
     if (cantPoseida > 1) {
-        const n = await pvAsk({ k: 'Vender', title: '¿Cuántas vendes?', text: `Tienes ${cantPoseida} copias. Cada una se vende por $${precio.toFixed(2)}.`, ok: 'Vender', input: { label: 'Copias', value: cantPoseida, min: 1, max: cantPoseida, step: 1, error: `Elige entre 1 y ${cantPoseida}.` } });
+        const n = await pvAsk({ k: 'Vender', title: '¿Cuántas vendes?', text: `Puedes vender ${cantPoseida} copias${lockedCopies(card.id) ? ' (la bloqueada no cuenta)' : ''}. Cada una se vende por $${precio.toFixed(2)}.`, ok: 'Vender', input: { label: 'Copias', value: cantPoseida, min: 1, max: cantPoseida, step: 1, error: `Elige entre 1 y ${cantPoseida}.` } });
         if (n === null) return;
         cantidadAVender = Math.floor(n);
     } else {
@@ -3413,6 +3459,9 @@ function showMultiAuctionResults(results) {
 // Catálogo del lote (antes de empezar): una fila por losa, estimaciones y total
 async function openLotCatalog() {
     {
+        const dl = getInventoryData();
+        [...selectedPSAIdxs].forEach(i => { if (dl.psa_cards?.[i]?.locked) selectedPSAIdxs.delete(i); });
+        if (!selectedPSAIdxs.size) { showToast('🔒 Los slabs bloqueados no se pueden subastar', 'warning', 3000); return; }
         const d0 = getInventoryData();
         const sel = [...selectedPSAIdxs].map(i => d0.psa_cards?.[i]).filter(Boolean);
         if (sel.length) {
@@ -3535,7 +3584,7 @@ async function executeMultiSell() {
     const owned = getInventoryData().owned_cards || {};
     const plan = [...selectedSellIds].map(id => {
         const it = owned[id]; if (!it || it.quantity <= 0) return null;
-        const q = sellKeepOne ? it.quantity - 1 : it.quantity;
+        const q = Math.min(sellKeepOne ? it.quantity - 1 : it.quantity, it.quantity - (it.locked ? 1 : 0));
         return q > 0 ? { id, q, price: it.lastPrice || 0 } : null;
     }).filter(Boolean);
     if (!plan.length) return;
@@ -4633,7 +4682,7 @@ function renderSelBar() {
     selectedCardIds.forEach(id => {
         const it = owned[id]; if (!it || it.quantity <= 0) return;
         value += it.lastPrice || 0;
-        const q = sellKeepOne ? it.quantity - 1 : it.quantity;
+        const q = Math.min(sellKeepOne ? it.quantity - 1 : it.quantity, it.quantity - (it.locked ? 1 : 0));
         copies += q; sellTotal += q * (it.lastPrice || 0);
     });
     const PSA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><rect x="7" y="4" width="10" height="3"/><rect x="7.5" y="9" width="9" height="10.5" rx="1"/></svg>';
@@ -6264,7 +6313,9 @@ function openShipForm(cards, opts = {}) {
     document.querySelector('.ship-overlay')?.remove();
     const inv0 = getInventoryData();
     // Cada carta con cuántas copias tienes (máximo a enviar) y cuántas mandas (n)
-    const items = cards.map(c => ({ card: c, max: Math.max(1, inv0.owned_cards[c.id]?.quantity || 1), n: 1 }));
+    const lockedOut = cards.filter(c => freeCopies(c.id) <= 0 && lockedCopies(c.id));
+    if (lockedOut.length) { showToast(`🔒 ${lockedOut.length === 1 ? `«${lockedOut[0].name}» está bloqueada` : `${lockedOut.length} cartas están bloqueadas`}: no se envían a PSA`, 'warning', 3500); cards = cards.filter(c => !lockedOut.includes(c)); if (!cards.length) return; }
+    const items = cards.map(c => ({ card: c, max: Math.max(1, freeCopies(c.id) || 1), n: 1 }));
     const single = items.length === 1;
     const anyMulti = items.some(it => it.max > 1);
     const ov = document.createElement('div');
@@ -6363,6 +6414,7 @@ function escapeHtml(t) {
 
 // Gradea una carta con la lógica de siempre (gradeCard) y le añade las subnotas
 function gradeOne(card) {
+    if (freeCopies(card.id) <= 0) return { ok: false, msg: lockedCopies(card.id) ? 'Esa carta está bloqueada' : 'No tienes esta carta' };
     const before = (getInventoryData().psa_cards || []).length;
     const res = gradeCard(card);
     if (!res?.success) return { ok: false, msg: res?.msg || 'No se pudo gradear' };
@@ -6816,7 +6868,7 @@ function openSlabSheet(index) {
             <div class="slab-value"><span>Valor estimado <small class="slab-px-base">($${slab.basePrice.toFixed(2)} × ${slabMult(slab)})</small></span><b class="slab-px-val">$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><button type="button" class="slab-px" title="Comprobar el precio del día" aria-label="Comprobar el precio del día">↻</button></div>
             <span class="slab-px-date">${slab.pxAt ? `Precio comprobado el ${new Date(slab.pxAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : 'Precio del día en que se gradeó'}</span>
             <div class="slab-regrades"><span>Regradeos</span>${[1, 2].map(n => `<i class="${attempts - 1 >= n ? 'used' : ''}"></i>`).join('')}<small>${slab.black ? 'Black Label, no se puede mejorar' : attempts >= 3 ? 'sin regradeos' : `te ${3 - attempts === 1 ? 'queda 1' : 'quedan 2'}${g >= 10 ? ' · solo por el Black Label' : ''}`}</small></div>
-            <button type="button" class="slab-auction">Subastar carta</button>
+            <button type="button" class="slab-auction" ${slab.locked ? 'disabled' : ''}>${slab.locked ? '🔒 Bloqueado · no se subasta' : 'Subastar carta'}</button>
             <button type="button" class="slab-regrade" ${canRegrade ? '' : 'disabled'}>${slab.black ? 'Regradear · ya es Black Label' : attempts >= 3 ? 'Regradear · sin intentos' : g >= 10 ? 'Buscar Black Label · $15' : 'Regradear · $15'}</button>
             <button type="button" class="slab-close">Cerrar</button>
         </aside>`;
@@ -6882,7 +6934,24 @@ function openSlabSheet(index) {
         refreshUI();
         if (albumScreen.style.display === 'block' && activeAlbum === 'psa') renderAlbum();
     };
+    const lockB = document.createElement('button');
+    lockB.type = 'button';
+    lockB.className = `sheet-lock slab-lock${slab.locked ? ' is-on' : ''}`;
+    lockB.innerHTML = `${LOCK_SVG}<span>${slab.locked ? 'Desbloquear slab' : 'Bloquear slab'}</span><small>${slab.locked ? 'volverás a poder subastarlo' : 'no se podrá subastar (regradear sí)'}</small>`;
+    lockB.onclick = () => {
+        const d = getInventoryData();
+        const sl = d.psa_cards?.[index];
+        if (!sl) return;
+        if (sl.locked) delete sl.locked; else sl.locked = true;
+        saveInventoryData(d);
+        sfx.play('place');
+        showToast(sl.locked ? '🔒 Slab bloqueado: no se podrá subastar' : '🔓 Slab desbloqueado', 'info', 2500);
+        if (albumScreen.style.display === 'block') renderAlbum();
+        openSlabSheet(index);
+    };
+    ov.querySelector('.slab-regrade').after(lockB);
     ov.querySelector('.slab-auction').onclick = async () => {
+        if (slab.locked) return;
         closeSlabSheet();
         // Antes de subastar se comprueba el precio del día (máx. 6 s; si no, el que hubiera)
         showToast('Comprobando el precio del día…', 'info', 2000);
@@ -6967,6 +7036,7 @@ function openAuctionCatalog(index) {
     const data = getInventoryData();
     const slab = data.psa_cards?.[index];
     if (!slab) return;
+    if (slab.locked) { showToast('🔒 Este slab está bloqueado: no se puede subastar', 'warning', 3000); return; }
     const c = slab.cardDetails || {};
     const value = slab.basePrice * slabMult(slab);
     const lot = ++lotCounter;
@@ -7833,7 +7903,9 @@ function clFmt(ms) {
     if (m >= 60) return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
+// Solo cuentan las cartas del álbum (los slabs PSA nunca entran en la ventanilla)
 function clOwned(id) { return getInventoryData().owned_cards?.[id]?.quantity || 0; }
+function clSellable(id) { return freeCopies(id); }
 function clSnap(c) { return { id: c.id, name: c.name, rarity: c.rarity, images: c.images, set: { name: c.set?.name || '' }, number: c.number }; }
 
 // ── Personajes por grupo (el nombre del PNG dice el grupo: chico-01.png, senora-02.png…)
@@ -8195,7 +8267,10 @@ function renderClients() {
 
 function clTag(c) {
     const q = clOwned(c.card.id);
-    if (c.kind === 'compra') return q > 0 ? `<span class="cl-ink good">La tienes · x${q}</span>` : `<span class="cl-ink bad">No la tienes</span>`;
+    if (c.kind === 'compra') {
+        if (q > 0 && clSellable(c.card.id) <= 0) return `<span class="cl-ink bad">🔒 Bloqueada</span>`;
+        return q > 0 ? `<span class="cl-ink good">La tienes · x${q}</span>` : `<span class="cl-ink bad">No la tienes</span>`;
+    }
     return q > 0 ? `<span class="cl-ink mid">Ya la tienes · x${q}</span>` : `<span class="cl-ink good">Nueva para ti</span>`;
 }
 function clPctTxt(c) {
@@ -8218,7 +8293,7 @@ function renderTablon(st) {
             return `<article class="cl-note" style="--rot:${[-1, 1, -.5, .8, -1.2, .6][i % 6]}deg">
                 <span class="cl-tape" aria-hidden="true"></span>
                 <div class="cl-note-top">${clFace(c)}<div class="cl-who"><b>${shopEsc(c.name)}</b><span>${shopEsc(c.job)}</span></div><span class="cl-time" data-exp="${c.expiresAt}">⏱ ${clFmt(c.expiresAt - Date.now())}</span></div>
-                <div class="cl-note-mid"><div><span class="cl-k">${c.kind === 'compra' ? 'Busca' : 'Vende'}</span><b>${shopEsc(c.card.name)}</b></div>${clTag(c)}</div>
+                <div class="cl-note-mid"><div><span class="cl-k">${c.kind === 'compra' ? 'Busca' : 'Vende'}</span><b>${shopEsc(c.card.name)}</b>${c.card.set?.name ? `<small class="cl-set">${shopEsc(c.card.set.name)}</small>` : ''}</div>${clTag(c)}</div>
                 <div class="cl-note-pay"><span>${c.kind === 'compra' ? 'Paga' : 'Pide'} <b class="${c.kind === 'vende' && c.multi > 1 ? 'bad' : 'good'}">${clPctTxt(c)}</b></span><span class="cl-hand ${c.kind === 'vende' && c.multi > 1 ? 'bad' : ''}">$${pay.toFixed(2)}</span></div>
                 <button type="button" class="cl-attend" data-id="${c.id}">Atender</button>
             </article>`;
@@ -8242,9 +8317,11 @@ function renderVentanilla(st) {
     const others = st.list.filter(x => x.id !== c.id).sort((a, b) => a.expiresAt - b.expiresAt);
     const price = clPrice(c);
     const q = clOwned(c.card.id);
+    const qFree = clSellable(c.card.id);
+    const lockedOnly = q > 0 && qFree <= 0;   // la tienes, pero la única copia está bloqueada
     const wallet = getInventoryData().wallet;
     const isBuy = c.kind === 'compra';
-    const canDo = isBuy ? q > 0 : wallet >= price;
+    const canDo = isBuy ? qFree > 0 : wallet >= price;
     const diff = isBuy ? price - c.market : c.market - price;
     const flash = clView.flash;
     const speech = flash?.text || clLine(c);
@@ -8256,7 +8333,7 @@ function renderVentanilla(st) {
            <div class="tr-row ${c.multi > 1 ? 'bad' : 'good'}"><span>Pide</span><b>${clPctTxt(c)}</b></div>
            <div class="tr-row ${diff >= 0 ? 'good' : 'bad'}"><span>${diff >= 0 ? 'Ahorras' : 'Pagas de más'}</span><b>$${Math.abs(diff).toFixed(2)}</b></div>
            <div class="tr-row ${wallet < price ? 'bad' : ''}"><span>${wallet < price ? 'Te faltan' : 'Tu caja tras pagar'}</span><b>$${Math.abs(wallet - price).toFixed(2)}</b></div>`;
-    const mainLabel = isBuy ? (q > 0 ? 'Vender' : 'No la tienes') : (wallet >= price ? 'Comprar' : 'Caja insuficiente');
+    const mainLabel = isBuy ? (lockedOnly ? '🔒 Carta bloqueada' : q > 0 ? 'Vender' : 'No la tienes') : (wallet >= price ? 'Comprar' : 'Caja insuficiente');
     clientsScreen.innerHTML = `
       <div class="cl-wrap cl-v">
         <div class="cl-head">
@@ -8283,6 +8360,7 @@ function renderVentanilla(st) {
               </div>
               ${rows}
               <div class="tr-pay"><span>${isBuy ? 'Te paga' : 'Pagas'}</span><b class="${!isBuy && c.multi > 1 ? 'bad' : 'good'}">$${price.toFixed(2)}</b></div>
+              ${isBuy && lockedOnly ? '<p class="cl-locked">La tienes bloqueada en el álbum. Desbloquéala en su ficha si quieres vendérsela.</p>' : ''}
               <div class="cl-actions">
                 <button type="button" class="tr-deal-btn cl-do" ${canDo ? '' : 'disabled'}>${mainLabel}</button>
                 <button type="button" class="cl-haggle" ${c.haggled ? 'disabled' : ''}>${c.haggled ? 'Ya has regateado' : (isBuy ? 'Regatear +10 %' : 'Regatear −10 %')}</button>
@@ -8312,6 +8390,7 @@ function clDeal(id) {
     const price = clPrice(c);
     if (c.kind === 'compra') {
         if (clOwned(c.card.id) <= 0) { showToast('No tienes esa carta en el álbum', 'warning'); return; }
+        if (clSellable(c.card.id) <= 0) { showToast('🔒 Esa carta está bloqueada en tu álbum: desbloquéala para vendérsela', 'warning', 3500); return; }
         sellCard(c.card.id, price, 1);
         try { achEvent('client', { kind: 'compra', name: c.name, haggled: !!c.haggled, long: (c.expiresAt - c.arrivedAt) > 61 * 60000 }); } catch (_) {}
         showToast(`${price >= 0 ? '+' : ''}$${price.toFixed(2)} — ${c.name} se lleva ${c.card.name}`, 'gold', 3500);

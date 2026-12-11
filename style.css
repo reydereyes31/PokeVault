@@ -5761,3 +5761,37 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .chg-ver .upd-list { margin-top: 4px; }
 .chg-ver .upd-list li { font-size: 13.5px; }
 @media (max-width: 760px) { .chg-ov { padding: 16px 10px 90px; } .chg-sheet { padding: 22px 16px 18px; } .chg-sheet h2 { font-size: 28px; } }
+
+/* ── 1.61 · Candado, colección en la búsqueda Mundial, buscador en la Cámara, ventanilla ── */
+#album-screen .album-card-slot.missing .album-card-img { opacity: 1; }
+/* Candado pequeño arriba a la izquierda (sin tapar la energía, que va a la derecha) */
+.alb-lock { position: absolute; left: 5px; top: 5px; z-index: 4; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+  background: #FBF4E2; color: #2A1E14; box-shadow: 0 0 0 1.5px #2A1E14, 0 2px 4px rgba(0,0,0,.5); font-style: normal; pointer-events: none; }
+.binder-pocket .alb-lock { width: 18px; height: 18px; left: 4px; top: 4px; }
+.vitrine .psa-slab .alb-lock { left: 4px; top: 4px; }
+/* Tira de papel con la colección (búsqueda Mundial) */
+.alb-set-strip { position: absolute; left: 4px; right: 4px; bottom: 4px; z-index: 3; padding: 2px 6px; border-radius: 2px; background: #FBF4E2; color: #2A1E14;
+  font: 700 10.5px/1.3 Archivo, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; pointer-events: auto; box-shadow: 0 2px 4px rgba(0,0,0,.4); }
+.alb-set-strip.is-missing { background: #CFC8BA; color: #3A3530; }
+.binder-pocket .alb-set-strip { bottom: 24px; }
+/* Botón de candado en las fichas */
+.sheet-lock { display: grid !important; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 8px; width: 100%; margin-top: 2px; padding: 8px 12px !important;
+  border: 1.5px dashed #8A6D2E !important; border-radius: 4px !important; background: transparent !important; color: #2A1E14 !important; text-align: left; cursor: pointer;
+  font: 700 13px Archivo, sans-serif !important; text-transform: none !important; letter-spacing: 0 !important; transform: none !important; box-shadow: none !important; }
+.sheet-lock svg { grid-row: 1 / span 2; width: 16px; height: 16px; }
+.sheet-lock small { grid-column: 2; font-weight: 600; font-size: 11px; color: #8A6D2E; }
+.sheet-lock:hover { background: rgba(42,30,20,.06) !important; }
+.sheet-lock.is-on { border-style: solid !important; border-color: #2A1E14 !important; background: #2A1E14 !important; color: #F3E3B5 !important; }
+.sheet-lock.is-on small { color: #CDBB9C; }
+.slab-panel .slab-lock { margin-top: 8px; }
+#sell-button:disabled, #grade-psa-btn:disabled, .slab-auction:disabled { opacity: .5; cursor: not-allowed; }
+/* Ventanilla */
+.cl-note-mid .cl-set { display: block; margin-top: 1px; font: 600 11px Archivo, sans-serif; color: #8A7A60; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cl-locked { margin: 4px 0 8px; padding: 7px 10px; border: 1.5px dashed #A2402A; border-radius: 4px; font: 600 12.5px/1.35 Archivo, sans-serif; color: #A2402A; }
+/* Buscador también en la Cámara PSA (el mismo del álbum) */
+.album-mode-psa .alb-tools-r { display: flex !important; }
+.album-mode-psa .alb-tools-r .alb-chips, .album-mode-psa .alb-tools-r .alb-sort-l, .album-mode-psa .alb-tools-r .album-modes { display: none !important; }
+/* 1.61 · Etiqueta de copias con la mejor nota PSA («x3 · en PSA 10» / «En PSA 9») */
+.card-count.is-psa { background: #FFD54A !important; color: #2A1E14 !important; font-weight: 800; white-space: nowrap; box-shadow: 0 0 0 1px #2A1E14, 0 2px 4px rgba(0,0,0,.45); }
+.card-count.is-psa.is-black { background: #111 !important; color: #FFD54A !important; box-shadow: 0 0 0 1px #C9A227, 0 2px 4px rgba(0,0,0,.5); }
+.album-card-slot.missing .card-count.is-psa { position: absolute; top: 5px; right: 5px; z-index: 5; padding: 1px 7px; border-radius: 10px; font-size: .72rem; }
