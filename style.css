@@ -5494,3 +5494,12 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 @media (max-width: 760px) {
   #album-screen .alb-side .cpa, #album-screen .alb-side .cpa-card { width: 100%; }
 }
+
+/* 1.56 · En PC la etiqueta del desglose sale a la derecha de la tarjeta (cabe siempre en pantalla) */
+@media (min-width: 761px) {
+  #album-screen .alb-side .cpa-tag { left: calc(100% + 30px); top: 6px; width: 380px; max-height: calc(100vh - 110px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    padding: 18px 20px 14px 38px; clip-path: polygon(20px 0, 100% 0, 100% 100%, 20px 100%, 0 calc(100% - 20px), 0 20px); transform-origin: -30px 40px; animation-name: cpaSwingSide; }
+  #album-screen .alb-side .cpa-tag::before { left: 14px; top: 50%; margin: -5px 0 0; }
+  #album-screen .alb-side .cpa.is-open::after { left: 100%; top: 46px; width: 34px; height: 2px; transform: rotate(-3deg); }
+}
+@keyframes cpaSwingSide { 0% { opacity: 0; transform: translateX(-16px) rotate(4deg); } 60% { opacity: 1; transform: rotate(-1.5deg); } 100% { transform: rotate(.6deg); } }
