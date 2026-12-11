@@ -145,7 +145,7 @@ const blankStats = () => ({
     f: {},
 });
 let st = null;          // { v, got: {id: {t, retro}}, s: stats, cos: {own: {}, on: {}} }
-let hooks = { getSets: async () => [], fameLevel: () => 1, refresh: () => {}, sfxVol: () => 1, chime: () => {} };
+let hooks = { getSets: async () => [], fameLevel: () => 1, refresh: () => {}, sfxVol: () => 1, chime: () => {}, isBusy: () => false };
 let SETS = null;
 let ready = false;
 
@@ -281,11 +281,54 @@ export function achCheck(immediate = false) {
 }
 
 function grant(a, retro = false) {
-    st.got[a.id] = { t: Date.now(), retro: retro || undefined };
-    if (a.cos) { st.cos.own[a.cos] = 1; const slot = COSMETICS[a.cos].slot; if (!retro || !st.cos.on[slot]) st.cos.on[slot] = a.cos; applyCosmetics(); }
-    if (retro) return;
+    if (retro) {
+        st.got[a.id] = { t: Date.now(), retro: true };
+        if (a.cos) { st.cos.own[a.cos] = 1; const slot = COSMETICS[a.cos].slot; if (!st.cos.on[slot]) st.cos.on[slot] = a.cos; applyCosmetics(); }
+        return;
+    }
+    // Ya no salta en pantalla: queda «por reclamar» en el libro (p = pendiente), suena y sube el número
+    st.got[a.id] = { t: Date.now(), p: 1 };
+    announce();
+}
+// Cobrar un logro conseguido (dinero y/o premio) desde el libro
+function claim(id) {
+    const a = A.find(x => x.id === id), g = st.got[id];
+    if (!a || !g || !g.p) return;
+    delete g.p;
+    g.c = Date.now();
+    if (a.cos) { st.cos.own[a.cos] = 1; const slot = COSMETICS[a.cos].slot; st.cos.on[slot] = a.cos; applyCosmetics(); }
     if (a.money) { updateWallet(a.money); try { hooks.refresh(); } catch (_) {} }
-    toastLogro(a);
+}
+export const pendingLogros = () => A.filter(a => st?.got?.[a.id]?.p);
+
+// Aviso: sonido + número en el libro. Si hay una revelación en marcha (sobre abriéndose,
+// nota de PSA, subasta…) espera a que termine, para no destripar la sorpresa.
+let shownPending = 0, announceTimer = null;
+function announce() {
+    if (announceTimer) return;
+    const tick = () => {
+        let busy = false;
+        try { busy = !!hooks.isBusy(); } catch (_) {}
+        if (busy) { announceTimer = setTimeout(tick, 700); return; }
+        announceTimer = null;
+        const n = pendingLogros().length;
+        if (n > shownPending) playLogro();
+        updateBadges(true);
+    };
+    announceTimer = setTimeout(tick, 400);
+}
+export function updateBadges(force = false) {
+    if (!ready) return;
+    if (announceTimer && !force) return;
+    const n = pendingLogros().length;
+    shownPending = n;
+    const btn = document.getElementById('logros-btn');
+    if (!btn) return;
+    let b = btn.querySelector('.lg-badge');
+    if (!b) { b = document.createElement('span'); b.className = 'lg-badge'; btn.appendChild(b); }
+    b.textContent = n > 9 ? '9+' : String(n);
+    b.hidden = n === 0;
+    btn.setAttribute('aria-label', n ? `Libro de logros (${n} por reclamar)` : 'Libro de logros');
 }
 
 // ── Eventos que manda el juego ───────────────────────────────────────
@@ -443,6 +486,30 @@ function playStamp() {
     } catch (_) {}
 }
 
+// Sonido de logro: arpegio brillante con un destello (distinto del sello)
+function playLogro() {
+    const v = hooks.sfxVol();
+    if (!v) return;
+    try {
+        const c = ctx(); if (!c) return;
+        const t0 = c.currentTime + 0.02;
+        [[659.3, 0], [880, 0.09], [1108.7, 0.18], [1318.5, 0.27], [1760, 0.4]].forEach(([f, d], i) => {
+            const o = c.createOscillator(), g = c.createGain();
+            o.type = i === 4 ? 'sine' : 'triangle'; o.frequency.value = f;
+            g.gain.setValueAtTime(0, t0 + d); g.gain.linearRampToValueAtTime((i === 4 ? 0.12 : 0.1) * v, t0 + d + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + (i === 4 ? 1.1 : 0.45));
+            o.connect(g).connect(c.destination); o.start(t0 + d); o.stop(t0 + d + 1.2);
+        });
+        // destello: ruido muy agudo y corto
+        const len = 0.35, buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate), dd = buf.getChannelData(0);
+        for (let i = 0; i < dd.length; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dd.length, 3);
+        const src = c.createBufferSource(); src.buffer = buf;
+        const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000;
+        const g2 = c.createGain(); g2.gain.value = 0.05 * v;
+        src.connect(hp).connect(g2).connect(c.destination); src.start(t0 + 0.4);
+    } catch (_) {}
+}
+
 // ── Utilidades de texto ──────────────────────────────────────────────
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtN = x => Math.floor(x).toLocaleString('de-DE');
@@ -530,6 +597,9 @@ function entryHtml(a, D) {
         const w = 120 + (hashStr(a.id) % 90);
         return `<div class="lg-entry is-secret"><span class="lg-mark">·</span><div class="lg-body"><div class="lg-blot" style="width:${w}px">${scribble(w, 42, hashStr(a.id))}</div><div class="lg-hint">pista: ${esc(a.hint)}</div></div></div>`;
     }
+    if (got && got.p) {
+        return `<div class="lg-entry is-claim"><span class="lg-mark">!</span><div class="lg-body"><div class="lg-name">${esc(a.name)}</div><div class="lg-desc">${esc(a.desc)}${reward ? ` · <span class="lg-gold">${esc(reward)}</span>` : ''}</div></div><div class="lg-side"><button type="button" class="lg-claim" data-id="${a.id}">¡Reclamar!</button><span class="lg-date">${esc(fmtDate(got.t))}</span></div></div>`;
+    }
     if (got) {
         return `<div class="lg-entry is-done"><span class="lg-mark">✓</span><div class="lg-body"><div class="lg-name">${esc(a.name)}</div><div class="lg-desc">${esc(a.desc)}${reward ? ` · <span class="lg-gold">${esc(reward)}</span>` : ''}</div></div><div class="lg-side"><span class="lg-stamp lg-stamp-ok">Conseguido</span><span class="lg-date">${got.retro ? 'ya lo tenías' : esc(fmtDate(got.t))}</span></div></div>`;
     }
@@ -553,7 +623,7 @@ function prizesHtml() {
         const from = A.find(a => a.cos === k);
         return `<div class="lg-entry lg-prize ${owned ? '' : 'is-locked'}"><span class="lg-mark">${owned ? '★' : '·'}</span><div class="lg-body"><div class="lg-name">${esc(c.name)}</div><div class="lg-desc">${owned ? esc(c.desc) : `se gana con «${esc(from?.name || '')}»`}</div></div><div class="lg-side">${owned ? `<button type="button" class="lg-toggle ${on ? 'is-on' : ''}" data-cos="${k}">${on ? 'Puesto' : 'Ponérmelo'}</button>` : '<span class="lg-pending">bajo llave</span>'}</div></div>`;
     }).join('');
-    const earned = A.filter(a => st.got[a.id] && !st.got[a.id].retro).reduce((t, a) => t + (a.money || 0), 0);
+    const earned = A.filter(a => st.got[a.id] && !st.got[a.id].retro && !st.got[a.id].p).reduce((t, a) => t + (a.money || 0), 0);
     return `<div class="lg-chap"><span class="lg-chap-n">Al final del libro</span><span class="lg-chap-line"></span></div><h2 class="lg-chap-title">Premios</h2><p class="lg-chap-intro">Lo que has ganado sellando páginas.</p>${rows}<p class="lg-note">Recompensas cobradas hasta hoy: <b>${fmtMoney(earned)}</b></p>`;
 }
 
@@ -597,7 +667,8 @@ function tabsHtml() {
         const label = ch.k === 'sec'
             ? `<span class="lg-tab-sec">Secretos${scribble(66, 16, 99, { color: '#E8DFCC', op: 0.65, passes: 3, smear: 0.15 })}</span>`
             : esc(ch.name);
-        return `<button type="button" class="lg-tab ${active ? 'is-active' : ''}" data-ch="${ch.k}" style="--tab:${ch.color}">${label}</button>`;
+        const pend = A.filter(a => a.ch === ch.k && st.got[a.id]?.p).length;
+        return `<button type="button" class="lg-tab ${active ? 'is-active' : ''}" data-ch="${ch.k}" style="--tab:${ch.color}">${label}${pend ? `<span class="lg-tab-n" aria-label="${pend} por reclamar">${pend}</span>` : ''}</button>`;
     }).join('');
 }
 
@@ -609,7 +680,7 @@ function totals() {
 function renderCover() {
     const { done, total } = totals();
     const last = Object.entries(st.got).filter(([, g]) => !g.retro).sort((a, b) => b[1].t - a[1].t)[0];
-    const earned = A.filter(a => st.got[a.id] && !st.got[a.id].retro).reduce((t, a) => t + (a.money || 0), 0);
+    const earned = A.filter(a => st.got[a.id] && !st.got[a.id].retro && !st.got[a.id].p).reduce((t, a) => t + (a.money || 0), 0);
     bookEl.innerHTML = `
       <div class="lg-desk">
         <button type="button" class="lg-close" aria-label="Cerrar">✕</button>
@@ -665,6 +736,7 @@ function renderBook(fresh) {
         <div class="lg-nav">
           <button type="button" class="lg-prev" ${pageIdx <= 0 ? 'disabled' : ''}>← anterior</button>
           <span class="lg-nav-n">${mob || pageIdx + 1 >= pages.length ? `${pageIdx + 1} de ${pages.length}` : `${pageIdx + 1}–${pageIdx + 2} de ${pages.length}`}</span>
+          ${pendingLogros().length > 1 ? `<button type="button" class="lg-claim-all">Reclamar todos (${pendingLogros().length})</button>` : ''}
           <button type="button" class="lg-next" ${pageIdx + (mob ? 1 : 2) >= pages.length ? 'disabled' : ''}>siguiente →</button>
         </div>
       </div>`;
@@ -677,6 +749,9 @@ function wireBook() {
     bookEl.querySelector('.lg-prev').addEventListener('click', () => turn(-1));
     bookEl.querySelector('.lg-next').addEventListener('click', () => turn(1));
     bookEl.querySelectorAll('.lg-tab').forEach(t => t.addEventListener('click', () => goChapter(t.dataset.ch)));
+    const afterClaim = () => { save(); playStamp(); updateBadges(true); renderBook(false); };
+    bookEl.querySelectorAll('.lg-claim').forEach(b => b.addEventListener('click', () => { claim(b.dataset.id); afterClaim(); }));
+    bookEl.querySelector('.lg-claim-all')?.addEventListener('click', () => { pendingLogros().forEach(a => claim(a.id)); afterClaim(); });
     bookEl.querySelectorAll('.lg-toggle').forEach(b => b.addEventListener('click', () => {
         const k = b.dataset.cos, slot = COSMETICS[k].slot;
         st.cos.on[slot] = st.cos.on[slot] === k ? null : k;
@@ -770,6 +845,7 @@ function onResize() {
 }
 
 export function openLogros(chapter = null) {
+    if (!chapter) { const p = pendingLogros()[0]; if (p) chapter = p.ch; }
     if (!ready) return;
     achCheck(true);
     if (!bookEl) {
@@ -821,6 +897,7 @@ export function initLogros(h = {}) {
     };
     if (firstTime) retroPass();
     else save();
+    updateBadges(true);
     Promise.resolve(hooks.getSets()).then(list => {
         SETS = Array.isArray(list) ? list : [];
         if (firstTime) retroPass();

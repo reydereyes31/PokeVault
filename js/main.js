@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.50';
+var APP_VERSION = '1.51';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -3822,6 +3822,20 @@ setTimeout(startApp, 0);
 
 applyPassiveIncome();
 
+// Aviso del dinero en la propia etiqueta de la Caja: se pone verde y sube un «+$1»
+function cashPulse(amount) {
+    const tag = document.getElementById('wallet-display');
+    if (!tag) return;
+    tag.classList.remove('is-plus'); void tag.offsetWidth; tag.classList.add('is-plus');
+    const f = document.createElement('span');
+    f.className = 'cash-plus';
+    f.textContent = `+$${amount % 1 ? amount.toFixed(2) : amount}`;
+    tag.appendChild(f);
+    setTimeout(() => f.remove(), 1600);
+    clearTimeout(cashPulse._t);
+    cashPulse._t = setTimeout(() => tag.classList.remove('is-plus'), 1400);
+}
+
 function applyPassiveIncome() {
     const data = getInventoryData();
     const ahora = Date.now();
@@ -3850,10 +3864,8 @@ function applyPassiveIncome() {
         
         console.log(`Ingreso pasivo: +$${dineroGanado} por ${minutosPasados} min.`);
         refreshUI();
-        // Toast de bienvenida con el ingreso offline
-        setTimeout(() => {
-            showToast(`💰 +$${dineroGanado.toFixed(2)} — bienvenido de vuelta (${minutosPasados} min)`, 'gold', 5000);
-        }, 1500); // pequeño delay para que la UI esté lista
+        // Lo ganado mientras no estabas: se ve en la etiqueta de la Caja (sin notificación)
+        setTimeout(() => cashPulse(dineroGanado), 1500);
     }
 
     // 2. CALCULO ONLINE (Mientras tienes la pestaña abierta)
@@ -3864,7 +3876,7 @@ function applyPassiveIncome() {
         saveInventoryData(currentData);
         try { achEvent('passive', { amount: 1 }); } catch (_) {}
         refreshUI();
-        showToast('+$1.00 ingreso pasivo', 'gold', 2000);
+        cashPulse(1);
     }, 60000);
 }
 
@@ -7774,9 +7786,33 @@ function clTick(silent = false) {
     if (st.nextAt <= now) st.nextAt = now + clRand(10, 20) * 60000;
     if (changed) clSave(st);
     clBadge(st);
-    if (arrived && !silent && clientsScreen.style.display !== 'block')
-        showToast(arrived === 1 ? 'Ha llegado un cliente a la Ventanilla' : `Han llegado ${arrived} clientes a la Ventanilla`, 'info', 4000);
+    // Ya no sale aviso: suena la campanilla de la puerta y sube el número de la pestaña
+    if (arrived && !silent) doorBell();
     return st;
+}
+// Campanilla de puerta de tienda: varias campanitas de metal que chocan al abrir
+function doorBell() {
+    const v = sfxVol();
+    if (!v) return;
+    try {
+        const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+        const c = doorBell.ctx = doorBell.ctx || new C();
+        if (c.state === 'suspended') c.resume();
+        const t0 = c.currentTime + 0.02;
+        const strike = (t, f, amp) => {
+            // parciales inarmónicas de campana pequeña
+            [[1, 1], [2.76, 0.5], [5.4, 0.25], [8.93, 0.12]].forEach(([m, a]) => {
+                const o = c.createOscillator(), g = c.createGain();
+                o.type = 'sine'; o.frequency.value = f * m;
+                g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp * a * v, t + 0.004);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + (m === 1 ? 1.4 : 0.6 / m * 2));
+                o.connect(g).connect(c.destination); o.start(t); o.stop(t + 1.5);
+            });
+        };
+        // la puerta empuja la campanilla: golpes rápidos e irregulares que se van apagando
+        [[0, 1568, .16], [0.07, 2093, .12], [0.16, 1760, .11], [0.27, 2093, .08], [0.41, 1568, .06], [0.6, 1760, .04]]
+            .forEach(([d, f, a]) => strike(t0 + d + Math.random() * 0.02, f * (0.99 + Math.random() * 0.02), a));
+    } catch (_) {}
 }
 function clBadge(st) {
     const b = document.querySelector('#nav-clients .cl-badge');
@@ -8098,6 +8134,9 @@ initLogros({
     fameLevel: () => clLevel(clLoad().xp || 0),
     refresh: () => refreshUI(),
     sfxVol: () => sfxVol(),
+    // ¿Hay una revelación en marcha? (el logro espera para no destripar la sorpresa)
+    isBusy: () => !!(packSessionActive || packOpenInProgress
+        || document.querySelector('.psa-lab:not(.st-reveal), .psa-belt, .auc-ov:not(.liq-ov), .mo:not(.is-done), .bxc-view, .pv-open:not(.pv-can-zoom)')),
 });
 document.getElementById('logros-btn')?.addEventListener('click', () => openLogros());
 

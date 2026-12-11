@@ -5221,3 +5221,31 @@ header.shop-header .settings-btn:hover svg, header.shop-header .settings-btn[ari
 .bx3d.has-art .bx3d-right::before { background-position: right center; }
 .bx3d.has-art .bx3d-left::before { background-position: left center; }
 .bx3d.has-art .bx3d-back::before { background-position: center 20%; }
+
+/* ── Caja: «+$1» sin notificación ── */
+#wallet-display { position: relative; transition: background-color .35s, color .35s, box-shadow .35s; }
+#wallet-display.is-plus { background-color: #9FD38A !important; box-shadow: 0 0 0 2px #4E7A3A, 0 0 18px rgba(127, 176, 105, .7); }
+#wallet-display.is-plus .tag-value { color: #1F4A16; }
+.cash-plus { position: absolute; right: 10px; top: 50%; pointer-events: none; z-index: 5;
+  font-family: var(--shop-narrow); font-weight: 800; font-size: 16px; color: #7FE05A; text-shadow: 0 1px 0 #1C3A12, 0 0 6px rgba(0,0,0,.6);
+  animation: cash-up 1.5s ease-out forwards; }
+@keyframes cash-up { 0% { opacity: 0; transform: translateY(-50%); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-190%); } }
+
+/* ── Logros por reclamar: número en el libro, en las pestañas y botón «¡Reclamar!» ── */
+header.shop-header .logros-btn { position: relative; }
+.lg-badge { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 9px; background: #C0392B; color: #FFF6E0; border: 2px solid #221811;
+  font: 800 11px/14px var(--shop-narrow, 'Archivo Narrow', sans-serif); text-align: center; pointer-events: none; }
+.lg-badge[hidden] { display: none; }
+.lg-tab { position: relative; }
+.lg-tab-n { display: inline-block; min-width: 16px; height: 16px; margin-left: 6px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
+  background: #C0392B; color: #FFF6E0; font: 800 10px/16px var(--shop-narrow, 'Archivo Narrow', sans-serif); text-align: center; vertical-align: middle; }
+.lg-entry.is-claim { background: rgba(201, 162, 39, .16); border-radius: 4px; box-shadow: inset 3px 0 0 #C9A227; }
+.lg-entry.is-claim .lg-mark { color: #C0392B; font-weight: 900; }
+.lg-claim { cursor: pointer; padding: 4px 12px; border: 2.5px solid #A2402A; border-radius: 3px; background: rgba(162, 64, 42, .06); color: #A2402A;
+  font: 900 13px var(--shop-narrow, 'Archivo Narrow', sans-serif); letter-spacing: 1.5px; text-transform: uppercase; transform: rotate(-4deg);
+  box-shadow: none; min-width: 0; min-height: 0; animation: lg-claim-pulse 1.6s ease-in-out infinite; }
+.lg-claim:hover { background: #A2402A; color: #FBF4E2; animation: none; }
+@keyframes lg-claim-pulse { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(-4deg) scale(1.06); } }
+.lg-claim-all { margin: 0 6px; padding: 5px 12px; border: 2px solid #C9A227; border-radius: 3px; background: #2A1E14; color: #F3E3B5;
+  font: 800 12px var(--shop-narrow, 'Archivo Narrow', sans-serif); letter-spacing: 1px; text-transform: uppercase; cursor: pointer; box-shadow: none; min-height: 0; }
