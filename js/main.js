@@ -24,7 +24,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.56';
+var APP_VERSION = '1.57';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1051,7 +1051,7 @@ function renderAlbum() {
                 if (grade === 4)  return 0.5;
                 return 0.3; // <= 3
             };
-            const getVal = (s) => s.basePrice * getMulti(s.grade);
+            const getVal = (s) => s.basePrice * (s.black && s.grade >= 10 ? BLACK_MULT : getMulti(s.grade));
             const getRoi = (s) => getVal(s) - s.basePrice;
             if (orderType === 'price-desc') return getVal(b) - getVal(a);
             if (orderType === 'price-asc')  return getVal(a) - getVal(b);
@@ -1085,15 +1085,14 @@ function renderAlbum() {
 
         // Valor total cámara PSA
         const psaTotalValue = filteredPSA.reduce((sum, slab) => {
-            const multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : 0.5;
-            return sum + slab.basePrice * multi;
+            return sum + slab.basePrice * slabMult(slab);
         }, 0);
 
         const allSlabs = data.psa_cards || [];
         const tens = allSlabs.filter(s => s.grade >= 10).length;
         const avg = allSlabs.length ? allSlabs.reduce((a, s) => a + s.grade, 0) / allSlabs.length : 0;
         void psaTotalValue;
-        const vitValue = filteredPSA.reduce((a, s) => a + s.basePrice * psaMult(s.grade), 0);
+        const vitValue = filteredPSA.reduce((a, s) => a + s.basePrice * slabMult(s), 0);
         collectionProgress.innerHTML = `
             <div class="album-set-title"><span>Cámara PSA</span></div>
             <div class="shelf-stats">
@@ -1110,11 +1109,9 @@ function createPSASlot(card, slab, index) {
     const slot = document.createElement('div');
     const isGrade10 = slab.grade === 10;
     
-    slot.className = `album-card-slot owned psa-slab ${isGrade10 ? 'grade-10' : ''}`;
+    slot.className = `album-card-slot owned psa-slab ${isGrade10 ? 'grade-10' : ''}${isGrade10 && slab.black ? ' is-black' : ''}`;
 
-    let multi = isGrade10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : 1;
-    if (slab.grade <= 6) multi = 0.8;
-    const psaPrice = slab.basePrice * multi;
+    const psaPrice = slab.basePrice * slabMult(slab);
 
     // Definimos el color del nombre: dorado para PSA 10, gris claro para el resto
     const nameColor = isGrade10 ? '#ffcb05' : '#aaa';
@@ -1123,7 +1120,7 @@ function createPSASlot(card, slab, index) {
 
     slot.innerHTML = `
         <div class="psa-card-header">
-            <span>PSA</span><span class="psa-grade-value">${slab.grade}</span>
+            <span>${isGrade10 && slab.black ? 'PSA · BLACK' : 'PSA'}</span><span class="psa-grade-value">${slab.grade}</span>
         </div>
         <div class="album-card-img" style="background-image: url('${card.images.small}')"></div>
         <div class="album-card-info">
@@ -1857,9 +1854,23 @@ function showToast(msg, type = 'info', duration = 3500) {
 
 // --- UTILIDADES ---
 
+// Antes de la 1.57 la mitad de los PSA 10 salían con las cuatro subnotas en 10. Ahora eso es
+// un «Black Label» (×20), así que a los slabs antiguos se les deja una subnota en 9.5 y valen igual que antes.
+function fixOldTens(d) {
+    let ch = false;
+    (d?.psa_cards || []).forEach(sl => {
+        if (sl && sl.grade >= 10 && !sl.black && isBlackSubs(sl.grade, sl.subs)) {
+            const i = Math.floor(Math.random() * 4);
+            sl.subs[i] = { ...sl.subs[i], value: 9.5 };
+            ch = true;
+        }
+    });
+    if (ch) saveInventoryData(d);
+}
 function refreshUI() {
     try { achCheck(); } catch (_) {}
     const data = getInventoryData();
+    try { fixOldTens(data); } catch (_) {}
     // Actualizar dinero
     if (balanceDisplay) {
         const prev = parseFloat(balanceDisplay.innerText);
@@ -2733,6 +2744,7 @@ window._legacyZoomPSA = function(card, slab, index) {
     else if (slab.grade === 4) multi = 0.5;
     else if (slab.grade <= 3) multi = 0.3;  // Nota muy baja, gran penalización
 
+    if (slab.black && slab.grade >= 10) multi = BLACK_MULT;
     const currentPrice = slab.basePrice * multi;
 
     const psaContainer = document.createElement('div');
@@ -3318,7 +3330,7 @@ function executeMultiAuction() {
         const slab = slabs[idx];
         if (!slab) return;
 
-        const baseValue = slab.basePrice * psaMult(slab.grade);
+        const baseValue = slab.basePrice * slabMult(slab);
 
         // Mismo algoritmo de precio que la subasta individual
         const roll = Math.random();
@@ -3430,7 +3442,7 @@ async function openLotCatalog() {
     const rows = ov.querySelector('.lot-rows');
     order.forEach((idx, i) => {
         const sl = data.psa_cards[idx];
-        const v = sl.basePrice * psaMult(sl.grade);
+        const v = sl.basePrice * slabMult(sl);
         lo += v * 0.9; hi += v * 1.2;
         const row = document.createElement('div');
         row.className = 'lot-row';
@@ -3557,7 +3569,7 @@ function renderPsaModes(visible) {
     if (mode === 'auction') {
         const n = selectedPSAIdxs.size;
         let lo = 0, hi = 0;
-        selectedPSAIdxs.forEach(i => { const sl = slabs[i]; if (sl) { const v = sl.basePrice * psaMult(sl.grade); lo += v * 0.9; hi += v * 1.2; } });
+        selectedPSAIdxs.forEach(i => { const sl = slabs[i]; if (sl) { const v = sl.basePrice * slabMult(sl); lo += v * 0.9; hi += v * 1.2; } });
         strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Las losas que van a la sala:' : 'Elige las losas que van a la sala'}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · estimación <b>${money(lo)} – ${money(hi)}</b>` : 'toca cada losa para meterla en el lote'}</span>
             <button type="button" class="psa-strip-go" data-go="auction" ${n ? '' : 'disabled'}>Preparar el lote →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
     } else if (mode === 'regrade') {
@@ -3658,8 +3670,10 @@ function runMultiRegrade(idxs) {
         const oldGrade = slab.grade;
         if (improved) slab.grade = newGrade;
 
-        if (improved || !slab.subs) slab.subs = makeSubs(slab.grade);
+        if (improved) { slab.subs = makeSubs(slab.grade); slab.black = isBlackSubs(slab.grade, slab.subs); }
+        else if (!slab.subs) slab.subs = makeSubs(slab.grade, { noBlack: true });
         results.push({
+            black: !!slab.black,
             name: slab.cardDetails.name,
             card: slab.cardDetails,
             oldGrade,
@@ -3915,7 +3929,7 @@ window._legacyAuctionPSA = async function(index) {
     if (!(await pvAsk({ k: 'Subasta', title: '¿Subastar este slab?', text: `PSA ${slab.grade} de «${slab.cardDetails.name}». Una vez empezada la subasta no hay vuelta atrás.`, ok: 'Subastar', cancel: 'No', danger: true }))) return;
 
     // ── Calcular precio final ANTES de mostrar la cuenta atrás ────────────
-    let multi = slab.grade === 10 ? 10 : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : (slab.grade / 10 + 0.2);
+    let multi = slab.grade >= 10 ? slabMult(slab) : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : (slab.grade / 10 + 0.2);
     const baseValue = slab.basePrice * multi;
 
     // Resultado aleatorio con las probabilidades pedidas:
@@ -6158,14 +6172,19 @@ function psaMult(g) {
     if (g === 4) return 0.5;
     return 0.3;
 }
+// PSA 10 «Black Label»: las cuatro subnotas son 10. Etiqueta negra y vale ×20 en vez de ×10.
+var BLACK_MULT = 20;
+var BLACK_CHANCE = 0.15;   // de cada PSA 10, cuántos salen con las cuatro subnotas en 10
+var isBlackSubs = (g, subs) => g >= 10 && Array.isArray(subs) && subs.length === 4 && subs.every(x => Number(x.value) === 10);
+function slabMult(s) { return s && s.black && s.grade >= 10 ? BLACK_MULT : psaMult(s?.grade); }
 var gradeLabel = g => (g >= 10 ? 'GEM MT' : g === 9 ? 'MINT' : g === 8 ? 'NM-MT' : g === 7 ? 'NM' : g === 6 ? 'EX-MT' : g === 5 ? 'EX' : g === 4 ? 'VG-EX' : 'GOOD');
 var gradeTier = g => (g >= 10 ? 'g10' : g === 9 ? 'g9' : g >= 7 ? 'g8' : 'glow');
 var SUB_LABELS = ['Centrado', 'Esquinas', 'Bordes', 'Superficie'];
 
 // Subnotas coherentes con la nota final (la más baja manda)
-function makeSubs(g) {
+function makeSubs(g, opts = {}) {
     let vals;
-    if (g >= 10) vals = [10, 10, 10, Math.random() < 0.5 ? 10 : 9.5];
+    if (g >= 10) vals = (!opts.noBlack && Math.random() < BLACK_CHANCE) ? [10, 10, 10, 10] : [10, 10, 10, 9.5];
     else {
         const opts = [g, g + 0.5, g + 1].map(v => Math.min(10, v));
         vals = [g, ...Array.from({ length: 3 }, () => opts[Math.floor(Math.random() * opts.length)])];
@@ -6290,9 +6309,10 @@ function gradeOne(card) {
     const idx = list.length > before ? list.length - 1 : list.findIndex(s => s.cardId === card.id && !s.subs);
     const slab = list[idx];
     const subs = makeSubs(res.grade);
-    if (slab) { slab.subs = subs; saveInventoryData(data); }
-    try { achEvent('grade', { grade: res.grade, value: (slab?.basePrice || 0) * psaMult(res.grade) }); } catch (_) {}
-    return { ok: true, grade: res.grade, subs, idx, slab, price: slab?.basePrice ?? cardPriceOf(card) };
+    const black = isBlackSubs(res.grade, subs);
+    if (slab) { slab.subs = subs; slab.black = black; saveInventoryData(data); }
+    try { achEvent('grade', { grade: res.grade, value: (slab?.basePrice || 0) * (black ? BLACK_MULT : psaMult(res.grade)) }); } catch (_) {}
+    return { ok: true, grade: res.grade, subs, black, idx, slab, price: slab?.basePrice ?? cardPriceOf(card) };
 }
 
 function sparkBurst(host, n, colors) {
@@ -6328,7 +6348,8 @@ function runGradeLab(card, opts = {}) {
     ov.className = `psa-lab ${regrade ? 'is-regrade' : ''} st-inspect`;
     ov.innerHTML = `
         <div class="lab-box">
-            <div class="lab-steps"><span class="s1">1 · Inspección</span><span class="s2">2 · Encapsulado</span><span class="s3">3 · La nota</span></div>
+            <div class="lab-head"><div class="lab-steps"><span class="s1">1 · Inspección</span><span class="s2">2 · Encapsulado</span><span class="s3">3 · La nota</span></div><b class="lab-h">Inspeccionando…</b></div>
+            <div class="lab-main">
             <div class="lab-scene">
                 <div class="lab-slab">
                     <div class="lab-label">
@@ -6338,15 +6359,21 @@ function runGradeLab(card, opts = {}) {
                     <div class="lab-card" style="background-image:url('${img}')"></div>
                 </div>
                 <div class="lab-scan"></div>
-                <div class="lab-lupa"><i></i></div>
+                <div class="lab-lupa"><svg viewBox="0 0 150 150" aria-hidden="true"><circle cx="58" cy="58" r="46" fill="rgba(251,244,226,.22)" stroke="#2A1E14" stroke-width="7"/><circle cx="58" cy="58" r="46" fill="none" stroke="#FBF4E2" stroke-width="2" stroke-dasharray="6 9" opacity=".6"/><path d="M92 92 L136 136" stroke="#2A1E14" stroke-width="15" stroke-linecap="round"/><path d="M92 92 L136 136" stroke="#8A6D2E" stroke-width="8" stroke-linecap="round"/><path d="M34 40 Q44 26 60 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/></svg></div>
             </div>
-            <div class="lab-subs">${result.subs.map(s => `<div class="lab-sub"><span>${s.label}</span><b>…</b></div>`).join('')}</div>
+            <div class="lab-sheet">
+                <span class="lab-sheet-k">Hoja de inspección</span>
+                <div class="lab-subs">${result.subs.map(s => `<div class="lab-sub"><span>${s.label}</span><b>…</b></div>`).join('')}</div>
+                <div class="lab-final"><span>Nota final</span></div>
+                <div class="lab-stamp" aria-hidden="true"><b></b><small></small></div>
+            </div>
+            </div>
             <div class="lab-result" hidden></div>
-            <button type="button" class="lab-skip">Saltar animación</button>
+            <button type="button" class="lab-skip">saltar animación →</button>
         </div>`;
     document.body.appendChild(ov);
     const q = sel => ov.querySelector(sel);
-    if (regrade) q('.lab-steps .s1').textContent = '1 · Revisión';
+    if (regrade) { q('.lab-steps .s1').textContent = '1 · Revisión'; q('.lab-h').textContent = 'Revisando…'; }
     q('.lab-label-text b').textContent = `${(card.set?.releaseDate || '').slice(0, 4)} ${card.set?.name || card.setName || ''}`.trim().toUpperCase();
     q('.lab-label-text span').textContent = `${card.name}${card.number ? ` #${card.number}` : ''}`.toUpperCase();
     q('.lab-label-text em').textContent = (card.rarity || '').toUpperCase();
@@ -6357,6 +6384,8 @@ function runGradeLab(card, opts = {}) {
     let finished = false;
 
     const showSub = i => { subEls[i].querySelector('b').textContent = result.subs[i].value; subEls[i].classList.add('on'); };
+    const black = regrade ? !!regrade.black : !!result.black;
+    const headline = t => { const h = q('.lab-h'); if (h) h.textContent = t; };
     const reveal = () => {
         if (finished) return;
         finished = true;
@@ -6364,10 +6393,15 @@ function runGradeLab(card, opts = {}) {
         subEls.forEach((_, i) => showSub(i));
         ov.classList.remove('st-inspect', 'st-encase');
         ov.classList.add('st-encase', 'st-reveal', `lab-${gradeTier(g)}`);
+        if (black) ov.classList.add('lab-black');
         q('.lab-label-grade strong').textContent = g;
-        q('.lab-label-grade small').textContent = gradeLabel(g);
+        q('.lab-label-grade small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
+        q('.lab-stamp b').textContent = `PSA ${g}`;
+        q('.lab-stamp small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
+        headline(regrade ? (regrade.improved ? '¡Ha subido de nota!' : 'Se queda igual') : black ? '¡Black Label!' : g >= 10 ? '¡Gem Mint!' : '¡Ya tiene nota!');
         q('.lab-skip').hidden = true;
-        if (g >= 10) { sfx.play('epic'); sparkBurst(q('.lab-scene'), 40, ['#FFE066', '#FFCB05', '#FFFFFF']); }
+        if (black) { sfx.play('epic'); sparkBurst(q('.lab-scene'), 60, ['#FFE066', '#FFCB05', '#FFFFFF', '#1A1A1A']); }
+        else if (g >= 10) { sfx.play('epic'); sparkBurst(q('.lab-scene'), 40, ['#FFE066', '#FFCB05', '#FFFFFF']); }
         else if (g === 9) { sfx.play('rare'); sparkBurst(q('.lab-scene'), 18, ['#FFFFFF', '#CFD8FF']); }
         else if (g >= 7) sfx.play('hit');
         else sfx.play('place');
@@ -6376,12 +6410,14 @@ function runGradeLab(card, opts = {}) {
         const res = q('.lab-result');
         let title;
         if (regrade) title = regrade.improved ? `¡Sube a PSA ${g}!` : `Se mantiene en PSA ${g}`;
-        else title = g >= 10 ? '¡PSA 10!' : `PSA ${g}`;
+        else title = black ? 'PSA 10 · Black Label' : g >= 10 ? '¡PSA 10!' : `PSA ${g}`;
+        const mult = black ? BLACK_MULT : psaMult(g);
         res.innerHTML = `
             <span class="lab-title">${title}</span>
-            <span class="lab-value">$${price.toFixed(2)} → <b>$${(price * psaMult(g)).toFixed(2)}</b></span>
+            <span class="lab-value">valía $${price.toFixed(2)} → ahora <b>$${(price * mult).toFixed(2)}</b></span>
+            ${black ? `<span class="lab-note">Las cuatro subnotas en 10: vale ×${BLACK_MULT} en vez de ×10</span>` : ''}
             ${regrade ? `<span class="lab-note">${regrade.attemptsLeft === 1 ? 'Te queda 1 regradeo' : regrade.attemptsLeft ? `Te quedan ${regrade.attemptsLeft} regradeos` : 'Ya no quedan regradeos'}</span>` : ''}
-            <div class="lab-actions"><button type="button" class="lab-again">${regrade ? 'Cerrar' : 'Gradear otra'}</button><button type="button" class="lab-vault">Ver en la Cámara</button></div>`;
+            <div class="lab-actions"><button type="button" class="lab-vault"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><rect x="7" y="4" width="10" height="3"/><rect x="7.5" y="9" width="9" height="10.5" rx="1"/></svg>Ver en la Cámara</button><button type="button" class="lab-again">${regrade ? 'Cerrar' : 'Gradear otra'}</button></div>`;
         res.hidden = false;
         res.querySelector('.lab-again').onclick = () => ov.remove();
 
@@ -6416,7 +6452,7 @@ function runGradeLab(card, opts = {}) {
     // Línea de tiempo: inspección (subnotas) → encapsulado → tragaperras de la nota
     sfx.play('flip');
     result.subs.forEach((_, i) => at(600 + i * 550, () => showSub(i)));
-    at(2900, () => { ov.classList.remove('st-inspect'); ov.classList.add('st-encase'); sfx.play('place'); });
+    at(2900, () => { ov.classList.remove('st-inspect'); ov.classList.add('st-encase'); headline('Encapsulando…'); sfx.play('place'); });
     at(4100, () => {
         const strong = q('.lab-label-grade strong');
         ov.classList.add('st-roll');
@@ -6439,7 +6475,11 @@ function runGradeConveyor(cards) {
     showConveyor(results, {});
 }
 
-// results: { card, grade, price (precio base), valueBefore, oldGrade?, improved? }
+// Etiqueta de papel que cuelga de cada slab al recibir la nota
+function beltTag(r) {
+    return `<i class="belt-tag ${r.black ? 'is-black' : gradeTier(r.grade)}"><small>${r.black ? 'BLACK' : 'PSA'}</small><b>${r.grade}</b></i>`;
+}
+// results: { card, grade, price (precio base), valueBefore, oldGrade?, improved?, black? }
 function showConveyor(results, opts = {}) {
     const regrade = !!opts.regrade;
 
@@ -6448,8 +6488,8 @@ function showConveyor(results, opts = {}) {
     ov.innerHTML = `
         <div class="belt-head">
             <div><span class="belt-kicker">${regrade ? 'REVISIÓN PSA · REGRADEO' : 'LABORATORIO PSA'}</span><h2 class="belt-title"></h2></div>
-            <div class="belt-chips"><span class="c10">PSA 10 · <b>0</b></span><span class="c9">PSA 9 · <b>0</b></span><span class="c8">PSA 7–8 · <b>0</b></span><span class="clow">≤ 6 · <b>0</b></span></div>
-            <button type="button" class="belt-skip">Saltar al resumen</button>
+            <div class="belt-chips"><span class="c10">PSA 10 <b>0</b></span><span class="c9">PSA 9 <b>0</b></span><span class="c8">PSA 7–8 <b>0</b></span><span class="clow">≤ 6 <b>0</b></span></div>
+            <button type="button" class="belt-skip">saltar al resumen →</button>
         </div>
         <div class="belt-stage"><div class="belt-track"></div><div class="belt-band"></div></div>
         <div class="belt-summary" hidden></div>`;
@@ -6461,9 +6501,9 @@ function showConveyor(results, opts = {}) {
 
     const slabEl = (r, hidden) => {
         const el = document.createElement('div');
-        el.className = `belt-slab ${hidden ? '' : gradeTier(r.grade)}${!hidden && regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
+        el.className = `belt-slab ${hidden ? '' : gradeTier(r.grade)}${!hidden && r.black ? ' is-black' : ''}${!hidden && regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
         const shown = hidden ? (regrade ? r.oldGrade : '?') : r.grade;
-        el.innerHTML = `<div class="belt-label"><span></span><b>${shown}</b></div><div class="belt-img" style="background-image:url('${r.card.images?.small || ''}')"></div>${regrade && !hidden ? `<i class="belt-delta">${r.improved ? `▲ ${r.oldGrade} → ${r.grade}` : `= ${r.grade}`}</i>` : ''}`;
+        el.innerHTML = `<div class="belt-label"><span></span><b>${shown}</b></div><div class="belt-img" style="background-image:url('${r.card.images?.small || ''}')"></div>${regrade && !hidden ? `<i class="belt-delta">${r.improved ? `▲ ${r.oldGrade} → ${r.grade}` : `= ${r.grade}`}</i>` : ''}${hidden ? '' : beltTag(r)}`;
         el.querySelector('.belt-label span').textContent = r.card.name.toUpperCase();
         return el;
     };
@@ -6483,8 +6523,9 @@ function showConveyor(results, opts = {}) {
         while (track.children.length > 7) track.firstElementChild.remove();
         setTimeout(() => {
             if (done) return;
-            el.className = `belt-slab ${gradeTier(r.grade)} is-in${regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
+            el.className = `belt-slab ${gradeTier(r.grade)}${r.black ? ' is-black' : ''} is-in${regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
             el.querySelector('.belt-label b').textContent = r.grade;
+            el.insertAdjacentHTML('beforeend', beltTag(r));
             if (regrade) {
                 const d = document.createElement('i');
                 d.className = 'belt-delta';
@@ -6493,7 +6534,7 @@ function showConveyor(results, opts = {}) {
             }
             bump(r.grade);
             const big = regrade ? r.improved : r.grade >= 10;
-            if (r.grade >= 10 && (!regrade || r.improved)) { sfx.play('epic'); sparkBurst(el, 22, ['#FFE066', '#FFCB05', '#FFF']); }
+            if (r.grade >= 10 && (!regrade || r.improved)) { sfx.play('epic'); sparkBurst(el, r.black ? 36 : 22, r.black ? ['#FFE066', '#FFCB05', '#FFF', '#1A1A1A'] : ['#FFE066', '#FFCB05', '#FFF']); }
             else if (regrade && r.improved) sfx.play('rare');
             else if (!regrade && r.grade === 9) sfx.play('rare');
             else sfx.play('flip');
@@ -6513,7 +6554,7 @@ function showConveyor(results, opts = {}) {
             : `${results.length} cartas gradeadas`;
         const sorted = [...results].sort((a, b) => (regrade ? (b.improved - a.improved) : 0) || b.grade - a.grade || b.price - a.price);
         const before = results.reduce((a, r) => a + (r.valueBefore || 0), 0);
-        const after = results.reduce((a, r) => a + (r.price || 0) * psaMult(r.grade), 0);
+        const after = results.reduce((a, r) => a + (r.price || 0) * (r.black && r.grade >= 10 ? BLACK_MULT : psaMult(r.grade)), 0);
         const avg = results.reduce((a, r) => a + r.grade, 0) / results.length;
         Object.keys(counts).forEach(k => { counts[k] = 0; });
         results.forEach(r => bump(r.grade));
@@ -6523,7 +6564,7 @@ function showConveyor(results, opts = {}) {
             <div class="belt-foot">
                 <span>Nota media <b>${avg.toFixed(1)}</b></span>
                 <span>Valor <b>$${before.toFixed(2)}</b> → <b class="up">$${after.toFixed(2)}</b></span>
-                <div class="belt-actions"><button type="button" class="belt-close">Cerrar</button><button type="button" class="belt-vault">Ver en la Cámara</button></div>
+                <div class="belt-actions"><button type="button" class="belt-vault">Ver en la Cámara</button><button type="button" class="belt-close">Cerrar</button></div>
             </div>`;
         const grid = sum.querySelector('.belt-grid');
         sorted.forEach(r => grid.appendChild(slabEl(r, false)));
@@ -6591,12 +6632,12 @@ function doRegrade(index) {
     else rolled = Math.floor(Math.random() * 7) + 1;
     const oldGrade = s.grade;
     const improved = rolled > oldGrade;
-    if (improved) { s.grade = rolled; s.subs = makeSubs(rolled); }
-    else if (!s.subs) s.subs = makeSubs(oldGrade);
+    if (improved) { s.grade = rolled; s.subs = makeSubs(rolled); s.black = isBlackSubs(rolled, s.subs); }
+    else if (!s.subs) s.subs = makeSubs(oldGrade, { noBlack: true });
     saveInventoryData(d);
-    try { achEvent('regrade', { oldGrade, newGrade: s.grade, value: (s.basePrice || 0) * psaMult(s.grade) }); } catch (_) {}
+    try { achEvent('regrade', { oldGrade, newGrade: s.grade, value: (s.basePrice || 0) * slabMult(s) }); } catch (_) {}
     refreshUI();
-    return { ok: true, slab: s, info: { oldGrade, newGrade: s.grade, improved, attemptsLeft: 3 - s.attempts, subs: s.subs, basePrice: s.basePrice } };
+    return { ok: true, slab: s, info: { oldGrade, newGrade: s.grade, improved, attemptsLeft: 3 - s.attempts, subs: s.subs, black: !!s.black, basePrice: s.basePrice } };
 }
 
 // ── Cámara PSA: vitrina con baldas iluminadas ─────────────────────────
@@ -6651,7 +6692,7 @@ function renderVitrine(slabs, data, orderType) {
         ];
         if (orderType === 'grade-asc') groups.reverse();
         groups.forEach(gr => {
-            const list = slabs.filter(gr.test).sort((a, b) => b.basePrice * psaMult(b.grade) - a.basePrice * psaMult(a.grade));
+            const list = slabs.filter(gr.test).sort((a, b) => b.basePrice * slabMult(b) - a.basePrice * slabMult(a));
             if (list.length) shelf(`${gr.label} · ${list.length}`, `shelf-${gr.key}`, list);
         });
     } else {
@@ -6680,16 +6721,16 @@ function openSlabSheet(index) {
     const slab = data.psa_cards?.[index];
     if (!slab) return;
     // Los slabs antiguos no tenían subnotas: se crean una vez y se guardan
-    if (!slab.subs) { slab.subs = makeSubs(slab.grade); saveInventoryData(data); }
+    if (!slab.subs) { slab.subs = makeSubs(slab.grade, { noBlack: true }); saveInventoryData(data); }
     const c = slab.cardDetails || {};
     const g = slab.grade;
     const tier = gradeTier(g);
-    const value = slab.basePrice * psaMult(g);
+    const value = slab.basePrice * slabMult(slab);
     const attempts = slab.attempts || 1;
     const canRegrade = attempts < 3 && g < 10;
 
     const ov = document.createElement('div');
-    ov.className = `slab-ov slab-${tier}`;
+    ov.className = `slab-ov slab-${tier}${slab.black ? ' is-black' : ''}`;
     ov.innerHTML = `
         <div class="slab-rays"></div>
         <div class="slab-dots"></div>
@@ -6697,7 +6738,7 @@ function openSlabSheet(index) {
             <div class="slab-3d">
                 <div class="slab-label">
                     <div class="slab-label-text"><b></b><span></span><em></em></div>
-                    <div class="slab-label-grade"><small>${gradeLabel(g)}</small><strong>${g}</strong></div>
+                    <div class="slab-label-grade"><small>${slab.black ? 'BLACK LABEL' : gradeLabel(g)}</small><strong>${g}</strong></div>
                 </div>
                 <div class="slab-window">
                     <div class="slab-card" style="background-image:url('${c.images?.large || c.images?.small || ''}')"></div>
@@ -6709,11 +6750,11 @@ function openSlabSheet(index) {
             <span class="slab-hint">${window.matchMedia('(pointer: coarse)').matches ? 'Mantén el dedo y arrastra para girar el slab' : 'Mantén pulsado y arrastra para girar el slab'}</span>
         </div>
         <aside class="slab-panel" role="dialog" aria-label="Ficha del slab">
-            <div class="slab-badges"><span class="slab-badge">PSA ${g} · ${gradeLabel(g)}</span><span class="slab-cert">CERT #${slab.certNumber || '—'}</span></div>
+            <div class="slab-badges"><span class="slab-badge">PSA ${g} · ${slab.black ? 'BLACK LABEL' : gradeLabel(g)}</span><span class="slab-cert">CERT #${slab.certNumber || '—'}</span></div>
             <h2 class="slab-name"></h2>
             <span class="slab-set"></span>
             <div class="slab-subs">${slab.subs.map(s => `<div class="slab-sub"><div><span>${s.label}</span><b>${s.value}</b></div><i><u style="width:${Math.round(s.value * 10)}%"></u></i></div>`).join('')}</div>
-            <div class="slab-value"><span>Valor estimado <small class="slab-px-base">($${slab.basePrice.toFixed(2)} × ${psaMult(g)})</small></span><b class="slab-px-val">$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><button type="button" class="slab-px" title="Comprobar el precio del día" aria-label="Comprobar el precio del día">↻</button></div>
+            <div class="slab-value"><span>Valor estimado <small class="slab-px-base">($${slab.basePrice.toFixed(2)} × ${slabMult(slab)})</small></span><b class="slab-px-val">$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><button type="button" class="slab-px" title="Comprobar el precio del día" aria-label="Comprobar el precio del día">↻</button></div>
             <span class="slab-px-date">${slab.pxAt ? `Precio comprobado el ${new Date(slab.pxAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : 'Precio del día en que se gradeó'}</span>
             <div class="slab-regrades"><span>Regradeos</span>${[1, 2].map(n => `<i class="${attempts - 1 >= n ? 'used' : ''}"></i>`).join('')}<small>${g >= 10 ? 'nota máxima, no hace falta' : attempts >= 3 ? 'sin regradeos' : `te ${3 - attempts === 1 ? 'queda 1' : 'quedan 2'}`}</small></div>
             <button type="button" class="slab-auction">Subastar carta</button>
@@ -6772,8 +6813,8 @@ function openSlabSheet(index) {
         const px = await refreshSlabPrice(slab, { force: true });
         btn.disabled = false; btn.classList.remove('is-spin');
         if (!(px > 0)) { showToast('No se pudo comprobar el precio ahora mismo. Se mantiene el anterior.', 'warning', 3500); return; }
-        const v = px * psaMult(g);
-        ov.querySelector('.slab-px-base').textContent = `($${px.toFixed(2)} × ${psaMult(g)})`;
+        const v = px * slabMult(slab);
+        ov.querySelector('.slab-px-base').textContent = `($${px.toFixed(2)} × ${slabMult(slab)})`;
         ov.querySelector('.slab-px-val').textContent = `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         ov.querySelector('.slab-px-date').textContent = `Precio comprobado hoy`;
         const diff = px - slab.basePrice;
@@ -6868,7 +6909,7 @@ function openAuctionCatalog(index) {
     const slab = data.psa_cards?.[index];
     if (!slab) return;
     const c = slab.cardDetails || {};
-    const value = slab.basePrice * psaMult(slab.grade);
+    const value = slab.basePrice * slabMult(slab);
     const lot = ++lotCounter;
     const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     document.querySelector('.ship-overlay')?.remove();
@@ -6912,7 +6953,7 @@ function runAuction(index, lot) {
     const slab = data.psa_cards?.[index];
     if (!slab) return;
     const c = slab.cardDetails || {};
-    const value = slab.basePrice * psaMult(slab.grade);
+    const value = slab.basePrice * slabMult(slab);
 
     // Resultado (mismas probabilidades que antes)
     const roll = Math.random();
@@ -8318,6 +8359,79 @@ async function fixSavedPrices() {
 setTimeout(() => { fixSavedPrices().catch(e => console.warn('fixSavedPrices', e)); }, 6000);
 
 // Libro de logros
+// ── Aviso de versión nueva ─────────────────────────────────────────────
+// En el repo hay un version.json con la última versión y sus notas. Si es más nueva que la
+// que tiene abierta el jugador, cae una etiqueta en el centro con las novedades. No se recarga
+// nada sola: «Aceptar» la cierra y queda una etiquetita bajo la Caja para volver a leerla.
+const verParts = v => String(v || '0').split('.').map(n => parseInt(n, 10) || 0);
+function verNewer(a, b) {
+    const A = verParts(a), B = verParts(b);
+    for (let i = 0; i < Math.max(A.length, B.length); i++) {
+        const x = A[i] || 0, y = B[i] || 0;
+        if (x !== y) return x > y;
+    }
+    return false;
+}
+let updInfo = null;
+const updBusy = () => !!document.querySelector('.psa-lab, .psa-belt, .pv-open, .bxc-view, .mo:not(.is-done), .upd-ov');
+async function checkForUpdate() {
+    if (document.hidden) return;
+    try {
+        const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (!j?.version || !verNewer(j.version, APP_VERSION)) return;
+        updInfo = j;
+        let seen = null;
+        try { seen = sessionStorage.getItem('pv_upd_ok'); } catch (_) {}
+        if (seen === j.version) { showUpdateMini(); return; }
+        if (updBusy()) { setTimeout(checkForUpdate, 20000); return; }
+        showUpdateNotice();
+    } catch (_) {}
+}
+function showUpdateNotice() {
+    if (!updInfo || document.querySelector('.upd-ov')) return;
+    document.querySelector('.upd-mini')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'upd-ov';
+    const notes = (updInfo.notes || []).map(n => `<li>${escapeHtml(n)}</li>`).join('');
+    ov.innerHTML = `<i class="upd-cord" aria-hidden="true"></i>
+        <div class="upd-tag" role="dialog" aria-modal="true" aria-labelledby="upd-t">
+            <span class="upd-k">Hay una versión nueva</span>
+            <h2 id="upd-t">PokeVault ${escapeHtml(updInfo.version)}</h2>
+            <span class="upd-sub">esto es lo nuevo:</span>
+            <ul class="upd-list">${notes}</ul>
+            <p class="upd-warn"><b>Recarga la página lo antes posible</b> para tener la versión nueva. Tu partida está guardada.</p>
+            <p class="upd-how">En el PC pulsa F5 · en el móvil cierra la app y vuelve a abrirla.</p>
+            <button type="button" class="upd-ok"><b>ACEPTAR</b><small>ENTENDIDO</small></button>
+        </div>`;
+    document.body.appendChild(ov);
+    const close = () => {
+        try { sessionStorage.setItem('pv_upd_ok', updInfo.version); } catch (_) {}
+        ov.classList.add('is-out');
+        setTimeout(() => ov.remove(), 260);
+        showUpdateMini();
+        document.removeEventListener('keydown', onKey);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    ov.querySelector('.upd-ok').onclick = close;
+    document.addEventListener('keydown', onKey);
+    ov.querySelector('.upd-ok').focus();
+}
+function showUpdateMini() {
+    if (!updInfo || document.querySelector('.upd-mini')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'upd-mini';
+    b.title = 'Ver las novedades';
+    b.innerHTML = `v${escapeHtml(updInfo.version)} lista · <u>recarga la página</u>`;
+    b.onclick = showUpdateNotice;
+    document.body.appendChild(b);
+}
+setTimeout(checkForUpdate, 6000);
+setInterval(checkForUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+
 initLogros({
     getSets: getSetsList,
     fameLevel: () => clLevel(clLoad().xp || 0),
