@@ -13,7 +13,7 @@ const CHAPTERS = [
     { k: 'col',  roman: 'I',   name: 'Colección',  intro: 'Lo que guardas en el álbum.',              color: '#7A3E5B' },
     { k: 'luck', roman: 'II',  name: 'Suerte',     intro: 'Cuando el sobre te sonríe.',               color: '#C9A227' },
     { k: 'open', roman: 'III', name: 'Aperturas',  intro: 'Sobre a sobre, caja a caja.',              color: '#3E6B7A' },
-    { k: 'psa',  roman: 'IV',  name: 'PSA',        intro: 'Notas, losas y segundas oportunidades.',   color: '#5A4330' },
+    { k: 'psa',  roman: 'IV',  name: 'VaultGrade', intro: 'Notas, losas y segundas oportunidades.',   color: '#5A4330' },
     { k: 'biz',  roman: 'V',   name: 'Negocio',    intro: 'Comprar barato, vender caro.',             color: '#4E7A3A' },
     { k: 'cli',  roman: 'VI',  name: 'Ventanilla', intro: 'La gente que pasa por la tienda.',         color: '#A2402A' },
     { k: 'sec',  roman: 'VII', name: 'Secretos',   intro: 'No se sabe qué son hasta conseguirlos.',   color: '#2A2A3A' },
@@ -79,17 +79,17 @@ const A = [
     { id: 'viajero',       ch: 'open', name: 'Viajero',           desc: 'sobres de 20 colecciones distintas', t: 20,   v: (S) => n(S.packSets), money: 200 },
     { id: 'nostalgico',    ch: 'open', name: 'Nostálgico',        desc: 'un sobre de una colección de antes del 2000', t: 1, v: (S) => S.f.retro, money: 50 },
 
-    // IV · PSA
-    { id: 'primer-gradeo', ch: 'psa', name: 'Primer gradeo',      desc: 'manda una carta a PSA',              t: 1,   v: (S) => S.graded, money: 15 },
-    { id: 'gema',          ch: 'psa', name: 'Gema',               desc: 'tu primer PSA 10',                   t: 1,   v: (S) => S.psa10, money: 100 },
-    { id: 'joyero',        ch: 'psa', name: 'Joyero',             desc: '5 PSA 10',                           t: 5,   v: (S) => S.psa10, money: 300 },
-    { id: 'vitrina',       ch: 'psa', name: 'Vitrina de lujo',    desc: '25 PSA 10',                          t: 25,  v: (S) => S.psa10, money: 1000 },
+    // IV · VG
+    { id: 'primer-gradeo', ch: 'psa', name: 'Primer gradeo',      desc: 'manda una carta a VaultGrade',              t: 1,   v: (S) => S.graded, money: 15 },
+    { id: 'gema',          ch: 'psa', name: 'Gema',               desc: 'tu primer VG 10',                   t: 1,   v: (S) => S.psa10, money: 100 },
+    { id: 'joyero',        ch: 'psa', name: 'Joyero',             desc: '5 VG 10',                           t: 5,   v: (S) => S.psa10, money: 300 },
+    { id: 'vitrina',       ch: 'psa', name: 'Vitrina de lujo',    desc: '25 VG 10',                          t: 25,  v: (S) => S.psa10, money: 1000 },
     { id: 'losas',         ch: 'psa', name: 'Losas',              desc: '25 cartas gradeadas',                t: 25,  v: (S) => S.graded, money: 150 },
     { id: 'boveda',        ch: 'psa', name: 'Bóveda',             desc: '100 cartas gradeadas',               t: 100, v: (S) => S.graded, money: 600 },
     { id: 'segunda',       ch: 'psa', name: 'Segunda oportunidad',desc: 'un regradeo que sube la nota',       t: 1,   v: (S) => S.regradeUp, money: 40 },
-    { id: 'milagro',       ch: 'psa', name: 'Milagro',            desc: 'un regradeo de 7 o menos a PSA 10',  t: 1,   v: (S) => S.f.milagro, money: 250 },
-    { id: 'envio-masivo',  ch: 'psa', name: 'Envío masivo',       desc: '10 cartas a PSA de una vez',         t: 1,   v: (S) => S.f.masivo, money: 60 },
-    { id: 'gema-oro',      ch: 'psa', name: 'Gema de oro',        desc: 'un PSA 10 que vale más de $200',     t: 1,   v: (S) => S.f.gemaOro, money: 400 },
+    { id: 'milagro',       ch: 'psa', name: 'Milagro',            desc: 'un regradeo de 7 o menos a VG 10',  t: 1,   v: (S) => S.f.milagro, money: 250 },
+    { id: 'envio-masivo',  ch: 'psa', name: 'Envío masivo',       desc: '10 cartas a VaultGrade de una vez',         t: 1,   v: (S) => S.f.masivo, money: 60 },
+    { id: 'gema-oro',      ch: 'psa', name: 'Gema de oro',        desc: 'un VG 10 que vale más de $200',     t: 1,   v: (S) => S.f.gemaOro, money: 400 },
 
     // V · Negocio
     { id: 'primera-venta', ch: 'biz', name: 'Primera venta',      desc: 'vende tu primera carta',             t: 1,     v: (S) => S.sold, money: 5 },
@@ -127,7 +127,7 @@ const A = [
     { id: 'portazo',       ch: 'sec', name: 'Portazo',            desc: 'un cliente se va enfadado',          hint: 'un cliente enfadado', t: 1, v: (S) => S.angry, money: 10 },
     { id: 'clones',        ch: 'sec', name: 'Clones',             desc: 'el mismo Pokémon 3 veces en un sobre', hint: 'el mismo Pokémon',  t: 1, v: (S) => S.f.clones, money: 30 },
     { id: 'fiel',          ch: 'sec', name: 'Fiel',               desc: 'juega 7 días distintos',             hint: 'constancia',          t: 1, v: (S) => +(n(S.days) >= 7), money: 100 },
-    { id: 'cero',          ch: 'sec', name: 'Cero patatero',      desc: 'saca un PSA 1',                      hint: 'la peor nota',        t: 1, v: (S) => S.f.psa1, money: 25 },
+    { id: 'cero',          ch: 'sec', name: 'Cero patatero',      desc: 'saca un VG 1',                      hint: 'la peor nota',        t: 1, v: (S) => S.f.psa1, money: 25 },
     { id: 'adios',         ch: 'sec', name: 'Hasta nunca',        desc: 'vende la última copia de una carta de más de $50', hint: 'arrepentimiento', t: 1, v: (S) => S.f.adios, money: 20 },
 ];
 const BY_ID = Object.fromEntries(A.map(a => [a.id, a]));
@@ -302,7 +302,7 @@ function claim(id) {
 export const pendingLogros = () => A.filter(a => st?.got?.[a.id]?.p);
 
 // Aviso: sonido + número en el libro. Si hay una revelación en marcha (sobre abriéndose,
-// nota de PSA, subasta…) espera a que termine, para no destripar la sorpresa.
+// nota de VaultGrade, subasta…) espera a que termine, para no destripar la sorpresa.
 let shownPending = 0, announceTimer = null;
 function announce() {
     if (announceTimer) return;

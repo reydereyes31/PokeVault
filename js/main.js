@@ -18,7 +18,7 @@ function addCardToInventory(cardId, price) {
 }
 // ── Candado ──
 // Cartas del álbum: el candado protege 1 copia (las repetidas se pueden vender o gradear).
-// Slabs PSA: cada slab se bloquea por separado (no se subasta; regradear sí se puede).
+// Slabs VG: cada slab se bloquea por separado (no se subasta; regradear sí se puede).
 const LOCK_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 function lockedCopies(id) { return getInventoryData().owned_cards?.[id]?.locked ? 1 : 0; }
 // El mejor slab que tienes de una carta (la nota más alta; a igual nota, el Black Label)
@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.63.5';
+var APP_VERSION = '1.64';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -80,7 +80,7 @@ let binderSpread = 0;         // página (o doble página) de la carpeta
 let shelfShowAll = false;     // Estantería: solo empezadas / todas
 let shelfState = { sort: 'pct', hideDone: false, era: 'all', q: '' };   // filtros de la Estantería
 try { Object.assign(shelfState, JSON.parse(localStorage.getItem('pokesim_shelf') || '{}')); } catch (e) {}
-let psaGradeFilter = 'all';   // Cámara PSA: filtro por nota
+let psaGradeFilter = 'all';   // Cámara de gradeos: filtro por nota
 const getAlbumCards = () => {
     const src = albumSetId ? albumSetCards : currentSetData;
     if (!src) return null;
@@ -313,8 +313,8 @@ let multiSelectMode   = null;  // 'grade' | 'auction' | null
 let selectedCardIds   = new Set(); // IDs de cartas normales seleccionadas para gradear
 let selectedSellIds   = new Set(); // IDs de cartas normales seleccionadas para vender
 let sellKeepOne       = false;     // venta múltiple: quedarse con 1 copia de cada
-let selectedPSAIdxs   = new Set(); // índices de slabs PSA seleccionadas para subasta
-let selectedRegradeIdxs = new Set(); // índices de slabs PSA para regrade múltiple
+let selectedPSAIdxs   = new Set(); // índices de slabs VG seleccionadas para subasta
+let selectedRegradeIdxs = new Set(); // índices de slabs VG para regrade múltiple
 
 // Elementos del Álbum
 const viewAlbumBtn = document.getElementById('view-album-btn');
@@ -398,7 +398,7 @@ globalSearchBtn.addEventListener('click', async e => {
 });
 
 // Resultados «Mundial»: se ven en la Carpeta como una colección más (Páginas o Cuadrícula,
-// selección para PSA, vender duplicados…) hasta que vuelvas a la colección.
+// selección para VG, vender duplicados…) hasta que vuelvas a la colección.
 function renderGlobalResults(cards) {
     albumGlobal = { term: (gsInput?.value || '').trim(), cards: cards || [] };
     albumTop = false;
@@ -803,7 +803,7 @@ function renderAlbum() {
             document.getElementById('nf-show').onchange  = () => renderAlbum();
         }
 
-        // ── Pestañas de la Carpeta (Ver · Enviar a PSA · Vender varias) ──
+        // ── Pestañas de la Carpeta (Ver · Enviar a VaultGrade · Vender varias) ──
         const albumModesBox = ensureAlbumModes();
 
         // Botón "Vender todos los duplicados" — se actualiza cada render
@@ -951,8 +951,8 @@ function renderAlbum() {
                 const best = psaBestOf(card.id);
                 const badge = document.createElement('div');
                 badge.className = `card-count is-psa${best?.black ? ' is-black' : ''}`;
-                badge.textContent = best ? `En PSA ${best.grade}` : 'En PSA';
-                badge.title = best?.black ? 'Tu mejor slab de esta carta es un PSA 10 Black Label' : `Tu mejor slab de esta carta es un PSA ${best?.grade ?? ''}`;
+                badge.textContent = best ? `En VG ${best.grade}` : 'En VG';
+                badge.title = best?.black ? 'Tu mejor slab de esta carta es un VG 10 Black Label' : `Tu mejor slab de esta carta es un VG ${best?.grade ?? ''}`;
                 (slot.querySelector('.album-card-img') || slot).appendChild(badge);   // la imagen ya va sin filtro gris
                 slot.onclick = () => {
                     if (multiSelectMode === 'grade' || multiSelectMode === 'sell' || multiSelectMode === 'pick') return;
@@ -1003,7 +1003,7 @@ function renderAlbum() {
         }
     } 
     else {
-        // --- MODO CÁMARA PSA ---
+        // --- MODO CÁMARA DE GRADEOS ---
         
         if (!document.getElementById('psa-filters')) {
             const filtersDiv = document.createElement('div');
@@ -1103,7 +1103,7 @@ function renderAlbum() {
         ownedCount = filteredPSA.length;
         renderVitrine(filteredPSA, data, orderType);
 
-        // Valor total cámara PSA
+        // Valor total cámara VG
         const psaTotalValue = filteredPSA.reduce((sum, slab) => {
             return sum + slab.basePrice * slabMult(slab);
         }, 0);
@@ -1114,10 +1114,10 @@ function renderAlbum() {
         void psaTotalValue;
         const vitValue = filteredPSA.reduce((a, s) => a + s.basePrice * slabMult(s), 0);
         collectionProgress.innerHTML = `
-            <div class="album-set-title"><span>Cámara PSA</span></div>
+            <div class="album-set-title"><span>Cámara de gradeos</span></div>
             <div class="shelf-stats">
                 <span><b>${ownedCount}</b> slab${ownedCount === 1 ? '' : 's'}${ownedCount !== allSlabs.length ? ` de ${allSlabs.length}` : ''}</span>
-                <span><b class="psa-gold">${tens}</b> PSA 10</span>
+                <span><b class="psa-gold">${tens}</b> VG 10</span>
                 <span>Nota media <b>${avg.toFixed(1)}</b></span>
                 <span class="shelf-value">$${vitValue.toFixed(2)}</span>
             </div>
@@ -1133,14 +1133,14 @@ function createPSASlot(card, slab, index) {
 
     const psaPrice = slab.basePrice * slabMult(slab);
 
-    // Definimos el color del nombre: dorado para PSA 10, gris claro para el resto
+    // Definimos el color del nombre: dorado para VG 10, gris claro para el resto
     const nameColor = isGrade10 ? '#ffcb05' : '#aaa';
     const nameWeight = isGrade10 ? 'bold' : 'normal';
     const nameShadow = isGrade10 ? '0 0 5px rgba(255, 203, 5, 0.5)' : 'none';
 
     slot.innerHTML = `
         <div class="psa-card-header">
-            <span>${isGrade10 && slab.black ? 'PSA · BLACK' : 'PSA'}</span><span class="psa-grade-value">${slab.grade}</span>
+            <span>${isGrade10 && slab.black ? 'VG · BLACK' : 'VG'}</span><span class="psa-grade-value">${slab.grade}</span>
         </div>
         <div class="album-card-img" style="background-image: url('${card.images.small}'); position: relative;">${slab.locked ? `<i class="alb-lock" title="Slab bloqueado: no se puede subastar">${LOCK_SVG}</i>` : ''}</div>
         <div class="album-card-info">
@@ -1152,7 +1152,7 @@ function createPSASlot(card, slab, index) {
     `;
     
     const hasAttemptsLeft = canRegradeSlab(slab);
-    // Insignia pequeña con los regradeos que quedan (no sale si no queda ninguno o es PSA 10)
+    // Insignia pequeña con los regradeos que quedan (no sale si no queda ninguno o es VG 10)
     if (hasAttemptsLeft && multiSelectMode !== 'auction') {
         const left = 3 - (slab.attempts || 1);
         const rb = document.createElement('span');
@@ -1189,10 +1189,10 @@ function createPSASlot(card, slab, index) {
         // Solo se pueden elegir las que aún tienen intentos
         const isSelected = selectedRegradeIdxs.has(index);
         slot.style.position = 'relative';
-        // Los PSA 10 (buscar Black Label) y el resto (regradeo normal) van en lotes separados
+        // Los VG 10 (buscar Black Label) y el resto (regradeo normal) van en lotes separados
         const kind = regradeLotKind();
         const fits = !kind || isSelected || (kind === 'ten') === (slab.grade >= 10);
-        if (hasAttemptsLeft && !fits) slot.title = kind === 'ten' ? 'Este lote es para buscar Black Label: solo PSA 10' : 'Los PSA 10 van en un lote aparte, para buscar el Black Label';
+        if (hasAttemptsLeft && !fits) slot.title = kind === 'ten' ? 'Este lote es para buscar Black Label: solo VG 10' : 'Los VG 10 van en un lote aparte, para buscar el Black Label';
         if (hasAttemptsLeft && fits) {
             slot.classList.add('is-pickable');
             if (isSelected) {
@@ -1253,7 +1253,7 @@ function createNormalSlot(card, item) {
 
     slot.innerHTML = `
         <div class="album-card-img" style="background-image: url('${card.images.small}'); position:relative;">
-            ${(() => { const best = psaBestOf(card.id); return `<div class="card-count${best ? ' is-psa' + (best.black ? ' is-black' : '') : ''}"${best ? ` title="Tienes ${item.quantity} en el álbum y tu mejor slab es PSA ${best.grade}${best.black ? ' Black Label' : ''}"` : ''}>x${item.quantity}${best ? ` · en PSA ${best.grade}` : ''}</div>`; })()}
+            ${(() => { const best = psaBestOf(card.id); return `<div class="card-count${best ? ' is-psa' + (best.black ? ' is-black' : '') : ''}"${best ? ` title="Tienes ${item.quantity} en el álbum y tu mejor slab es VG ${best.grade}${best.black ? ' Black Label' : ''}"` : ''}>x${item.quantity}${best ? ` · en VG ${best.grade}` : ''}</div>`; })()}
             ${item.locked ? `<i class="alb-lock" title="Bloqueada: 1 copia protegida">${LOCK_SVG}</i>` : ''}
         </div>
         <div class="album-card-info" style="text-align:center;padding:5px;">
@@ -1280,7 +1280,7 @@ function createNormalSlot(card, item) {
     slot.onclick = (e) => {
         if (e.target.classList.contains('sell-dupes-btn')) return;
         if (pickSet) {
-            if (lockedOut) { showToast('🔒 Esta carta está bloqueada: no se puede vender ni mandar a PSA', 'warning', 3000); return; }
+            if (lockedOut) { showToast('🔒 Esta carta está bloqueada: no se puede vender ni mandar a VaultGrade', 'warning', 3000); return; }
             if (pickSet.has(card.id)) pickSet.delete(card.id);
             else pickSet.add(card.id);
             renderAlbum();
@@ -1293,7 +1293,7 @@ function createNormalSlot(card, item) {
     if (isSelected) {
         const tag = document.createElement('span');
         tag.className = `psa-lot-tag${multiSelectMode === 'sell' ? ' is-sell' : multiSelectMode === 'pick' ? ' is-pick' : ''}`;
-        tag.textContent = multiSelectMode === 'sell' ? 'Venta' : multiSelectMode === 'pick' ? '✓' : `PSA ${[...pickSet].indexOf(card.id) + 1}`;
+        tag.textContent = multiSelectMode === 'sell' ? 'Venta' : multiSelectMode === 'pick' ? '✓' : `VG ${[...pickSet].indexOf(card.id) + 1}`;
         slot.style.position = 'relative';
         slot.appendChild(tag);
     }
@@ -1884,7 +1884,7 @@ function showToast(msg, type = 'info', duration = 3500) {
 
 // --- UTILIDADES ---
 
-// Antes de la 1.57 la mitad de los PSA 10 salían con las cuatro subnotas en 10. Ahora eso es
+// Antes de la 1.57 la mitad de los VG 10 salían con las cuatro subnotas en 10. Ahora eso es
 // un «Black Label» (×20), así que a los slabs antiguos se les deja una subnota en 9.5 y valen igual que antes.
 function fixOldTens(d) {
     let ch = false;
@@ -2547,7 +2547,7 @@ function updateOpenButton() {
     if (btn10) { btn10.disabled = false; btn10.innerText = `10 sobres · $${(currentPackPrice * 10).toFixed(2)}`; }
 }
 
-// Zoom de una carta que te ha tocado: si aún la tienes, con su ficha (vender · PSA · cerrar)
+// Zoom de una carta que te ha tocado: si aún la tienes, con su ficha (vender · VG · cerrar)
 function zoomGot(card, price) {
     const own = getInventoryData().owned_cards?.[card.id];
     const has = (own?.quantity || 0) > 0;
@@ -2558,7 +2558,7 @@ function openZoom(card, price, canSell, opts = {}) {
     // Carta que no tienes: se ve igual de grande, pero en blanco y negro
     modalOverlay.classList.toggle('is-missing', !!opts.missing);
     // Quitamos la ficha anterior ANTES de reutilizar botones: si se cerró pulsando fuera,
-    // el «Vender» viejo seguía dentro y el nuevo «Enviar a PSA» se perdía con ella.
+    // el «Vender» viejo seguía dentro y el nuevo «Enviar a VaultGrade» se perdía con ella.
     document.getElementById('sheet-panel')?.remove();
     document.getElementById('zoom-close-btn')?.remove();
 
@@ -2633,7 +2633,7 @@ function openZoom(card, price, canSell, opts = {}) {
         sellBtn.disabled = zFree <= 0;
         sellBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no se vende' : `VENDER POR $${currentPrice.toFixed(2)}`;
         sellBtn.onclick = () => ejecutarVenta(card, currentPrice);
-        sellBtn.style.marginBottom = "10px"; // Separación del botón de PSA
+        sellBtn.style.marginBottom = "10px"; // Separación del botón de VaultGrade
 
         const refreshBtn = document.createElement('button');
         refreshBtn.id = 'refresh-price-btn';
@@ -2650,14 +2650,14 @@ function openZoom(card, price, canSell, opts = {}) {
         if (marketLink) marketLink.style.display = 'none';
     }
 
-    // --- BOTÓN DE GRADEO PSA ---
+    // --- BOTÓN DE GRADEO VG ---
     if (canSell) {
         const oldBtn = document.getElementById('grade-psa-btn');
         if (oldBtn) oldBtn.remove();
 
         const gradeBtn = document.createElement('button');
         gradeBtn.id = 'grade-psa-btn';
-        gradeBtn.innerText = "ENVIAR A PSA ($15.00)";
+        gradeBtn.innerText = "ENVIAR A VAULTGRADE";
         
         gradeBtn.style.cssText = `
             background: #d10000; 
@@ -2672,7 +2672,7 @@ function openZoom(card, price, canSell, opts = {}) {
             text-transform: uppercase;
         `;
 
-        gradeBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no va a PSA' : 'Enviar a PSA · $15.00';
+        gradeBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no va a VaultGrade' : `Enviar a VaultGrade · $${gradeFeeCard(card).toFixed(2)}`;
         gradeBtn.disabled = zFree <= 0;
         gradeBtn.style.cssText = '';
         gradeBtn.onclick = () => openShipForm([card], { single: true, price: currentPrice });
@@ -2715,7 +2715,7 @@ function openZoom(card, price, canSell, opts = {}) {
         const lockBtn = document.createElement('button');
         lockBtn.type = 'button';
         lockBtn.className = `sheet-lock${zLocked ? ' is-on' : ''}`;
-        lockBtn.innerHTML = `${LOCK_SVG}<span>${zLocked ? 'Desbloquear' : 'Bloquear una copia'}</span><small>${zLocked ? 'volverás a poder venderla o gradearla' : 'no se podrá vender ni mandar a PSA'}</small>`;
+        lockBtn.innerHTML = `${LOCK_SVG}<span>${zLocked ? 'Desbloquear' : 'Bloquear una copia'}</span><small>${zLocked ? 'volverás a poder venderla o gradearla' : 'no se podrá vender ni mandar a VaultGrade'}</small>`;
         lockBtn.onclick = () => {
             const d = getInventoryData();
             const it = d.owned_cards[card.id];
@@ -2783,7 +2783,7 @@ window._legacyZoomPSA = function(card, slab, index) {
         createPSAParticles(); // Activamos el polvo de estrellas dorado
     }
 
-    // Nueva lógica de multiplicadores PSA
+    // Nueva lógica de multiplicadores VG
     let multi = 1;
     if (slab.grade === 10) multi = 10;
     else if (slab.grade === 9) multi = 3;
@@ -2813,13 +2813,13 @@ window._legacyZoomPSA = function(card, slab, index) {
     psaContainer.innerHTML = `
         <div style="${headerStyle} color: ${isBlackSlab ? '#FFD54A' : slab.grade === 10 ? '#000' : '#fff'}; padding: 10px; border-radius: 5px; display: flex; justify-content: center; align-items: center; position: relative;">
             <div style="text-align: center;">
-                <span style="font-size: 0.7rem; display: block; opacity: 0.9; text-transform: uppercase; font-weight: bold;">${isBlackSlab ? 'Black Label · ×' + BLACK_MULT : slab.grade >= 10 ? 'Gem Mint' : 'Certificación PSA'}</span>
-                <b style="font-size: 1.6rem; letter-spacing: 1px;">PSA ${slab.grade}</b>
+                <span style="font-size: 0.7rem; display: block; opacity: 0.9; text-transform: uppercase; font-weight: bold;">${isBlackSlab ? 'Black Label · ×' + BLACK_MULT : slab.grade >= 10 ? 'Gem Mint' : 'Certificación VG'}</span>
+                <b style="font-size: 1.6rem; letter-spacing: 1px;">VG ${slab.grade}</b>
             </div>
         </div>
         ${canRegradeSlab(slab) ? `
             <button type="button" class="psa-zoom-regrade${slab.grade >= 10 ? ' is-black-hunt' : ''}" onclick="event.stopPropagation(); handleRegradePSA(${index})">
-                ${slab.grade >= 10 ? '★ Buscar Black Label · $15' : '↻ Regradear · $15'}
+                ${slab.grade >= 10 ? '★ Buscar Black Label' : '↻ Regradear'} · $${regradeFee(slab).toFixed(2)}
                 <small>${slab.grade >= 10 ? '1 de cada 50.000 · ' : ''}${leftRg === 1 ? 'queda 1 intento' : `quedan ${leftRg} intentos`}</small>
             </button>` : isBlackSlab ? '<div class="psa-zoom-regrade is-off">Black Label · no se puede mejorar</div>' : ''}
 
@@ -2843,7 +2843,7 @@ window._legacyZoomPSA = function(card, slab, index) {
     modalContent.appendChild(psaContainer);
 };
 
-// --- SISTEMA DE PARTÍCULAS DORADAS PSA 10 ---
+// --- SISTEMA DE PARTÍCULAS DORADAS VG 10 ---
 function createPSAParticles() {
     const modalOverlay = document.getElementById('modal-overlay');
     
@@ -3014,14 +3014,14 @@ function getOrGenerateShop() {
     return shopData;
 }
 
-// Cuántas copias tienes de una carta: en el álbum y graduadas en PSA
+// Cuántas copias tienes de una carta: en el álbum y graduadas en VG
 function ownCounts(cardId) {
     const d = getInventoryData();
     return { album: d.owned_cards?.[cardId]?.quantity || 0, psa: (d.psa_cards || []).filter(s => s.cardId === cardId).length };
 }
 function ownText(o) {
     if (!o.album && !o.psa) return '';
-    return [o.album ? `${o.album} en el álbum` : '', o.psa ? `${o.psa} en PSA` : ''].filter(Boolean).join(' · ');
+    return [o.album ? `${o.album} en el álbum` : '', o.psa ? `${o.psa} en VG` : ''].filter(Boolean).join(' · ');
 }
 // ── Trastienda (estilo tienda C): cortinas, etiquetas de papel y panel «Trato»
 var shopSel = null;          // 'oferta' | índice de item | null
@@ -3111,7 +3111,7 @@ function renderShop() {
               <span class="tr-tag-top"><b>${shopEsc(item.card.name)}</b><small>x${item.stock}</small></span>
               <span class="tr-tag-price ${tag}">$${fp.toFixed(2)}</span>
               <span class="tr-tag-mk">mercado $${item.basePrice.toFixed(2)}</span>
-              ${(() => { const o = ownCounts(item.card.id), t = o.album + o.psa; return t ? `<span class="tr-own" title="${ownText(o)}">Tienes ${o.album ? `x${o.album}` : ''}${o.album && o.psa ? ' · ' : ''}${o.psa ? `PSA x${o.psa}` : ''}</span>` : '<span class="tr-own is-new">¡Nueva!</span>'; })()}
+              ${(() => { const o = ownCounts(item.card.id), t = o.album + o.psa; return t ? `<span class="tr-own" title="${ownText(o)}">Tienes ${o.album ? `x${o.album}` : ''}${o.album && o.psa ? ' · ' : ''}${o.psa ? `VG x${o.psa}` : ''}</span>` : '<span class="tr-own is-new">¡Nueva!</span>'; })()}
             </span>
           </button>`;
     }).join('');
@@ -3325,7 +3325,7 @@ function showMultiGradeResults(results) {
                     font-weight:bold;font-size:0.9rem;color:${gradeColor};
                     background:rgba(0,0,0,0.4);padding:2px 10px;border-radius:12px;
                     border:1px solid ${gradeColor}44;
-                ">PSA ${r.grade}${isGem ? ' 💎' : ''}</span>
+                ">VG ${r.grade}${isGem ? ' 💎' : ''}</span>
             </div>
         `;
     }).join('');
@@ -3344,7 +3344,7 @@ function showMultiGradeResults(results) {
                 <button id="close-grade-results" style="
                     width:100%;padding:12px;background:var(--gold);color:#000;
                     border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:0.95rem;
-                ">Ver Cámara PSA</button>
+                ">Ver Cámara de gradeos</button>
             </div>
         </div>
     `;
@@ -3353,7 +3353,7 @@ function showMultiGradeResults(results) {
     overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
     document.getElementById('close-grade-results').onclick = () => {
         overlay.remove();
-        // Cambiar a la cámara PSA automáticamente
+        // Cambiar a la cámara VG automáticamente
         const btnPSA = document.getElementById('btn-view-psa');
         if (btnPSA) btnPSA.click();
     };
@@ -3444,7 +3444,7 @@ function showMultiAuctionResults(results) {
           <div class="liq-mini ${gradeTier(r.grade)}"><i>${r.grade}</i><span style="background-image:url('${r.img}')"></span></div>
           <div class="liq-info"><b></b><small><em class="${cls}">${lab}</em> · estimación ${money(r.baseValue * 0.9)}–${money(r.baseValue * 1.2)}</small></div>
           <strong>${money(r.finalBid)}</strong>`;
-        row.querySelector('b').textContent = `${r.name} · PSA ${r.grade}`;
+        row.querySelector('b').textContent = `${r.name} · VG ${r.grade}`;
         rows.appendChild(row);
     });
     document.body.appendChild(ov);
@@ -3506,7 +3506,7 @@ async function openLotCatalog() {
           <div class="lot-name"><b></b><small></small></div>
           <div class="lot-num"><small>Salida</small><b>${money(v * 0.7)}</b></div>
           <div class="lot-num"><small>Estimación</small><b>${money(v * 0.9)} – ${money(v * 1.2)}</b></div>`;
-        row.querySelector('.lot-name b').textContent = `${sl.cardDetails?.name || ''} · PSA ${sl.grade}`;
+        row.querySelector('.lot-name b').textContent = `${sl.cardDetails?.name || ''} · VG ${sl.grade}`;
         row.querySelector('.lot-name small').textContent = sl.cardDetails?.setName || '';
         rows.appendChild(row);
     });
@@ -3521,7 +3521,7 @@ async function openLotCatalog() {
     ov.querySelector('.auc-start').focus();
 }
 
-// Pestañas de la Carpeta: Ver carpeta · Enviar a PSA · Vender varias (+ Vender duplicados)
+// Pestañas de la Carpeta: Ver carpeta · Enviar a VaultGrade · Vender varias (+ Vender duplicados)
 function ensureAlbumModes() {
     let box = document.getElementById('album-modes');
     if (!box) {
@@ -3542,12 +3542,12 @@ function renderAlbumModes() {
     const SELL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>';
     box.querySelector('.am-tabs').innerHTML = `
         <button type="button" role="tab" class="psa-tab ${!mode ? 'is-on' : ''}" data-mode="">Ver carpeta</button>
-        <button type="button" role="tab" class="psa-tab ${mode === 'grade' ? 'is-on' : ''}" data-mode="grade">${PSA}<span>Enviar a PSA</span></button>
+        <button type="button" role="tab" class="psa-tab ${mode === 'grade' ? 'is-on' : ''}" data-mode="grade">${PSA}<span>Enviar a VaultGrade</span></button>
         <button type="button" role="tab" class="psa-tab ${mode === 'sell' ? 'is-on' : ''}" data-mode="sell">${SELL}<span>Vender varias</span></button>`;
     let strip = '';
     if (mode === 'grade') {
-        const n = selectedCardIds.size, cost = n * GRADE_FEE, ok = getInventoryData().wallet >= cost;
-        strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Cartas para enviar a PSA:' : 'Elige las cartas que mandas a PSA'}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · tarifa <b class="${ok ? '' : 'is-bad'}">${money(cost)}</b>` : `toca cada carta · $${GRADE_FEE} por carta`}</span>
+        const n = selectedCardIds.size, cost = [...selectedCardIds].reduce((a, id) => a + gradeFeeId(id), 0), ok = getInventoryData().wallet >= cost;
+        strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Cartas para enviar a VaultGrade:' : 'Elige las cartas que mandas a VaultGrade'}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · tarifa <b class="${ok ? '' : 'is-bad'}">${money(cost)}</b>` : `toca cada carta · desde $${GRADE_FEE} según su valor`}</span>
             <button type="button" class="psa-strip-go" data-go="grade" ${n && ok ? '' : 'disabled'}>Preparar el envío →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
     } else if (mode === 'sell') {
         let copies = 0, total = 0;
@@ -3627,10 +3627,10 @@ function renderPsaModes(visible) {
         strip = `<div class="psa-strip"><span class="psa-strip-t">${n ? 'Las losas que van a la sala:' : 'Elige las losas que van a la sala'}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · estimación <b>${money(lo)} – ${money(hi)}</b>` : 'toca cada losa para meterla en el lote'}</span>
             <button type="button" class="psa-strip-go" data-go="auction" ${n ? '' : 'disabled'}>Preparar el lote →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
     } else if (mode === 'regrade') {
-        const n = selectedRegradeIdxs.size, cost = n * GRADE_FEE, ok = data.wallet >= cost;
+        const n = selectedRegradeIdxs.size, cost = [...selectedRegradeIdxs].reduce((a, i) => a + regradeFee(data.psa_cards?.[i]), 0), ok = data.wallet >= cost;
         const kind = regradeLotKind();
-        const t = !n ? 'Elige las losas que quieres regradear' : kind === 'ten' ? 'Buscando Black Label (solo PSA 10):' : 'Regradeo normal (sin PSA 10):';
-        strip = `<div class="psa-strip"><span class="psa-strip-t">${t}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · tarifa <b class="${ok ? '' : 'is-bad'}">${money(cost)}</b>` : `solo las que aún tienen intentos (${regradable}) · los PSA 10 van en un lote aparte`}</span>
+        const t = !n ? 'Elige las losas que quieres regradear' : kind === 'ten' ? 'Buscando Black Label (solo VG 10):' : 'Regradeo normal (sin VG 10):';
+        strip = `<div class="psa-strip"><span class="psa-strip-t">${t}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · tarifa <b class="${ok ? '' : 'is-bad'}">${money(cost)}</b>` : `solo las que aún tienen intentos (${regradable}) · los VG 10 van en un lote aparte`}</span>
             <button type="button" class="psa-strip-go" data-go="regrade" ${n && ok ? '' : 'disabled'}>Regradear ${n || ''} →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
     }
     box.innerHTML = `
@@ -3670,29 +3670,29 @@ function executeMultiRegrade() {
     const data0 = getInventoryData();
     const idxs = [...selectedRegradeIdxs].filter(i => canRegradeSlab(data0.psa_cards[i]));
     if (!idxs.length) return;
-    const total = idxs.length * GRADE_FEE;
+    const total = idxs.reduce((a, i) => a + regradeFee(data0.psa_cards[i]), 0);
     document.querySelector('.ship-overlay')?.remove();
     const ov = document.createElement('div');
     ov.className = 'ship-overlay';
     ov.innerHTML = `
         <div class="ship-form" role="dialog">
-            <div class="ship-head"><span>SOLICITUD DE REGRADEO</span><i>PSA</i></div>
+            <div class="ship-head"><span>SOLICITUD DE REGRADEO</span><i>VG</i></div>
             <div class="ship-row"><span>Slabs</span><b>${idxs.length}</b></div>
             <div class="ship-list"></div>
             <div class="ship-block"><div class="ship-row"><span>Si sube la nota</span><b>se actualiza</b></div><div class="ship-row"><span>Si no sube</span><b>se queda igual</b></div><div class="ship-row"><span>Intentos</span><b>se gasta 1 por slab</b></div></div>
-            <div class="ship-row big"><span>Tarifa (${idxs.length} × $${GRADE_FEE})</span><b>$${total.toFixed(2)}</b></div>
+            <div class="ship-row big"><span>Tarifa (${idxs.length} slab${idxs.length !== 1 ? 's' : ''})</span><b>$${total.toFixed(2)}</b></div>
             <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar a revisión</button></div>
         </div>`;
     const list = ov.querySelector('.ship-list');
     idxs.slice(0, 8).forEach(i => {
         const sl = data0.psa_cards[i];
         const sp = document.createElement('span');
-        sp.textContent = `${sl.cardDetails?.name || ''} · PSA ${sl.grade}`;
+        sp.textContent = `${sl.cardDetails?.name || ''} · VG ${sl.grade}`;
         list.appendChild(sp);
     });
     if (idxs.length > 8) list.appendChild(Object.assign(document.createElement('span'), { textContent: `… y ${idxs.length - 8} más` }));
     const allTens = idxs.every(i => data0.psa_cards[i].grade >= 10);
-    if (allTens) ov.querySelector('.ship-block').innerHTML = `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>siguen en PSA 10</b></div><div class="ship-row"><span>Intentos</span><b>se gasta 1 por slab</b></div>`;
+    if (allTens) ov.querySelector('.ship-block').innerHTML = `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>siguen en VG 10</b></div><div class="ship-row"><span>Intentos</span><b>se gasta 1 por slab</b></div>`;
     ov.querySelector('.ship-actions').before(gradeOddsBox(allTens ? 'regrade10' : 'regrade'));
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
@@ -3705,7 +3705,7 @@ function executeMultiRegrade() {
 }
 
 function runMultiRegrade(idxs) {
-    const totalCost = idxs.length * GRADE_FEE;
+    const totalCost = idxs.reduce((a, i) => a + regradeFee(getInventoryData().psa_cards?.[i]), 0);
 
     const data  = getInventoryData();
     if (data.wallet < totalCost) {
@@ -3720,7 +3720,7 @@ function runMultiRegrade(idxs) {
         if (!canRegradeSlab(slab)) return;
 
         // Cobrar y consumir intento
-        data.wallet   -= 15;
+        data.wallet   -= regradeFee(slab);
         slab.attempts  = (slab.attempts || 1) + 1;
 
         // Generar nueva nota (mismo algoritmo que el regrade individual)
@@ -3766,8 +3766,8 @@ function showMultiRegradeResults(results) {
     const rowsHTML = results.map(r => {
         const ic = r.improved ? '#4caf50' : '#888';
         const arrow = r.improved
-            ? `<span style="color:#4caf50;font-weight:bold;">PSA ${r.oldGrade} → PSA ${r.newGrade} ↑</span>`
-            : `<span style="color:#888;">PSA ${r.oldGrade} (sin cambio)</span>`;
+            ? `<span style="color:#4caf50;font-weight:bold;">VG ${r.oldGrade} → VG ${r.newGrade} ↑</span>`
+            : `<span style="color:#888;">VG ${r.oldGrade} (sin cambio)</span>`;
         const attemptsText = r.attemptsLeft > 0
             ? `<span style="color:#6366f1;font-size:0.68rem;">${r.attemptsLeft} intento${r.attemptsLeft !== 1 ? 's' : ''} restante${r.attemptsLeft !== 1 ? 's' : ''}</span>`
             : `<span style="color:#555;font-size:0.68rem;">Sin intentos</span>`;
@@ -3810,7 +3810,7 @@ function showMultiRegradeResults(results) {
                 <button id="close-regrade-results" style="
                     width:100%;padding:12px;background:#6366f1;color:white;
                     border:none;border-radius:8px;font-weight:bold;cursor:pointer;font-size:0.95rem;
-                ">Ver Cámara PSA</button>
+                ">Ver Cámara de gradeos</button>
             </div>
         </div>
     `;
@@ -3969,17 +3969,17 @@ document.getElementById('btn-view-psa').onclick = () => { activeAlbum = 'psa'; r
 document.getElementById('btn-mode-binder').onclick = () => setAlbumMode('binder');
 document.getElementById('btn-mode-grid').onclick = () => setAlbumMode('grid');
 
-// --- FUNCIONES DE INTERACCIÓN CÁMARA PSA ---
+// --- FUNCIONES DE INTERACCIÓN CÁMARA DE GRADEOS ---
 
-// --- FUNCIONES DE INTERACCIÓN CÁMARA PSA ---
+// --- FUNCIONES DE INTERACCIÓN CÁMARA DE GRADEOS ---
 
 window._legacyAuctionPSA = async function(index) {
     const data = getInventoryData();
     const slab = data.psa_cards[index];
-    if (!slab) { console.error("No se encontró la carta PSA:", index); return; }
+    if (!slab) { console.error("No se encontró la carta VG:", index); return; }
 
     // ── Confirmación previa (anti-missclick) ──────────────────────────────
-    if (!(await pvAsk({ k: 'Subasta', title: '¿Subastar este slab?', text: `PSA ${slab.grade} de «${slab.cardDetails.name}». Una vez empezada la subasta no hay vuelta atrás.`, ok: 'Subastar', cancel: 'No', danger: true }))) return;
+    if (!(await pvAsk({ k: 'Subasta', title: '¿Subastar este slab?', text: `VG ${slab.grade} de «${slab.cardDetails.name}». Una vez empezada la subasta no hay vuelta atrás.`, ok: 'Subastar', cancel: 'No', danger: true }))) return;
 
     // ── Calcular precio final ANTES de mostrar la cuenta atrás ────────────
     let multi = slab.grade >= 10 ? slabMult(slab) : slab.grade === 9 ? 3 : slab.grade === 8 ? 1.5 : slab.grade === 7 ? 1 : (slab.grade / 10 + 0.2);
@@ -4031,7 +4031,7 @@ window._legacyAuctionPSA = async function(index) {
                 Subasta en curso
             </div>
             <div style="font-size:1.1rem; color:${gradeColor}; font-weight:bold; margin-bottom:4px;">
-                PSA ${slab.grade} — ${slab.cardDetails.name}
+                VG ${slab.grade} — ${slab.cardDetails.name}
             </div>
 
             <!-- Imagen de la carta -->
@@ -4162,7 +4162,7 @@ window._legacyAuctionPSA = async function(index) {
                         $${finalBid.toFixed(2)}
                     </div>
                     <div style="font-size:0.8rem; color:#888; margin-top:6px;">
-                        PSA ${slab.grade} · ${slab.cardDetails.name}
+                        VG ${slab.grade} · ${slab.cardDetails.name}
                     </div>
                 </div>
 
@@ -4193,14 +4193,14 @@ window.handleRegradePSA = function(index) {
 window._legacyRegradePSA = async function(index) {
     const data = getInventoryData();
     const slab = data.psa_cards[index];
-    const REGRADE_COST = 15.00;
+    const REGRADE_COST = regradeFee(slab);
 
     if (data.wallet < REGRADE_COST) {
-        showToast('No tienes suficiente dinero para regradear ($15.00).', 'warning');
+        showToast(`No tienes suficiente dinero para regradear ($${REGRADE_COST.toFixed(2)}).`, 'warning');
         return;
     }
 
-    if (await pvAsk({ k: 'PSA', title: '¿Regradear?', text: `Cuesta $15.00. Intentos: ${slab.attempts}/3.`, ok: 'Regradear · $15', cancel: 'No' })) {
+    if (await pvAsk({ k: 'VG', title: '¿Regradear?', text: `Cuesta $${REGRADE_COST.toFixed(2)}. Intentos: ${slab.attempts}/3.`, ok: `Regradear · $${REGRADE_COST.toFixed(2)}`, cancel: 'No' })) {
         // 1. Cobrar
         data.wallet -= REGRADE_COST;
         slab.attempts += 1;
@@ -4213,12 +4213,12 @@ window._legacyRegradePSA = async function(index) {
         else if (rand > 40) newGrade = 8;
         else newGrade = Math.floor(Math.random() * 7) + 1;
 
-        // 3. Solo actualizamos si la nota es igual o mejor (PSA nunca baja la nota en re-grade por cortesía aquí)
+        // 3. Solo actualizamos si la nota es igual o mejor (VG nunca baja la nota en re-grade por cortesía aquí)
         if (newGrade > slab.grade) {
-            showToast(`¡Increíble! La nota sube de PSA ${slab.grade} a PSA ${newGrade}`, 'success', 5000);
+            showToast(`¡Increíble! La nota sube de VG ${slab.grade} a VG ${newGrade}`, 'success', 5000);
             slab.grade = newGrade;
         } else {
-            showToast(`PSA mantiene la nota en PSA ${slab.grade}. No ha habido suerte.`, 'info', 4500);
+            showToast(`VaultGrade mantiene la nota en VG ${slab.grade}. No ha habido suerte.`, 'info', 4500);
         }
 
         saveInventoryData(data);
@@ -4691,7 +4691,7 @@ function renderSelBar() {
         <div class="asb-info">${n ? `<b class="asb-n">${n} carta${n !== 1 ? 's' : ''}</b><span class="asb-v">valen $${value.toFixed(2)}</span>` : '<b class="asb-n is-hint">Toca las cartas que quieras elegir</b>'}</div>
         <label class="asb-keep"><input type="checkbox" ${sellKeepOne ? 'checked' : ''}> quedarme con 1 de cada</label>
         <div class="asb-acts">
-            <button type="button" class="asb-psa" ${n ? '' : 'disabled'}>${PSA}<span>Enviar a PSA${n ? ` · $${(n * GRADE_FEE).toFixed(2)}` : ''}</span></button>
+            <button type="button" class="asb-psa" ${n ? '' : 'disabled'}>${PSA}<span>Enviar a VaultGrade${n ? ` · $${[...selectedCardIds].reduce((a, id) => a + gradeFeeId(id), 0).toFixed(2)}` : ''}</span></button>
             <button type="button" class="asb-sell" ${copies ? '' : 'disabled'}>${TAG}<span>Vender${copies ? ` · $${sellTotal.toFixed(2)}` : ''}</span></button>
             <button type="button" class="asb-x">✕ cancelar</button>
         </div></div>`;
@@ -6166,7 +6166,7 @@ function renderBoxTicket(box, opts = {}) {
             const img = mkEl('span', 'bxt-img');
             if (b.img) img.style.backgroundImage = `url('${b.img}')`;
             c.append(img, mkEl('small', null, b.name), mkEl('b', null, money2(b.price)));
-            // Zoom como en el álbum (con su ficha de papel: vender, PSA…)
+            // Zoom como en el álbum (con su ficha de papel: vender, VG…)
             c.onclick = () => {
                 known = known || slabCardIndex();
                 const full = known.get(b.id);
@@ -6237,10 +6237,18 @@ function renderBoxTicket(box, opts = {}) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  GRADEO PSA: albarán de envío, laboratorio animado, cinta de gradeo
+//  GRADEO VG: albarán de envío, laboratorio animado, cinta de gradeo
 //  múltiple y regradeo
 // ═══════════════════════════════════════════════════════════════════
-var GRADE_FEE = 15;
+var GRADE_FEE = 15;   // tarifa mínima (cartas de menos de $100)
+// Tarifa de gradeo según el valor de la carta (como los niveles de servicio reales)
+var GRADE_TIERS = [[100, 15], [500, 30], [1500, 60], [5000, 150], [Infinity, 300]];
+function gradeFeeFor(price) { const v = Number(price) || 0; return GRADE_TIERS.find(t => v < t[0])[1]; }
+function gradeFeeCard(card) { return gradeFeeFor(cardPriceOf(card)); }
+function gradeFeeId(id) { return gradeFeeFor(getInventoryData().owned_cards?.[id]?.lastPrice || 0); }
+// Regradear cuesta lo mismo que gradear; buscar el Black Label (un 10) cuesta el doble
+function regradeFee(s) { if (!s) return GRADE_FEE; const f = gradeFeeFor(s.basePrice || 0); return s.grade >= 10 ? f * 2 : f; }
+function gradeTiersTxt() { return 'menos de $100: $15 · hasta $500: $30 · hasta $1.500: $60 · hasta $5.000: $150 · más: $300'; }
 function psaMult(g) {
     if (g >= 10) return 10;
     if (g === 9) return 3;
@@ -6251,12 +6259,12 @@ function psaMult(g) {
     if (g === 4) return 0.5;
     return 0.3;
 }
-// PSA 10 «Black Label»: las cuatro subnotas son 10. Etiqueta negra y vale ×20 en vez de ×10.
+// VG 10 «Black Label»: las cuatro subnotas son 10. Etiqueta negra y vale ×20 en vez de ×10.
 var BLACK_MULT = 50;
-// Súper exclusivo: 1 de cada 100.000 cartas gradeadas. Como un 5 % salen PSA 10,
-// dentro de los PSA 10 es 1 de cada 5.000.
+// Súper exclusivo: 1 de cada 100.000 cartas gradeadas. Como un 5 % salen VG 10,
+// dentro de los VG 10 es 1 de cada 5.000.
 var BLACK_CHANCE = 1 / 5000;
-var BLACK_FROM_REGRADE10 = 1 / 50000;   // regradear un PSA 10 normal para buscar el Black Label
+var BLACK_FROM_REGRADE10 = 1 / 50000;   // regradear un VG 10 normal para buscar el Black Label
 // Regradeo normal (9 o menos): sube a 10 un 10 % de las veces y, dentro de eso, 1 de cada 10.000
 // es Black Label → en total 1 de cada 100.000, igual que al gradear.
 var BLACK_FROM_REGRADE_LOW = 1 / 10000;
@@ -6281,14 +6289,14 @@ function applyRegrade(s) {
     }
     return { oldGrade, improved };
 }
-// Desplegable «Ver probabilidades de nota» (al enviar a PSA y al regradear)
+// Desplegable «Ver probabilidades de nota» (al enviar a VaultGrade y al regradear)
 function gradeOddsBox(kind) {
     const rows = kind === 'regrade10'
-        ? [['PSA 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 50.000', 'is-black'], ['Se queda en PSA 10', 'no baja nunca', 'el resto', '']]
+        ? [['VG 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 50.000', 'is-black'], ['Se queda en VG 10', 'no baja nunca', 'el resto', '']]
         : kind === 'regrade'
-        ? [['PSA 10 · Black Label', '×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['PSA 10', '×10', '10 %', 'is-g10'], ['PSA 9', '×3', '20 %', ''], ['PSA 8', '×1.5', '30 %', ''], ['PSA 7 a 1', 'cada una ≈ 5,7 %', '40 %', '']]
-        : [['PSA 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['PSA 10', '×10', '5 % · 1 de cada 20', 'is-g10'], ['PSA 9', '×3', '15 %', ''], ['PSA 8', '×1.5', '30 %', ''], ['PSA 7 a 1', 'cada una ≈ 7 %', '50 %', '']];
-    const note = kind === 'grade' ? '' : `<p class="ship-odds-note">${kind === 'regrade10' ? 'Si no sale, el slab se queda como está: PSA 10.' : 'Solo cambia si sube de nota; si sale igual o peor, se queda como está.'}</p>`;
+        ? [['VG 10 · Black Label', '×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['VG 10', '×10', '10 %', 'is-g10'], ['VG 9', '×3', '20 %', ''], ['VG 8', '×1.5', '30 %', ''], ['VG 7 a 1', 'cada una ≈ 5,7 %', '40 %', '']]
+        : [['VG 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['VG 10', '×10', '5 % · 1 de cada 20', 'is-g10'], ['VG 9', '×3', '15 %', ''], ['VG 8', '×1.5', '30 %', ''], ['VG 7 a 1', 'cada una ≈ 7 %', '50 %', '']];
+    const note = kind === 'grade' ? '' : `<p class="ship-odds-note">${kind === 'regrade10' ? 'Si no sale, el slab se queda como está: VG 10.' : 'Solo cambia si sube de nota; si sale igual o peor, se queda como está.'}</p>`;
     const d = document.createElement('details');
     d.className = 'idle-odds ship-odds';
     d.innerHTML = `<summary>Ver probabilidades de nota</summary><div class="idle-odds-list">${rows.map(([a, b, c, cls]) => `<div class="idle-odds-row ${cls}"><span>${a}<small> · ${b}</small></span><b>${c}</b></div>`).join('')}</div>${note}`;
@@ -6323,7 +6331,7 @@ function openShipForm(cards, opts = {}) {
     const inv0 = getInventoryData();
     // Cada carta con cuántas copias tienes (máximo a enviar) y cuántas mandas (n)
     const lockedOut = cards.filter(c => freeCopies(c.id) <= 0 && lockedCopies(c.id));
-    if (lockedOut.length) { showToast(`🔒 ${lockedOut.length === 1 ? `«${lockedOut[0].name}» está bloqueada` : `${lockedOut.length} cartas están bloqueadas`}: no se envían a PSA`, 'warning', 3500); cards = cards.filter(c => !lockedOut.includes(c)); if (!cards.length) return; }
+    if (lockedOut.length) { showToast(`🔒 ${lockedOut.length === 1 ? `«${lockedOut[0].name}» está bloqueada` : `${lockedOut.length} cartas están bloqueadas`}: no se envían a VaultGrade`, 'warning', 3500); cards = cards.filter(c => !lockedOut.includes(c)); if (!cards.length) return; }
     const items = cards.map(c => ({ card: c, max: Math.max(1, freeCopies(c.id) || 1), n: 1 }));
     const single = items.length === 1;
     const anyMulti = items.some(it => it.max > 1);
@@ -6332,7 +6340,7 @@ function openShipForm(cards, opts = {}) {
     const form = document.createElement('div');
     form.className = 'ship-form';
     form.setAttribute('role', 'dialog');
-    form.setAttribute('aria-label', 'Albarán de envío a PSA');
+    form.setAttribute('aria-label', 'Albarán de envío a VaultGrade');
     const row = (a, b, cls) => `<div class="ship-row ${cls || ''}"><span>${a}</span><b>${b}</b></div>`;
     const money = v => `$${(Number(v) || 0).toFixed(2)}`;
     const stepper = (i, it) => it.max > 1
@@ -6352,27 +6360,27 @@ function openShipForm(cards, opts = {}) {
             row('Colección', escapeHtml(c.set?.name || '')) +
             (it.max > 1 ? `<div class="ship-row ship-row-qty"><span>Copias a enviar</span>${stepper(0, it)}</div>` : '') +
             `<div class="ship-row"><span>Copias tras el envío</span><b class="js-left"></b></div>` +
-            `<div class="ship-block">${row(it.max > 1 ? 'Valor por copia' : 'Valor actual', money(price))}${row('Si sale PSA 10 (x10)', money(price * 10), 'good')}${row('Si sale PSA 9 (x3)', money(price * 3))}${row('Si sale PSA 6 o menos', money(price * 0.85), 'bad')}</div>`;
+            `<div class="ship-block">${row(it.max > 1 ? 'Valor por copia' : 'Valor actual', money(price))}${row('Si sale VG 10 (x10)', money(price * 10), 'good')}${row('Si sale VG 9 (x3)', money(price * 3))}${row('Si sale VG 6 o menos', money(price * 0.85), 'bad')}</div>`;
     } else {
         body = `<div class="ship-row"><span>Cartas</span><b>${items.length} distintas · <span class="js-copies"></span></b></div>` +
             `<div class="ship-list ship-list-qty">${items.map((it, i) => `
                 <div class="ship-item"><span class="ship-item-name">${escapeHtml(it.card.name)} <i>#${escapeHtml(it.card.number || '')}</i></span>${stepper(i, it)}</div>`).join('')}</div>` +
-            `<div class="ship-block"><div class="ship-row"><span>Valor actual</span><b class="js-value"></b></div><div class="ship-row good"><span>Si todas salen PSA 10</span><b class="js-value10"></b></div></div>`;
+            `<div class="ship-block"><div class="ship-row"><span>Valor actual</span><b class="js-value"></b></div><div class="ship-row good"><span>Si todas salen VG 10</span><b class="js-value10"></b></div></div>`;
     }
     form.innerHTML = `
-        <div class="ship-head"><span>ALBARÁN DE ENVÍO</span><i>PSA</i></div>
+        <div class="ship-head"><span>ALBARÁN DE ENVÍO</span><i>VG</i></div>
         ${body}
         <div class="ship-row big"><span class="js-fee-label"></span><b class="js-fee"></b></div>
         <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar al laboratorio</button></div>
-        <span class="ship-note">${anyMulti ? 'Elige cuántas copias de cada carta quieres enviar · ' : 'Se envía 1 copia · '}la nota sale de 4 subnotas</span>`;
+        <span class="ship-note">${anyMulti ? 'Elige cuántas copias de cada carta quieres enviar · ' : 'Se envía 1 copia · '}la nota sale de 4 subnotas<br>Tarifa según el valor de la carta: ${gradeTiersTxt()}</span>`;
     form.querySelector('.ship-actions').before(gradeOddsBox('grade'));
     ov.appendChild(form);
     document.body.appendChild(ov);
 
     const totalN = () => items.reduce((a, it) => a + it.n, 0);
     const update = () => {
-        const n = totalN(), fee = n * GRADE_FEE;
-        form.querySelector('.js-fee-label').textContent = n === 1 ? 'Tarifa de gradeo' : `Tarifa (${n} × $${GRADE_FEE})`;
+        const n = totalN(), fee = items.reduce((a, it) => a + gradeFeeCard(it.card) * it.n, 0);
+        form.querySelector('.js-fee-label').textContent = n === 1 ? 'Tarifa de gradeo' : `Tarifa (${n} cartas)`;
         form.querySelector('.js-fee').textContent = money(fee);
         form.querySelectorAll('.ship-qty').forEach(q => {
             const it = items[+q.dataset.i];
@@ -6405,7 +6413,7 @@ function openShipForm(cards, opts = {}) {
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     form.querySelector('.ship-cancel').onclick = close;
     form.querySelector('.ship-send').onclick = () => {
-        const total = totalN() * GRADE_FEE;
+        const total = items.reduce((a, it) => a + gradeFeeCard(it.card) * it.n, 0);
         if (getInventoryData().wallet < total) { showToast(`Saldo insuficiente — necesitas ${money(total)}`, 'warning', 3000); return; }
         close();
         modalOverlay.style.display = 'none';
@@ -6425,7 +6433,7 @@ function escapeHtml(t) {
 function gradeOne(card) {
     if (freeCopies(card.id) <= 0) return { ok: false, msg: lockedCopies(card.id) ? 'Esa carta está bloqueada' : 'No tienes esta carta' };
     const before = (getInventoryData().psa_cards || []).length;
-    const res = gradeCard(card);
+    const res = gradeCard(card, gradeFeeCard(card));
     if (!res?.success) return { ok: false, msg: res?.msg || 'No se pudo gradear' };
     const data = getInventoryData();
     const list = data.psa_cards || [];
@@ -6519,7 +6527,7 @@ function runGradeLab(card, opts = {}) {
         if (black) ov.classList.add('lab-black');
         q('.lab-label-grade strong').textContent = g;
         q('.lab-label-grade small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
-        q('.lab-stamp b').textContent = `PSA ${g}`;
+        q('.lab-stamp b').textContent = `VG ${g}`;
         q('.lab-stamp small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
         headline(regrade ? (black && regrade.improved ? '¡Black Label!' : regrade.improved ? '¡Ha subido de nota!' : 'Se queda igual') : black ? '¡Black Label!' : g >= 10 ? '¡Gem Mint!' : '¡Ya tiene nota!');
         q('.lab-skip').hidden = true;
@@ -6532,8 +6540,8 @@ function runGradeLab(card, opts = {}) {
         const price = result.price || 0;
         const res = q('.lab-result');
         let title;
-        if (regrade) title = black && regrade.improved ? 'PSA 10 · Black Label' : regrade.improved ? `¡Sube a PSA ${g}!` : `Se mantiene en PSA ${g}`;
-        else title = black ? 'PSA 10 · Black Label' : g >= 10 ? '¡PSA 10!' : `PSA ${g}`;
+        if (regrade) title = black && regrade.improved ? 'VG 10 · Black Label' : regrade.improved ? `¡Sube a VG ${g}!` : `Se mantiene en VG ${g}`;
+        else title = black ? 'VG 10 · Black Label' : g >= 10 ? '¡VG 10!' : `VG ${g}`;
         const mult = black ? BLACK_MULT : psaMult(g);
         res.innerHTML = `
             <span class="lab-title">${title}</span>
@@ -6544,7 +6552,7 @@ function runGradeLab(card, opts = {}) {
         res.hidden = false;
         res.querySelector('.lab-again').onclick = () => ov.remove();
 
-        // ¿Se puede regradear aquí mismo? (quedan intentos y no es PSA 10)
+        // ¿Se puede regradear aquí mismo? (quedan intentos y no es VG 10)
         const list = getInventoryData().psa_cards || [];
         const sIdx = cert ? list.findIndex(x => x.certNumber === cert) : -1;
         const slabNow = list[sIdx];
@@ -6556,8 +6564,9 @@ function runGradeLab(card, opts = {}) {
             rg.className = 'lab-regrade';
             const hunt = slabNow.grade >= 10;
             if (hunt) rg.classList.add('is-black-hunt');
-            rg.innerHTML = `${hunt ? '★ Buscar Black Label' : 'Regradear'} · $${GRADE_FEE.toFixed(2)} <small>${hunt ? '1 de cada 50.000 · ' : ''}${left === 1 ? 'último intento' : `quedan ${left}`}</small>`;
-            if (wallet < GRADE_FEE) { rg.disabled = true; rg.innerHTML = `${hunt ? 'Buscar Black Label' : 'Regradear'} · caja insuficiente`; }
+            const rf = regradeFee(slabNow);
+            rg.innerHTML = `${hunt ? '★ Buscar Black Label' : 'Regradear'} · $${rf.toFixed(2)} <small>${hunt ? '1 de cada 50.000 · ' : ''}${left === 1 ? 'último intento' : `quedan ${left}`}</small>`;
+            if (wallet < rf) { rg.disabled = true; rg.innerHTML = `${hunt ? 'Buscar Black Label' : 'Regradear'} · caja insuficiente`; }
             rg.onclick = () => {
                 const r = doRegrade(sIdx);
                 if (!r.ok) { showToast(r.msg, 'warning'); return; }
@@ -6602,7 +6611,7 @@ function runGradeConveyor(cards) {
 
 // Etiqueta de papel que cuelga de cada slab al recibir la nota
 function beltTag(r) {
-    return `<i class="belt-tag ${r.black ? 'is-black' : gradeTier(r.grade)}"><small>${r.black ? 'BLACK' : 'PSA'}</small><b>${r.grade}</b></i>`;
+    return `<i class="belt-tag ${r.black ? 'is-black' : gradeTier(r.grade)}"><small>${r.black ? 'BLACK' : 'VG'}</small><b>${r.grade}</b></i>`;
 }
 // results: { card, grade, price (precio base), valueBefore, oldGrade?, improved?, black? }
 function showConveyor(results, opts = {}) {
@@ -6612,8 +6621,8 @@ function showConveyor(results, opts = {}) {
     ov.className = 'psa-belt';
     ov.innerHTML = `
         <div class="belt-head">
-            <div><span class="belt-kicker">${regrade ? 'REVISIÓN PSA · REGRADEO' : 'LABORATORIO PSA'}</span><h2 class="belt-title"></h2></div>
-            <div class="belt-chips"><span class="c10">PSA 10 <b>0</b></span><span class="c9">PSA 9 <b>0</b></span><span class="c8">PSA 7–8 <b>0</b></span><span class="clow">≤ 6 <b>0</b></span></div>
+            <div><span class="belt-kicker">${regrade ? 'REVISIÓN VAULTGRADE · REGRADEO' : 'LABORATORIO VAULTGRADE'}</span><h2 class="belt-title"></h2></div>
+            <div class="belt-chips"><span class="c10">VG 10 <b>0</b></span><span class="c9">VG 9 <b>0</b></span><span class="c8">VG 7–8 <b>0</b></span><span class="clow">≤ 6 <b>0</b></span></div>
             <button type="button" class="belt-skip">saltar al resumen →</button>
         </div>
         <div class="belt-stage"><div class="belt-track"></div><div class="belt-band"></div></div>
@@ -6716,14 +6725,14 @@ function openRegradeForm(index) {
     ov.className = 'ship-overlay';
     ov.innerHTML = `
         <div class="ship-form" role="dialog">
-            <div class="ship-head"><span>SOLICITUD DE REGRADEO</span><i>PSA</i></div>
+            <div class="ship-head"><span>SOLICITUD DE REGRADEO</span><i>VG</i></div>
             <div class="ship-row"><span>Carta</span><b></b></div>
-            <div class="ship-row"><span>Nota actual</span><b>PSA ${slab.grade}</b></div>
+            <div class="ship-row"><span>Nota actual</span><b>VG ${slab.grade}</b></div>
             <div class="ship-row"><span>Regradeos usados</span><b>${attempts - 1} / 2</b></div>
             <div class="ship-block">${ten
-                ? `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>se queda en PSA 10</b></div>`
+                ? `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>se queda en VG 10</b></div>`
                 : `<div class="ship-row"><span>Si sube la nota</span><b>se actualiza</b></div><div class="ship-row"><span>Si no sube</span><b>se queda igual</b></div>`}</div>
-            <div class="ship-row big"><span>Tarifa</span><b>$${GRADE_FEE.toFixed(2)}</b></div>
+            <div class="ship-row big"><span>Tarifa${ten ? ' (búsqueda Black Label)' : ''}</span><b>$${regradeFee(slab).toFixed(2)}</b></div>
             <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar a revisión</button></div>
         </div>`;
     ov.querySelector('.ship-row b').textContent = slab.cardDetails?.name || '';
@@ -6749,10 +6758,11 @@ function doRegrade(index) {
     if (!s) return { ok: false, msg: 'No se encuentra el slab' };
     if ((s.attempts || 1) >= 3) return { ok: false, msg: 'Este slab ya no tiene regradeos' };
     if (s.grade >= 10 && s.black) return { ok: false, msg: 'Este slab ya es Black Label: no se puede mejorar' };
-    if (d.wallet < GRADE_FEE) return { ok: false, msg: `Caja insuficiente: necesitas $${GRADE_FEE.toFixed(2)}` };
-    d.wallet -= GRADE_FEE;
+    const fee = regradeFee(s);
+    if (d.wallet < fee) return { ok: false, msg: `Caja insuficiente: necesitas $${fee.toFixed(2)}` };
+    d.wallet -= fee;
     s.attempts = (s.attempts || 1) + 1;
-    // Solo se actualiza si mejora (un PSA 10 solo puede «mejorar» a Black Label)
+    // Solo se actualiza si mejora (un VG 10 solo puede «mejorar» a Black Label)
     const { oldGrade, improved } = applyRegrade(s);
     saveInventoryData(d);
     try { achEvent('regrade', { oldGrade, newGrade: s.grade, value: (s.basePrice || 0) * slabMult(s) }); } catch (_) {}
@@ -6760,7 +6770,7 @@ function doRegrade(index) {
     return { ok: true, slab: s, info: { oldGrade, newGrade: s.grade, improved, attemptsLeft: 3 - s.attempts, subs: s.subs, black: !!s.black, basePrice: s.basePrice } };
 }
 
-// ── Cámara PSA: vitrina con baldas iluminadas ─────────────────────────
+// ── Cámara de gradeos: vitrina con baldas iluminadas ─────────────────────────
 function renderVitrine(slabs, data, orderType) {
     albumGrid.innerHTML = '';
     const cab = document.createElement('div');
@@ -6770,7 +6780,7 @@ function renderVitrine(slabs, data, orderType) {
         p.className = 'vitrine-empty';
         p.textContent = (data.psa_cards || []).length
             ? 'No hay slabs con este filtro.'
-            : 'Tu vitrina está vacía. Amplía una carta del álbum y pulsa "Enviar a PSA" para gradear la primera.';
+            : 'Tu vitrina está vacía. Amplía una carta del álbum y pulsa "Enviar a VaultGrade" para gradear la primera.';
         cab.appendChild(p);
         albumGrid.appendChild(cab);
         return;
@@ -6804,11 +6814,11 @@ function renderVitrine(slabs, data, orderType) {
     if (orderType === 'grade-desc' || orderType === 'grade-asc') {
         // Una balda por nota: cuanto más nota, más arriba (o al revés si se elige)
         const groups = [
-            { key: 'g10', label: 'BALDA DE HONOR · PSA 10', test: s => s.grade >= 10 },
-            { key: 'g9', label: 'PSA 9', test: s => s.grade === 9 },
-            { key: 'g8', label: 'PSA 8', test: s => s.grade === 8 },
-            { key: 'g7', label: 'PSA 7', test: s => s.grade === 7 },
-            { key: 'glow', label: 'PSA 6 O MENOS', test: s => s.grade <= 6 },
+            { key: 'g10', label: 'BALDA DE HONOR · VG 10', test: s => s.grade >= 10 },
+            { key: 'g9', label: 'VG 9', test: s => s.grade === 9 },
+            { key: 'g8', label: 'VG 8', test: s => s.grade === 8 },
+            { key: 'g7', label: 'VG 7', test: s => s.grade === 7 },
+            { key: 'glow', label: 'VG 6 O MENOS', test: s => s.grade <= 6 },
         ];
         if (orderType === 'grade-asc') groups.reverse();
         groups.forEach(gr => {
@@ -6870,7 +6880,7 @@ function openSlabSheet(index) {
             <span class="slab-hint">${window.matchMedia('(pointer: coarse)').matches ? 'Mantén el dedo y arrastra para girar el slab' : 'Mantén pulsado y arrastra para girar el slab'}</span>
         </div>
         <aside class="slab-panel" role="dialog" aria-label="Ficha del slab">
-            <div class="slab-badges"><span class="slab-badge">PSA ${g} · ${slab.black ? 'BLACK LABEL' : gradeLabel(g)}</span><span class="slab-cert">CERT #${slab.certNumber || '—'}</span></div>
+            <div class="slab-badges"><span class="slab-badge">VG ${g} · ${slab.black ? 'BLACK LABEL' : gradeLabel(g)}</span><span class="slab-cert">CERT #${slab.certNumber || '—'}</span></div>
             <h2 class="slab-name"></h2>
             <span class="slab-set"></span>
             <div class="slab-subs">${slab.subs.map(s => `<div class="slab-sub"><div><span>${s.label}</span><b>${s.value}</b></div><i><u style="width:${Math.round(s.value * 10)}%"></u></i></div>`).join('')}</div>
@@ -6878,7 +6888,7 @@ function openSlabSheet(index) {
             <span class="slab-px-date">${slab.pxAt ? `Precio comprobado el ${new Date(slab.pxAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}` : 'Precio del día en que se gradeó'}</span>
             <div class="slab-regrades"><span>Regradeos</span>${[1, 2].map(n => `<i class="${attempts - 1 >= n ? 'used' : ''}"></i>`).join('')}<small>${slab.black ? 'Black Label, no se puede mejorar' : attempts >= 3 ? 'sin regradeos' : `te ${3 - attempts === 1 ? 'queda 1' : 'quedan 2'}${g >= 10 ? ' · solo por el Black Label' : ''}`}</small></div>
             <button type="button" class="slab-auction" ${slab.locked ? 'disabled' : ''}>${slab.locked ? '🔒 Bloqueado · no se subasta' : 'Subastar carta'}</button>
-            <button type="button" class="slab-regrade" ${canRegrade ? '' : 'disabled'}>${slab.black ? 'Regradear · ya es Black Label' : attempts >= 3 ? 'Regradear · sin intentos' : g >= 10 ? 'Buscar Black Label · $15' : 'Regradear · $15'}</button>
+            <button type="button" class="slab-regrade" ${canRegrade ? '' : 'disabled'}>${slab.black ? 'Regradear · ya es Black Label' : attempts >= 3 ? 'Regradear · sin intentos' : g >= 10 ? `Buscar Black Label · $${regradeFee(slab).toFixed(2)}` : `Regradear · $${regradeFee(slab).toFixed(2)}`}</button>
             <button type="button" class="slab-close">Cerrar</button>
         </aside>`;
     document.body.appendChild(ov);
@@ -6973,7 +6983,7 @@ function openSlabSheet(index) {
     if (g >= 10) sfx.play('rare');
 }
 
-// ── Precio de las losas PSA al día (TCGdex) ───────────────────────────
+// ── Precio de las losas VG al día (TCGdex) ───────────────────────────
 // El valor de una losa = precio de la carta × multiplicador de la nota. El precio de la carta
 // se pone al día (sube o baja) cada pocos días, con el botón ↻ y antes de subastar.
 var SLAB_PX_TTL = 3 * 24 * 60 * 60 * 1000;
@@ -7073,7 +7083,7 @@ function openAuctionCatalog(index) {
                 <div class="auc-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="auc-start">Empezar subasta</button></div>
             </div>
         </div>`;
-    ov.querySelector('.auc-title').textContent = `${c.name || ''} · PSA ${slab.grade}`;
+    ov.querySelector('.auc-title').textContent = `${c.name || ''} · VG ${slab.grade}`;
     ov.querySelector('.auc-mini-label span').textContent = (c.name || '').toUpperCase();
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
@@ -7204,7 +7214,7 @@ function runAuction(index, lot) {
                     <div class="auc-actions"><button type="button" class="auc-back">Volver a la Cámara</button><button type="button" class="auc-more">Subastar otra</button></div>
                 </div>
             </div>`;
-        ov.querySelector('.auc-sold-line').textContent = `${c.name || ''} · PSA ${slab.grade} vendido por`;
+        ov.querySelector('.auc-sold-line').textContent = `${c.name || ''} · VG ${slab.grade} vendido por`;
         if (outcome === 'jackpot') sparkBurst(ov.querySelector('.auc-result'), 30, ['#FFE066', '#7EE0A1', '#FFF']);
         const back = () => {
             ov.remove();
@@ -7307,7 +7317,7 @@ function openGameSheet() {
           <div class="game-rows">
             <div><span>Caja</span><b>$${(d.wallet || 0).toFixed(2)}</b></div>
             <div><span>Cartas en el álbum</span><b>${total} <small>(${distinct} distintas)</small></b></div>
-            <div><span>Slabs PSA</span><b>${slabs}</b></div>
+            <div><span>Slabs VG</span><b>${slabs}</b></div>
             ${boxes ? `<div><span>Sobres en cajas guardadas</span><b>${boxes}</b></div>` : ''}
           </div>
           <p class="game-note">Sin cuenta, la partida se guarda solo en este navegador.</p>
@@ -7318,7 +7328,7 @@ function openGameSheet() {
         <div class="game-view" data-view="confirm" hidden>
           <span class="game-stamp" aria-hidden="true">Sin vuelta atrás</span>
           <h2>¿Empezar de cero?</h2>
-          <p>Se borrarán tu caja, todas las cartas del álbum, los ${slabs} slabs PSA, las cajas guardadas y el historial de tickets. Volverás a empezar con el dinero inicial y la guía de bienvenida.</p>
+          <p>Se borrarán tu caja, todas las cartas del álbum, los ${slabs} slabs VG, las cajas guardadas y el historial de tickets. Volverás a empezar con el dinero inicial y la guía de bienvenida.</p>
           <p class="game-note">Las colecciones ya descargadas se mantienen para que cargue rápido.</p>
           <button type="button" class="game-yes">Sí, borrar y empezar de cero</button>
           <button type="button" class="game-back">No, conservar mi partida</button>
@@ -7912,7 +7922,7 @@ function clFmt(ms) {
     if (m >= 60) return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
-// Solo cuentan las cartas del álbum (los slabs PSA nunca entran en la ventanilla)
+// Solo cuentan las cartas del álbum (los slabs VG nunca entran en la ventanilla)
 function clOwned(id) { return getInventoryData().owned_cards?.[id]?.quantity || 0; }
 function clSellable(id) { return freeCopies(id); }
 function clSnap(c) { return { id: c.id, name: c.name, rarity: c.rarity, images: c.images, set: { name: c.set?.name || '' }, number: c.number }; }

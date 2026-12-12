@@ -1,7 +1,10 @@
 {
-  "version": "1.63.5",
+  "version": "1.64",
   "date": "2026-12-12",
   "notes": [
+    "Nueva empresa de gradeo propia: VaultGrade. Las notas pasan a llamarse «VG 10», «VG 9»… y la Cámara PSA ahora es la Cámara de gradeos (el Black Label se queda, ahora es de VaultGrade)",
+    "La tarifa de gradeo depende del valor de la carta: menos de $100 cuesta $15; hasta $500, $30; hasta $1.500, $60; hasta $5.000, $150; y más de $5.000, $300",
+    "Regradear cuesta lo mismo que gradear esa carta, y buscar el Black Label de un VG 10 cuesta el doble",
     "Arreglado: la carta de cada cliente de la ventanilla ahora consulta su precio de mercado actualizado, igual que al abrir un sobre. Antes algunas salían con un precio viejo (cartas de céntimos a $1.50 o cartas de miles de dólares a $200). Mientras se comprueba, el botón pone «Consultando precio…»",
     "Nuevo logo de PokeVault: en la cabecera, en la pantalla de inicio de sesión, en la pestaña del navegador y como icono de la app instalada",
     "Arreglado: el precio de los sobres se calculó sin esperar a que cargaran todos los precios de mercado, y en muchas colecciones (sobre todo las antiguas) abrir sobres o cajas daba muchísima ganancia. Ahora se han recalculado las 139 colecciones abriendo 4.000 sobres de cada una con los precios reales, así que de media recuperas el 75 % de lo que pagas",

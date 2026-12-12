@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.64",
+    "date": "2026-12-12",
+    "notes": [
+      "Nueva empresa de gradeo propia: VaultGrade. Las notas pasan a llamarse «VG 10», «VG 9»… y la Cámara PSA ahora es la Cámara de gradeos (el Black Label se queda, ahora es de VaultGrade)",
+      "La tarifa de gradeo depende del valor de la carta: menos de $100 cuesta $15; hasta $500, $30; hasta $1.500, $60; hasta $5.000, $150; y más de $5.000, $300",
+      "Regradear cuesta lo mismo que gradear esa carta, y buscar el Black Label de un VG 10 cuesta el doble"
+    ]
+  },
+  {
     "version": "1.63.5",
     "date": "2026-12-12",
     "notes": [
