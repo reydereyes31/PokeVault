@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.63.4';
+var APP_VERSION = '1.63.5';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8142,6 +8142,7 @@ function clTick(silent = false) {
     }
     if (changed) clSave(st);
     clBadge(st);
+    if (st.list.some(c => !c.verified)) setTimeout(clVerify, 0);
     // Ya no sale aviso: suena la campanilla de la puerta y sube el número de la pestaña
     if (arrived && !silent) doorBell();
     return st;
@@ -8169,6 +8170,32 @@ function doorBell() {
         [[0, 1568, .16], [0.07, 2093, .12], [0.16, 1760, .11], [0.27, 2093, .08], [0.41, 1568, .06], [0.6, 1760, .04]]
             .forEach(([d, f, a]) => strike(t0 + d + Math.random() * 0.02, f * (0.99 + Math.random() * 0.02), a));
     } catch (_) {}
+}
+// ── Comprobar el precio de la carta de cada cliente nuevo igual que al abrir un sobre
+// (precio de mercado actualizado). Mientras no está comprobado, la ventanilla no deja cerrar trato.
+var clVerifying = false;
+async function clVerify() {
+    if (clVerifying) return;
+    const pend = clLoad().list.filter(c => !c.verified);
+    if (!pend.length) return;
+    clVerifying = true;
+    try {
+        const pool = getShopCardPool();
+        const byId = new Map(pool.map(c => [c.id, c]));
+        const cards = [...new Set(pend.map(c => c.card.id))].map(id => byId.get(id)).filter(Boolean);
+        if (cards.length) await Promise.all([refreshCardPrices(cards, { timeoutMs: 8000 }), ensurePrices(cards, { maxMs: 8000 })]).catch(() => {});
+        const st = clLoad();
+        st.list.forEach(c => {
+            if (c.verified || !pend.some(p => p.id === c.id)) return;
+            const full = byId.get(c.card.id);
+            const p = full ? getBestPrice(full) : 0;
+            if (p > 0 && !c.haggled) c.market = Math.max(0.25, p);
+            c.verified = true;
+        });
+        clSave(st);
+        if (clientsScreen && clientsScreen.style.display === 'block' && !clientsScreen.querySelector('.cl-busy')) renderClients();
+    } finally { clVerifying = false; }
+    if (clLoad().list.some(c => !c.verified)) setTimeout(clVerify, 500);
 }
 function clBadge(st) {
     const b = document.querySelector('#nav-clients .cl-badge');
@@ -8382,7 +8409,8 @@ function renderVentanilla(st) {
     const lockedOnly = q > 0 && qFree <= 0;   // la tienes, pero la única copia está bloqueada
     const wallet = getInventoryData().wallet;
     const isBuy = c.kind === 'compra';
-    const canDo = isBuy ? qFree > 0 : wallet >= price;
+    const checking = !c.verified;
+    const canDo = !checking && (isBuy ? qFree > 0 : wallet >= price);
     const diff = isBuy ? price - c.market : c.market - price;
     const flash = clView.flash;
     const speech = flash?.text || clLine(c);
@@ -8395,7 +8423,7 @@ function renderVentanilla(st) {
            <div class="tr-row ${diff >= 0 ? 'good' : 'bad'}"><span>${diff >= 0 ? 'Ahorras' : 'Pagas de más'}</span><b>$${Math.abs(diff).toFixed(2)}</b></div>
            <div class="tr-row ${wallet < price ? 'bad' : ''}"><span>${wallet < price ? 'Te faltan' : 'Tu caja tras pagar'}</span><b>$${Math.abs(wallet - price).toFixed(2)}</b></div>`;
     const noLabel = isBuy && q <= 0 ? 'No la tengo, lo siento' : !isBuy && wallet < price ? 'No tengo dinero suficiente, lo siento' : 'No, gracias';
-    const mainLabel = isBuy ? (lockedOnly ? '🔒 Carta bloqueada' : q > 0 ? 'Vender' : 'No la tienes') : (wallet >= price ? 'Comprar' : 'Caja insuficiente');
+    const mainLabel = checking ? 'Consultando precio…' : isBuy ? (lockedOnly ? '🔒 Carta bloqueada' : q > 0 ? 'Vender' : 'No la tienes') : (wallet >= price ? 'Comprar' : 'Caja insuficiente');
     clientsScreen.innerHTML = `
       <div class="cl-wrap cl-v">
         <div class="cl-head">
@@ -8425,7 +8453,7 @@ function renderVentanilla(st) {
               ${isBuy && lockedOnly ? '<p class="cl-locked">La tienes bloqueada en el álbum. Desbloquéala en su ficha si quieres vendérsela.</p>' : ''}
               <div class="cl-actions">
                 <button type="button" class="tr-deal-btn cl-do" ${canDo ? '' : 'disabled'}>${mainLabel}</button>
-                <button type="button" class="cl-haggle" ${c.haggled ? 'disabled' : ''}>${c.haggled ? 'Ya has regateado' : (isBuy ? 'Regatear +10 %' : 'Regatear −10 %')}</button>
+                <button type="button" class="cl-haggle" ${c.haggled || checking ? 'disabled' : ''}>${c.haggled ? 'Ya has regateado' : (isBuy ? 'Regatear +10 %' : 'Regatear −10 %')}</button>
               </div>
               <button type="button" class="cl-no">${noLabel}</button>
             </div>

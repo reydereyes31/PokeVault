@@ -1,7 +1,8 @@
 {
-  "version": "1.63.4",
-  "date": "2026-12-11",
+  "version": "1.63.5",
+  "date": "2026-12-12",
   "notes": [
+    "Arreglado: la carta de cada cliente de la ventanilla ahora consulta su precio de mercado actualizado, igual que al abrir un sobre. Antes algunas salían con un precio viejo (cartas de céntimos a $1.50 o cartas de miles de dólares a $200). Mientras se comprueba, el botón pone «Consultando precio…»",
     "Nuevo logo de PokeVault: en la cabecera, en la pantalla de inicio de sesión, en la pestaña del navegador y como icono de la app instalada",
     "Arreglado: el precio de los sobres se calculó sin esperar a que cargaran todos los precios de mercado, y en muchas colecciones (sobre todo las antiguas) abrir sobres o cajas daba muchísima ganancia. Ahora se han recalculado las 139 colecciones abriendo 4.000 sobres de cada una con los precios reales, así que de media recuperas el 75 % de lo que pagas",
     "Algunos precios nuevos: Skyridge $815, Aquapolis $330, Expedition $300, Gym Challenge $285, Gym Heroes $210, POP Series 5 $1250, Base Set $59, Celebrations $25, 30th Celebration $19.50, Hidden Fates $26 y Crown Zenith $13. Otras colecciones bajan porque estaban por encima de lo que valían",

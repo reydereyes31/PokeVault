@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.63.5",
+    "date": "2026-12-12",
+    "notes": [
+      "Arreglado: la carta de cada cliente de la ventanilla ahora consulta su precio de mercado actualizado, igual que al abrir un sobre. Antes algunas salían con un precio viejo (cartas de céntimos a $1.50 o cartas de miles de dólares a $200). Mientras se comprueba, el botón pone «Consultando precio…»"
+    ]
+  },
+  {
     "version": "1.63.4",
     "date": "2026-12-11",
     "notes": [
