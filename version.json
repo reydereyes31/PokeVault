@@ -1,7 +1,10 @@
 {
-  "version": "1.64",
-  "date": "2026-12-12",
+  "version": "1.65",
+  "date": "2026-12-15",
   "notes": [
+    "Momento God Pack: al abrir 10 sobres o «Abrir todos» en una caja, cuando sale un God Pack se para todo. Hay un destello dorado, tocas el sobre y sus cartas salen una a una con su precio y el total del sobre. No se puede saltar ni cerrar pulsando fuera",
+    "Si pulsas «Saltar al resumen» o «Saltar al final», los God Packs que faltaban se enseñan igualmente antes",
+    "En el ticket final, cada God Pack tiene un botón dorado «ver cartas» para volver a ver lo que traía",
     "Nueva empresa de gradeo propia: VaultGrade. Las notas pasan a llamarse «VG 10», «VG 9»… y la Cámara PSA ahora es la Cámara de gradeos (el Black Label se queda, ahora es de VaultGrade)",
     "La tarifa de gradeo depende del valor de la carta: menos de $100 cuesta $15; hasta $500, $30; hasta $1.500, $60; hasta $5.000, $150; y más de $5.000, $300",
     "Regradear cuesta lo mismo que gradear esa carta, y buscar el Black Label de un VG 10 cuesta el doble",

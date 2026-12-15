@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.64';
+var APP_VERSION = '1.65';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1479,7 +1479,7 @@ async function doOpenPacksInner(cantidad) {
         if (packHistory.length > 20) packHistory.pop();
 
         refreshUI();
-        renderMultiOpen(packsData, { cantidad, totalCost, godPacks: resumen.godPacks, setName: currentSetInfo?.name || packs[0]?.[0]?.set?.name || '' });
+        renderMultiOpen(packsData, { cantidad, totalCost, godPacks: resumen.godPacks, gods: packs.map(p => !!p.isGodPack), packCost: currentPackPrice, setId, setName: currentSetInfo?.name || packs[0]?.[0]?.set?.name || '' });
 
         // Desbloquear todo (los selectores también); x5/x10 solo si la colección sigue cargada
         updateOpenButton();
@@ -6105,24 +6105,36 @@ function runBoxCalendar(box, revealIdx) {
         let k = 0, timer = null, finished = false;
         const setTitle = n => { title.textContent = `Sobre ${Math.min(n, total)} de ${total}`; };
         setTitle(total - order.length);
-        const finish = () => {
-            if (finished) return;
+        const gpShown = new Set();
+        let gpBusy = false;
+        const finish = async () => {
+            if (finished || gpBusy) return;
             finished = true;
             clearTimeout(timer);
+            // Los God Packs que faltaban se enseñan igual (no se pueden saltar)
+            for (const i of order.slice(k)) if (box.packs[i].god && !gpShown.has(i)) { gpShown.add(i); fill(tiles[i], box.packs[i], i); await gpBoxMoment(box, i); }
             order.slice(k).forEach(i => { fill(tiles[i], box.packs[i], i); sum += box.packs[i].value || 0; });
             k = order.length;
             vGot.querySelector('b').textContent = money2(sum);
             setTitle(total);
-            if (box.packs.some(p => p.god)) { sfx.play('epic'); showToast('✦ ¡Ha salido un GOD PACK en la caja! ✦', 'gold', 5000); }
             setTimeout(resolve, 900);
         };
         skip.onclick = finish;
         const step = () => {
             if (finished || !view.isConnected) { if (!finished) { finished = true; resolve(); } return; }
             if (k >= order.length) { finish(); return; }
-            const i = order[k++];
+            const i = order[k];
             const p = box.packs[i];
             const t = tiles[i];
+            if (p.god && !gpShown.has(i)) {
+                // Se para la caja: el God Pack se abre a lo grande y luego sigue
+                gpShown.add(i); gpBusy = true;
+                t.classList.add('is-god');
+                if (t.scrollIntoView) t.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                gpBoxMoment(box, i).then(() => { gpBusy = false; if (!finished) timer = setTimeout(step, 150); });
+                return;
+            }
+            k++;
             t.classList.add('is-flip');
             setTimeout(() => {
                 fill(t, p, i);
@@ -6189,6 +6201,17 @@ function renderBoxTicket(box, opts = {}) {
     bits.push(joyas === 1 ? '1 joya' : `${joyas} joyas`);
     if (opts.newCount != null) bits.push(opts.newCount === 1 ? '1 carta nueva para tu colección' : `${opts.newCount} cartas nuevas para tu colección`);
     tk.appendChild(mkEl('p', 'bxt-note', bits.join(' · ')));
+    if (gods) {
+        const gw = mkEl('div', 'bxt-gods');
+        packs.forEach((p, i) => {
+            if (!p.god) return;
+            const b = mkEl('button', 'mo-tl-god is-btn', `✦ God Pack · sobre ${i + 1} · ver cartas`);
+            b.type = 'button';
+            b.onclick = () => gpBoxPopup(box, i);
+            gw.appendChild(b);
+        });
+        tk.appendChild(gw);
+    }
 
     // Mismas opciones que el ticket de un sobre (de la misma colección)
     const actions = mkEl('div', 'bx-actions bxt-actions');
@@ -7364,6 +7387,141 @@ if (sessionStorage.getItem('pokesim_new_game')) {
 //  x10 → «Clasificador»: las cartas vuelan a 3 bandejas (comunes, buenas, joyas)
 // ═══════════════════════════════════════════════════════════════════
 var multiOpenTimers = [];
+// ══ Momento God Pack (abrir 10 sobres y «abrir todos» de una caja) ══
+// Se para todo: destello dorado, tocas el sobre (solo el sobre: fuera no hace nada) y sus cartas
+// salen una a una como en la apertura de 5. «Seguir abriendo» devuelve el control.
+function gpArtFor(setId, key) {
+    const list = packArtKnown(setId);
+    if (!list || !list.length) return null;
+    return key != null ? list[strHash(key) % list.length] : list[Math.floor(Math.random() * list.length)];
+}
+function gpCardEl(it, i) {
+    const c = mkEl('div', 'gp-card');
+    c.style.setProperty('--r', `${((Math.random() * 6) - 3).toFixed(1)}deg`);
+    const img = mkEl('span', 'gp-img');
+    img.style.backgroundImage = `url('${it.card.images?.small || ''}')`;
+    const tag = mkEl('span', 'gp-tag');
+    tag.append(mkEl('small', null, it.card.name || ''), mkEl('b', null, money2(it.price)));
+    c.append(img, tag);
+    return c;
+}
+function godPackMoment({ items, label, setName, art, cost }) {
+    return new Promise(resolve => {
+        const sorted = [...items].sort((a, b) => a.price - b.price);   // la mejor sale la última
+        const total = sorted.reduce((a, x) => a + (x.price || 0), 0);
+        const ov = mkEl('div', 'gp-ov');
+        ov.setAttribute('role', 'dialog');
+        ov.setAttribute('aria-modal', 'true');
+        ov.setAttribute('aria-label', 'God Pack');
+        const rays = mkEl('div', 'gp-rays');
+        const head = mkEl('div', 'gp-head');
+        head.append(mkEl('span', 'gp-kick', `${label}${setName ? ' · ' + setName : ''}`), mkEl('h2', 'gp-title', '✦ GOD PACK ✦'), mkEl('p', 'gp-sub', '¡todas las cartas son raras!'));
+        const pack = mkEl('button', 'gp-pack');
+        pack.type = 'button';
+        pack.setAttribute('aria-label', 'Abrir el God Pack');
+        if (art) { pack.style.backgroundImage = `url('${art}')`; pack.classList.add('has-art'); }
+        else pack.innerHTML = '<i class="gp-pack-sun"></i><b>POKÉMON</b>';
+        const hint = mkEl('p', 'gp-hint', 'toca el sobre para abrirlo');
+        ov.append(rays, head, pack, hint);
+        // Nada de cerrar por fuera ni con Escape: solo el sobre y luego «Seguir abriendo»
+        ov.addEventListener('click', e => e.stopPropagation());
+        const blockKeys = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); } };
+        document.addEventListener('keydown', blockKeys, true);
+        document.body.appendChild(ov);
+        requestAnimationFrame(() => ov.classList.add('is-in'));
+        sfx.play('epic');
+        let opened = false;
+        pack.onclick = () => {
+            if (opened) return;
+            opened = true;
+            pack.classList.add('is-opening');
+            hint.textContent = '';
+            sfx.play('flip');
+            setTimeout(() => {
+                ov.classList.add('is-fan');
+                pack.remove(); hint.remove();
+                head.querySelector('.gp-sub').textContent = 'las cartas salen una a una';
+                const fan = mkEl('div', 'gp-fan');
+                fan.style.setProperty('--n', sorted.length);
+                ov.appendChild(fan);
+                const foot = mkEl('div', 'gp-foot');
+                const sum = mkEl('div', 'gp-sum');
+                const sumB = mkEl('b', null, money2(0));
+                sum.append(mkEl('span', null, 'Este sobre'), sumB);
+                const go = mkEl('button', 'gp-go', 'Seguir abriendo →');
+                go.type = 'button';
+                go.disabled = true;
+                foot.append(sum, go);
+                ov.appendChild(foot);
+                let run = 0;
+                sorted.forEach((it, i) => {
+                    setTimeout(() => {
+                        const last = i === sorted.length - 1;
+                        const c = gpCardEl(it, i);
+                        if (last) c.classList.add('is-best');
+                        fan.appendChild(c);
+                        run += it.price || 0;
+                        sumB.textContent = money2(run);
+                        sfx.play(last ? 'epic' : it.price >= 20 ? 'rare' : 'flip');
+                        if (last) {
+                            if (cost) {
+                                const net = total - cost;
+                                sum.appendChild(mkEl('em', net >= 0 ? 'pos' : 'neg', `(${net >= 0 ? '+' : '−'}${money2(Math.abs(net))})`));
+                            }
+                            setTimeout(() => { go.disabled = false; go.classList.add('is-ready'); go.focus({ preventScroll: true }); }, 500);
+                        }
+                    }, 350 + i * 650);
+                });
+                go.onclick = () => {
+                    if (go.disabled) return;
+                    document.removeEventListener('keydown', blockKeys, true);
+                    ov.classList.add('is-out');
+                    setTimeout(() => { ov.remove(); resolve(); }, 260);
+                };
+            }, 750);
+        };
+    });
+}
+// Ventana para volver a ver un God Pack desde el resumen
+function godPackPopup({ items, label }) {
+    const sorted = [...items].sort((a, b) => b.price - a.price);
+    const total = sorted.reduce((a, x) => a + (x.price || 0), 0);
+    const ov = mkEl('div', 'gp-pop');
+    const tag = mkEl('div', 'gp-pop-tag');
+    tag.append(mkEl('i', 'gp-pop-hole'), mkEl('span', 'gp-pop-k', label), mkEl('h3', null, '✦ God Pack ✦'), mkEl('p', null, 'esto es lo que traía:'));
+    const grid = mkEl('div', 'gp-pop-grid');
+    sorted.forEach((it, i) => grid.appendChild(gpCardEl(it, i)));
+    const foot = mkEl('div', 'gp-pop-foot');
+    const tot = mkEl('span', null, 'Total del sobre ');
+    tot.appendChild(mkEl('b', null, money2(total)));
+    const close = mkEl('button', 'gp-pop-close', 'cerrar');
+    close.type = 'button';
+    foot.append(tot, close);
+    tag.append(grid, foot);
+    ov.appendChild(tag);
+    const done = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(); } };
+    document.addEventListener('keydown', onKey, true);
+    ov.onclick = e => { if (e.target === ov) done(); };
+    close.onclick = done;
+    document.body.appendChild(ov);
+}
+async function gpBoxItems(box, i) {
+    const cards = await ensureBoxCards(box);
+    return (box.packs[i]?.ids || []).map(id => cards.get(id)).filter(Boolean).map(c => ({ card: c, price: getBestPrice(c) }));
+}
+async function gpBoxMoment(box, i) {
+    let items = [];
+    try { items = await gpBoxItems(box, i); } catch (_) {}
+    if (!items.length) return;
+    await godPackMoment({ items, label: `Sobre ${i + 1} de ${box.packs.length}`, setName: box.setName, art: gpArtFor(box.setId, `${box.id}-${i}`), cost: box.packCost || 0 });
+}
+async function gpBoxPopup(box, i) {
+    let items = [];
+    try { items = await gpBoxItems(box, i); } catch (_) {}
+    if (items.length) godPackPopup({ items, label: `Sobre ${i + 1} de ${box.packs.length}` });
+}
+
 function renderMultiOpen(packs, ctx) {
     multiOpenTimers.forEach(clearTimeout);
     multiOpenTimers = [];
@@ -7387,6 +7545,12 @@ function renderMultiOpen(packs, ctx) {
     // Solo las 3 mejores joyas del lote hacen la pausa larga con sello y sonido;
     // el resto pasa rápido (así 5 o 10 sobres no se eternizan si sale mucho bueno)
     const star = new Set([...all].filter(x => x.price >= JOYA).sort((a, b) => b.price - a.price).slice(0, 3));
+    // God Packs: en 10 sobres se para la apertura al llegar a uno (en 5 ya se ven todas las cartas)
+    const gods = (ctx.gods || []).map(Boolean);
+    const gpShown = new Set();
+    const gpLabel = pi => `Sobre ${pi + 1} de ${cantidad}`;
+    const showGod = pi => { gpShown.add(pi); return godPackMoment({ items: packs[pi], label: gpLabel(pi), setName, art: gpArtFor(ctx.setId), cost: ctx.packCost || 0 }); };
+    const bindGods = box => box.querySelectorAll('[data-gp]').forEach(b => { b.onclick = () => { const pi = +b.dataset.gp; godPackPopup({ items: packs[pi], label: gpLabel(pi) }); }; });
 
     packContainer.innerHTML = '';
     ['flexDirection', 'alignItems', 'justifyContent', 'padding', 'overflowY'].forEach(p => packContainer.style[p] = '');
@@ -7552,8 +7716,10 @@ function renderMultiOpen(packs, ctx) {
             }));
             setTimeout(() => f.remove(), 520);
         };
-        let t = 250;
-        packs.forEach((pack, pi) => {
+        const runFrom = (start, t) => {
+        for (let pi = start; pi < packs.length; pi++) {
+            const pack = packs[pi];
+            if (gods[pi] && !gpShown.has(pi)) { at(t, () => showGod(pi).then(() => { if (!done) runFrom(pi, 250); })); return; }
             const order = [...pack].sort((a, b) => a.price - b.price);
             at(t, () => {
                 chute.textContent = `Sobre ${pi + 1}`;
@@ -7604,8 +7770,10 @@ function renderMultiOpen(packs, ctx) {
                 t += wait;
             });
             t += 200;
-        });
+        }
         at(t + 600, summary);
+        };
+        runFrom(0, 250);
     }
 
     // ── Resumen común (ticket + sello) ─────────────────────────────
@@ -7623,7 +7791,7 @@ function renderMultiOpen(packs, ctx) {
             <div class="mo-tl"><span>Valor</span><b>${money(totalValue)}</b></div>
             <div class="mo-tl mo-tl-net"><span>Neto</span><b class="${net >= 0 ? 'good' : 'bad'}">${net >= 0 ? '+' : '−'}${money(Math.abs(net))}</b></div>
             ${newCount ? `<div class="mo-tl-new">● ${newCount === 1 ? '1 carta nueva' : `${newCount} cartas nuevas`} para tu colección</div>` : ''}
-            ${ctx.godPacks ? `<div class="mo-tl-god">✦ ${ctx.godPacks > 1 ? ctx.godPacks + ' GOD PACKS' : 'GOD PACK'} ✦</div>` : ''}
+            ${gods.some(Boolean) ? gods.map((g, pi) => g ? `<button type="button" class="mo-tl-god is-btn" data-gp="${pi}">✦ God Pack · sobre ${pi + 1} · ver cartas</button>` : '').join('') : ctx.godPacks ? `<div class="mo-tl-god">✦ ${ctx.godPacks > 1 ? ctx.godPacks + ' GOD PACKS' : 'GOD PACK'} ✦</div>` : ''}
             <span class="mo-ticket-stamp ${stamp[1]}">${stamp[0]}</span>`;
     }
     function actionsEl() {
@@ -7672,6 +7840,7 @@ function renderMultiOpen(packs, ctx) {
             const right = el('div', 'mo-sum-side');
             const ticket = el('div', 'mo-ticket');
             ticket.innerHTML = ticketHtml();
+            bindGods(ticket);
             right.append(ticket, actionsEl());
             stage.append(left, right);
         } else {
@@ -7709,6 +7878,7 @@ function renderMultiOpen(packs, ctx) {
             const side = el('div', 'mo-sum-side');
             const ticket = el('div', 'mo-ticket');
             ticket.innerHTML = ticketHtml();
+            bindGods(ticket);
             side.append(ticket, actionsEl());
             const cw = el('div', 'mo-sum-col');
             col('comun', 'Comunes', comunes, cBox);
@@ -7718,7 +7888,18 @@ function renderMultiOpen(packs, ctx) {
         sfx.play(totalValue >= totalCost ? 'hit' : 'place');
     }
 
-    skip.onclick = summary;
+    // Saltar al resumen: los God Packs que no se hayan visto se enseñan antes (no se pueden saltar)
+    let skipping = false;
+    skip.onclick = async () => {
+        if (skipping || done) return;
+        skipping = true;
+        if (mode !== 'mesa') {
+            multiOpenTimers.forEach(clearTimeout);
+            multiOpenTimers = [];
+            for (let pi = 0; pi < packs.length; pi++) if (gods[pi] && !gpShown.has(pi)) await showGod(pi);
+        }
+        summary();
+    };
     if (mode === 'mesa') runMesa(); else runBandejas();
 }
 

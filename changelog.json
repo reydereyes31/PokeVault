@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.65",
+    "date": "2026-12-15",
+    "notes": [
+      "Momento God Pack: al abrir 10 sobres o «Abrir todos» en una caja, cuando sale un God Pack se para todo. Hay un destello dorado, tocas el sobre y sus cartas salen una a una con su precio y el total del sobre. No se puede saltar ni cerrar pulsando fuera",
+      "Si pulsas «Saltar al resumen» o «Saltar al final», los God Packs que faltaban se enseñan igualmente antes",
+      "En el ticket final, cada God Pack tiene un botón dorado «ver cartas» para volver a ver lo que traía"
+    ]
+  },
+  {
     "version": "1.64",
     "date": "2026-12-12",
     "notes": [
