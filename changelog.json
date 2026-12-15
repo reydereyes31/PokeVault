@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.66",
+    "date": "2026-12-15",
+    "notes": [
+      "Las cartas de un resumen (1 sobre, 5, 10, caja sobre a sobre o «Abrir todos») tienen su propia vida: si desde su ficha la vendes o la mandas a VaultGrade, en el resumen se apaga con un sello atravesado «Vendida» o «Gradeada»",
+      "Una carta ya vendida o gradeada del resumen solo deja ver la foto: no se puede volver a vender ni gradear desde ahí (aunque tengas más copias en el álbum)",
+      "El sobre del momento God Pack ahora es el sobre de verdad: la foto del sobre de esa colección si la tienes, o el sobre de siempre con su logo (adiós al círculo amarillo)"
+    ]
+  },
+  {
     "version": "1.65",
     "date": "2026-12-15",
     "notes": [

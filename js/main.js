@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.65';
+var APP_VERSION = '1.66';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1479,7 +1479,7 @@ async function doOpenPacksInner(cantidad) {
         if (packHistory.length > 20) packHistory.pop();
 
         refreshUI();
-        renderMultiOpen(packsData, { cantidad, totalCost, godPacks: resumen.godPacks, gods: packs.map(p => !!p.isGodPack), packCost: currentPackPrice, setId, setName: currentSetInfo?.name || packs[0]?.[0]?.set?.name || '' });
+        renderMultiOpen(packsData, { cantidad, totalCost, godPacks: resumen.godPacks, gods: packs.map(p => !!p.isGodPack), packCost: currentPackPrice, setId, logo: currentSetInfo?.images?.logo || '', setName: currentSetInfo?.name || packs[0]?.[0]?.set?.name || '' });
 
         // Desbloquear todo (los selectores también); x5/x10 solo si la colección sigue cargada
         updateOpenButton();
@@ -2088,6 +2088,8 @@ function renderPack(pack, opts = {}) {
         stageIndex = k;
         stageFront.style.backgroundImage = `url('${it.card.images?.large || it.card.images?.small || ''}')`;
         stageCard.className = `pv-stage-card pv-tier-${tierOf(it.price)}`;
+        stageCard.querySelector(':scope > .gone-stamp')?.remove();
+        if (it.gone) goneStamp(stageCard, it.gone);
         stageNew.hidden = !it.isNew;
 
         // El nombre y el precio solo se escriben cuando la carta ya se ha dado la vuelta
@@ -2202,6 +2204,7 @@ function renderPack(pack, opts = {}) {
         s.setAttribute('aria-label', `${it.card.name}, ${fmt(it)}`);
         s.appendChild(el('span', 'pv-slot-price', fmt(it)));
         if (it.isNew) s.appendChild(el('span', 'pv-slot-new', 'Nueva'));
+        if (it.gone) goneStamp(s, it.gone);
         s.onclick = () => { paintStage(k, false); markActiveSlot(k); };
         // En móvil la bandeja es una tira: llevar la última carta a la vista
         const left = s.offsetLeft - (tray.clientWidth - s.offsetWidth) / 2;
@@ -2395,12 +2398,15 @@ function renderPack(pack, opts = {}) {
         // La última carta aún «avisando» con el borde: un toque la gira, NO la amplía
         if (teaseTimer) { clearTimeout(teaseTimer); flipNow && flipNow(); return; }
         // Solo se amplía en el resumen (con el sobre ya abierto entero): así no se vende nada a medias
-        if (finished && stageIndex >= 0) zoomGot(items[stageIndex].card, items[stageIndex].price);
+        if (finished && stageIndex >= 0) zoomPackCard(stageIndex);
     });
     stageCard.addEventListener('keydown', (e) => { if (e.key === 'Enter') stageCard.click(); });
     infoZoom.addEventListener('click', () => {
-        if (finished && stageIndex >= 0) zoomGot(items[stageIndex].card, items[stageIndex].price);
+        if (finished && stageIndex >= 0) zoomPackCard(stageIndex);
     });
+    function zoomPackCard(k) {
+        summaryZoom(items[k], kind => { goneStamp(slots[k], kind); if (stageIndex === k) goneStamp(stageCard, kind); });
+    }
 
     // Barra espaciadora y botón Auto usan esta función
     flipNextCard = () => (opened ? revealNext(true) : openPack());
@@ -2548,6 +2554,32 @@ function updateOpenButton() {
 }
 
 // Zoom de una carta que te ha tocado: si aún la tienes, con su ficha (vender · VG · cerrar)
+// ── Cartas de un resumen (1, 5, 10 sobres o caja): cada una es una copia con su propia vida.
+// Si desde su ficha la vendes o la mandas a VaultGrade, en el resumen queda apagada con un sello
+// («Vendida» / «Gradeada») y al tocarla otra vez solo se ve la foto.
+var zoomSource = null;   // { id, onGone } de la carta del resumen que está ampliada ahora
+function goneStamp(el, kind) {
+    if (!el) return;
+    el.classList.add('is-gone');
+    el.querySelector(':scope > .gone-stamp')?.remove();
+    const st = document.createElement('i');
+    st.className = `gone-stamp is-${kind}`;
+    st.textContent = kind === 'sold' ? 'Vendida' : 'Gradeada';
+    el.appendChild(st);
+}
+function summaryZoom(it, onGone) {
+    if (it.gone) { openZoom(it.card, it.price, false); return; }   // ya no es tuya: solo la foto
+    const own = getInventoryData().owned_cards?.[it.card.id];
+    const has = (own?.quantity || 0) > 0;
+    zoomSource = { id: it.card.id, onGone: kind => { it.gone = kind; onGone(kind); } };
+    openZoom(it.card, (has && own.lastPrice) || it.price, has, { fromSummary: true });
+}
+function zoomGoneHook(cardId, kind) {
+    if (!zoomSource || zoomSource.id !== cardId) return;
+    const z = zoomSource;
+    zoomSource = null;
+    z.onGone(kind);
+}
 function zoomGot(card, price) {
     const own = getInventoryData().owned_cards?.[card.id];
     const has = (own?.quantity || 0) > 0;
@@ -2555,6 +2587,8 @@ function zoomGot(card, price) {
 }
 
 function openZoom(card, price, canSell, opts = {}) {
+    if (!opts.fromSummary) zoomSource = null;
+    const zSrc = opts.fromSummary && zoomSource?.id === card.id ? zoomSource : null;
     // Carta que no tienes: se ve igual de grande, pero en blanco y negro
     modalOverlay.classList.toggle('is-missing', !!opts.missing);
     // Quitamos la ficha anterior ANTES de reutilizar botones: si se cerró pulsando fuera,
@@ -2675,7 +2709,7 @@ function openZoom(card, price, canSell, opts = {}) {
         gradeBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no va a VaultGrade' : `Enviar a VaultGrade · $${gradeFeeCard(card).toFixed(2)}`;
         gradeBtn.disabled = zFree <= 0;
         gradeBtn.style.cssText = '';
-        gradeBtn.onclick = () => openShipForm([card], { single: true, price: currentPrice });
+        gradeBtn.onclick = () => openShipForm([card], { single: true, price: currentPrice, onSend: () => { if (zSrc && zoomSource === zSrc) zoomGoneHook(card.id, 'graded'); } });
 
         // TRUCO: Lo insertamos justo después del botón de Vender para que no se pierda al final
         sellBtn.insertAdjacentElement('afterend', gradeBtn);
@@ -2902,6 +2936,7 @@ async function ejecutarVenta(card, precio) {
     }
 
     if (sellCard(card.id, precio, cantidadAVender)) {
+        zoomGoneHook(card.id, 'sold');
         modalOverlay.style.display = 'none';
         refreshUI();
         renderAlbum();
@@ -6184,8 +6219,7 @@ function renderBoxTicket(box, opts = {}) {
                 const full = known.get(b.id);
                 const large = b.img ? b.img.replace(/\.png$/, '_hires.png') : '';
                 const card = full || { id: b.id, name: b.name, number: String(b.id).split('-').pop(), set: { id: box.setId, name: box.setName }, images: { small: b.img || '', large: large || b.img || '' } };
-                const owned = (getInventoryData().owned_cards?.[b.id]?.quantity || 0) > 0;
-                openZoom(card, getInventoryData().owned_cards?.[b.id]?.lastPrice || b.price, owned);
+                summaryZoom({ card, price: b.price, get gone() { return b.gone; }, set gone(v) { b.gone = v; } }, kind => goneStamp(c, kind));
             };
             row.appendChild(c);
         });
@@ -7405,7 +7439,7 @@ function gpCardEl(it, i) {
     c.append(img, tag);
     return c;
 }
-function godPackMoment({ items, label, setName, art, cost }) {
+function godPackMoment({ items, label, setName, setId, logo, art, cost }) {
     return new Promise(resolve => {
         const sorted = [...items].sort((a, b) => a.price - b.price);   // la mejor sale la última
         const total = sorted.reduce((a, x) => a + (x.price || 0), 0);
@@ -7416,13 +7450,19 @@ function godPackMoment({ items, label, setName, art, cost }) {
         const rays = mkEl('div', 'gp-rays');
         const head = mkEl('div', 'gp-head');
         head.append(mkEl('span', 'gp-kick', `${label}${setName ? ' · ' + setName : ''}`), mkEl('h2', 'gp-title', '✦ GOD PACK ✦'), mkEl('p', 'gp-sub', '¡todas las cartas son raras!'));
-        const pack = mkEl('button', 'gp-pack');
+        // El mismo sobre que al abrir uno suelto: su portada si la tienes, o el sobre de siempre con el logo
+        const packWrap = mkEl('div', 'gp-packwrap');
+        const pack = mkEl('button', 'pv-pack gp-pack');
         pack.type = 'button';
         pack.setAttribute('aria-label', 'Abrir el God Pack');
-        if (art) { pack.style.backgroundImage = `url('${art}')`; pack.classList.add('has-art'); }
-        else pack.innerHTML = '<i class="gp-pack-sun"></i><b>POKÉMON</b>';
+        const pTop = mkEl('div', 'pv-pack-top'), pBody = mkEl('div', 'pv-pack-body');
+        if (logo) { const im = mkEl('img', 'pv-pack-logo'); im.src = logo; im.alt = setName || ''; pBody.appendChild(im); }
+        else pBody.appendChild(mkEl('div', 'pv-pack-name', setName || 'PokeVault'));
+        pack.append(pTop, pBody);
+        packWrap.appendChild(pack);
+        addPackArt(pack, setId, { forced: art, apply: url => { pack.style.setProperty('--art', `url("${url}")`); pack.classList.add('has-art'); } });
         const hint = mkEl('p', 'gp-hint', 'toca el sobre para abrirlo');
-        ov.append(rays, head, pack, hint);
+        ov.append(rays, head, packWrap, hint);
         // Nada de cerrar por fuera ni con Escape: solo el sobre y luego «Seguir abriendo»
         ov.addEventListener('click', e => e.stopPropagation());
         const blockKeys = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); } };
@@ -7439,7 +7479,7 @@ function godPackMoment({ items, label, setName, art, cost }) {
             sfx.play('flip');
             setTimeout(() => {
                 ov.classList.add('is-fan');
-                pack.remove(); hint.remove();
+                packWrap.remove(); hint.remove();
                 head.querySelector('.gp-sub').textContent = 'las cartas salen una a una';
                 const fan = mkEl('div', 'gp-fan');
                 fan.style.setProperty('--n', sorted.length);
@@ -7514,7 +7554,7 @@ async function gpBoxMoment(box, i) {
     let items = [];
     try { items = await gpBoxItems(box, i); } catch (_) {}
     if (!items.length) return;
-    await godPackMoment({ items, label: `Sobre ${i + 1} de ${box.packs.length}`, setName: box.setName, art: gpArtFor(box.setId, `${box.id}-${i}`), cost: box.packCost || 0 });
+    await godPackMoment({ items, label: `Sobre ${i + 1} de ${box.packs.length}`, setName: box.setName, setId: box.setId, logo: box.logo, art: gpArtFor(box.setId, `${box.id}-${i}`), cost: box.packCost || 0 });
 }
 async function gpBoxPopup(box, i) {
     let items = [];
@@ -7549,7 +7589,7 @@ function renderMultiOpen(packs, ctx) {
     const gods = (ctx.gods || []).map(Boolean);
     const gpShown = new Set();
     const gpLabel = pi => `Sobre ${pi + 1} de ${cantidad}`;
-    const showGod = pi => { gpShown.add(pi); return godPackMoment({ items: packs[pi], label: gpLabel(pi), setName, art: gpArtFor(ctx.setId), cost: ctx.packCost || 0 }); };
+    const showGod = pi => { gpShown.add(pi); return godPackMoment({ items: packs[pi], label: gpLabel(pi), setName, setId: ctx.setId, logo: ctx.logo, art: gpArtFor(ctx.setId), cost: ctx.packCost || 0 }); };
     const bindGods = box => box.querySelectorAll('[data-gp]').forEach(b => { b.onclick = () => { const pi = +b.dataset.gp; godPackPopup({ items: packs[pi], label: gpLabel(pi) }); }; });
 
     packContainer.innerHTML = '';
@@ -7598,7 +7638,9 @@ function renderMultiOpen(packs, ctx) {
         c.style.backgroundImage = `url('${it.card.images?.small || ''}')`;
         c.setAttribute('aria-label', `${it.card.name}, ${money(it.price)}`);
         // Mientras se abren los sobres no se puede ampliar; en el resumen sí, con su ficha
-        c.onclick = () => { if (done) zoomGot(it.card, it.price); };
+        (it._els = it._els || []).push(c);
+        if (it.gone) goneStamp(c, it.gone);
+        c.onclick = () => { if (done) summaryZoom(it, kind => it._els.forEach(e => e.isConnected && goneStamp(e, kind))); };
         return c;
     };
     const joyaSound = p => sfx.play(p >= 100 ? 'epic' : 'rare');

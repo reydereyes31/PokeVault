@@ -5840,14 +5840,11 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .gp-ov.is-fan .gp-title{font-size:clamp(30px,5vw,46px)}
 .gp-sub{margin:8px 0 0;font:700 clamp(20px,3vw,26px) Caveat,cursive;color:#F3E3B5}
 @keyframes gp-pop{from{transform:scale(.4);opacity:0}}
-.gp-pack{position:relative;width:min(170px,42vw);aspect-ratio:5/8.4;border:0;padding:0;border-radius:8px;cursor:pointer;background:linear-gradient(170deg,#3D6FC4,#1C3D7A 60%,#142B57) center/cover no-repeat;box-shadow:0 0 0 4px #E8C766,0 0 60px 16px rgba(232,199,102,.6);transform:rotate(-4deg);animation:gp-float 2.4s ease-in-out infinite}
-.gp-pack.has-art{background-color:transparent;background-size:contain;box-shadow:none;filter:drop-shadow(0 0 4px #E8C766) drop-shadow(0 0 40px rgba(232,199,102,.8))}
-.gp-pack-sun{position:absolute;left:12%;right:12%;top:22%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#F7D35B,#E08A1E)}
-.gp-pack b{position:absolute;left:0;right:0;bottom:16%;font:900 20px Archivo,sans-serif;color:#FFE27A;text-shadow:0 2px 0 #7A2E12}
-.gp-pack:hover{animation-play-state:paused;transform:rotate(-2deg) scale(1.04)}
-.gp-pack.is-opening{animation:gp-shake .75s ease-in both}
-@keyframes gp-float{50%{transform:rotate(-2deg) translateY(-10px)}}
-@keyframes gp-shake{0%,100%{transform:rotate(-4deg)}15%{transform:rotate(4deg) scale(1.05)}30%{transform:rotate(-6deg) scale(1.08)}45%{transform:rotate(6deg) scale(1.1)}70%{transform:scale(1.25);opacity:1;filter:brightness(2)}100%{transform:scale(1.6);opacity:0;filter:brightness(3)}}
+.gp-packwrap{--pv-pack-w:min(190px,44vw);position:relative;display:inline-block;filter:drop-shadow(0 0 6px #E8C766) drop-shadow(0 0 40px rgba(232,199,102,.7))}
+.gp-packwrap .pv-pack{position:relative;width:var(--pv-pack-w);height:calc(var(--pv-pack-w) * 1.55);display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,#13284f 0%,#2a75bb 55%,#6fb3ea 100%);border:1px solid rgba(255,255,255,.25);box-shadow:0 18px 40px rgba(0,0,0,.6);animation:pv-float 2.6s ease-in-out infinite;cursor:pointer;padding:0;font:inherit;color:inherit}
+.gp-packwrap .pv-pack.has-art{height:calc(var(--pv-pack-w) * 1.74);background:none;border:0;border-radius:3px;box-shadow:none}
+.gp-packwrap .pv-pack.is-opening{animation:gp-shake .75s ease-in both}
+@keyframes gp-shake{0%,100%{transform:rotate(0)}15%{transform:rotate(4deg) scale(1.05)}30%{transform:rotate(-6deg) scale(1.08)}45%{transform:rotate(6deg) scale(1.1)}70%{transform:scale(1.25);opacity:1;filter:brightness(2)}100%{transform:scale(1.6);opacity:0;filter:brightness(3)}}
 .gp-hint{position:relative;margin:0;font:700 21px Caveat,cursive;color:#E8C766;animation:gp-blink 1.6s ease-in-out infinite}
 @keyframes gp-blink{50%{opacity:.45}}
 .gp-fan{position:relative;display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:18px 14px;max-width:1120px;min-height:200px}
@@ -5886,3 +5883,15 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .mo-tl-god.is-btn:hover{filter:brightness(1.1)}
 .gp-go,.gp-pop-close,.mo-tl-god.is-btn{text-transform:none}
 .bxt-gods{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
+
+/* ══ 1.66 · Cartas del resumen ya vendidas o gradeadas: apagadas con sello atravesado ══ */
+.is-gone{position:relative}
+.pv-slot.is-gone,.mo-card.is-gone,.bxt-card.is-gone .bxt-img{box-shadow:inset 0 0 0 999px rgba(12,8,5,.68) !important}
+.pv-stage-card.is-gone .pv-face-front{filter:grayscale(1) brightness(.4)}
+.gone-stamp{position:absolute;left:50%;top:50%;z-index:5;padding:.2em .55em .14em;border:3px solid currentColor;border-radius:5px;font:900 16px/1 Archivo,sans-serif;font-style:normal;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;pointer-events:none;transform:translate(-50%,-50%) rotate(-24deg);opacity:.9;background:rgba(12,8,5,.25);box-shadow:inset 0 0 0 1px currentColor}
+.gone-stamp.is-sold{color:#F06A5E}
+.gone-stamp.is-graded{color:#F2CF6A}
+.pv-slot .gone-stamp,.mo-mini-c .gone-stamp{font-size:9px;border-width:2px;letter-spacing:.05em}
+.pv-stage-card .gone-stamp{font-size:30px;border-width:5px}
+.bxt-card .gone-stamp{top:40%}
+.mo-mini-c .gone-stamp{transform:translate(-50%,-50%) rotate(-62deg)}
