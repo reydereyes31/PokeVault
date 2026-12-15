@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.68",
+    "date": "2026-12-16",
+    "notes": [
+      "Proteger colección: un interruptor en el álbum de cada colección bloquea una copia de cada carta que tengas, y mientras esté encendido cada carta nueva de esa colección se bloquea sola al salir. Las que solo tienes en VaultGrade no se tocan",
+      "Venta rápida en el resumen de 1, 5 y 10 sobres y en el ticket de la caja: vende al precio de mercado las cartas que sigan siendo tuyas (no cuenta las ya vendidas, las gradeadas ni las bloqueadas). Por defecto te quedas con las que no tenías",
+      "Vender repetidas de todo el álbum: te quedas siempre con 1 de cada carta, las bloqueadas no se venden y solo entran las que valgan menos del tope que elijas (por defecto $5)",
+      "Búsqueda mundial: nuevo orden «Por colección», con un rótulo por colección que dice cuántas cartas hay y cuántas tienes",
+      "Seleccionar cartas: las que solo tienes en VaultGrade se apagan y no se pueden elegir"
+    ]
+  },
+  {
     "version": "1.67",
     "date": "2026-12-16",
     "notes": [

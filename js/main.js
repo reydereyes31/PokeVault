@@ -14,6 +14,12 @@ import { initLogros, achEvent, achPack, achCheck, openLogros } from './logros.js
 // Todo lo que entra y sale del álbum pasa por aquí para que cuente en el Libro de logros
 function addCardToInventory(cardId, price) {
     invAddCard(cardId, price);
+    // Colección protegida: la primera copia de una carta nueva se bloquea sola
+    try {
+        const d = getInventoryData();
+        const it = d.owned_cards?.[cardId];
+        if (it && !it.locked && (it.quantity || 0) === 1 && d.protected_sets?.[setOfCardId(cardId)]) { it.locked = true; saveInventoryData(d); }
+    } catch (_) {}
     try { achEvent('card', { id: cardId }); } catch (_) {}
 }
 // ── Candado ──
@@ -44,7 +50,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.67';
+var APP_VERSION = '1.68';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -885,13 +891,39 @@ function renderAlbum() {
         }
 
         // En la carpeta las cartas van siempre en su sitio (por número) y se ven todas
-        const inBinder = albumMode === 'binder';
+        // Búsqueda Mundial «por colección»: siempre en cuadrícula, con un rótulo por colección
+        const groupedGlobal = !!albumGlobal && albumSort === 'set';
+        if (groupedGlobal) document.getElementById('binder-wrap')?.remove();
+        const inBinder = albumMode === 'binder' && !groupedGlobal;
         let sortMode = albumSort;   // la carpeta también respeta el orden elegido
         // Las más valiosas van siempre de la más cara a la más barata (salvo que elijas otro orden)
         if (albumTop && sortMode === 'number') sortMode = 'price-desc';
         const showMode = albumShow;
         const binderSlots = [];
+        // Búsqueda Mundial por colección: un rótulo al empezar cada colección
+        const groupBySet = !!albumGlobal && sortMode === 'set' && !inBinder;
+        let lastGroup = null, groupCount = null;
         const place = (slot, card) => {
+            if (groupBySet) {
+                if (!groupCount) {
+                    groupCount = {};
+                    (getViewCards() || []).forEach(c => {
+                        const g = groupCount[c.set?.id || '?'] = groupCount[c.set?.id || '?'] || { n: 0, own: 0 };
+                        g.n++;
+                        if ((data.owned_cards[c.id]?.quantity || 0) > 0 || (data.psa_cards || []).some(s => s.cardId === c.id)) g.own++;
+                    });
+                }
+                const gid = card.set?.id || '?';
+                if (gid !== lastGroup) {
+                    lastGroup = gid;
+                    const g = groupCount[gid] || { n: 0, own: 0 };
+                    const h = document.createElement('div');
+                    h.className = 'alb-group-h';
+                    h.innerHTML = `<b></b><span>${g.n === 1 ? '1 carta' : `${g.n} cartas`} · tienes ${g.own}</span>`;
+                    h.querySelector('b').textContent = card.set?.name || 'Sin colección';
+                    albumGrid.appendChild(h);
+                }
+            }
             // Búsqueda Mundial: cada carta lleva una tira de papel con su colección
             if (albumGlobal && card.set?.name && !slot.querySelector('.alb-set-strip')) {
                 const strip = document.createElement('span');
@@ -935,6 +967,8 @@ function renderAlbum() {
                     return a.name.localeCompare(b.name);
                 case 'quantity':
                     return (bItem?.quantity || 0) - (aItem?.quantity || 0);
+                case 'set':
+                    return (a.set?.name || '').localeCompare(b.set?.name || '') || (parseInt(a.number) || 0) - (parseInt(b.number) || 0);
                 default: { // number (las de número con letras, al final)
                     const na = parseInt(a.number), nb = parseInt(b.number);
                     const va = Number.isNaN(na) ? 1e6 : na, vb = Number.isNaN(nb) ? 1e6 : nb;
@@ -976,6 +1010,7 @@ function renderAlbum() {
                 const imgDiv = slot.querySelector('.album-card-img');
                 if (imgDiv) { imgDiv.style.filter = "none"; imgDiv.style.backgroundImage = `url('${card.images.small}')`; imgDiv.style.opacity = '1'; }
                 slot.classList.add('in-psa');
+                if (multiSelectMode === 'pick' || multiSelectMode === 'sell' || multiSelectMode === 'grade') { slot.classList.add('is-vgonly-off'); slot.title = 'Esta carta solo la tienes en VaultGrade: no se puede elegir desde el álbum'; }
                 const best = psaBestOf(card.id);
                 const badge = document.createElement('div');
                 badge.className = `card-count is-psa${best?.black ? ' is-black' : ''}`;
@@ -2369,7 +2404,8 @@ function renderPack(pack, opts = {}) {
         saveBtn.type = 'button';
         const againBtn = el('button', 'pv-btn-primary', boxCtx ? boxCtx.nextLabel() : `Guardar y abrir otro · $${packCost.toFixed(2)}`);
         againBtn.type = 'button';
-        actions.append(saveBtn, againBtn);
+        const qs = quickSellBtn(() => items.map((it, k) => ({ it, stamp: kind => { goneStamp(slots[k], kind); if (stageIndex === k) goneStamp(stageCard, kind); } })), { label: 'Venta rápida', cls: 'pv-btn-secondary' });
+        actions.append(qs, saveBtn, againBtn);
         if (boxCtx) boxCtx.onDone({ value: currentPackProfit, best, items });
         const newCount = items.filter(x => x.isNew).length;
         if (newCount) summary.append(el('div', 'pv-sum-new', newCount === 1 ? '1 carta nueva para tu colección' : `${newCount} cartas nuevas para tu colección`));
@@ -2607,6 +2643,81 @@ function zoomGoneHook(cardId, kind) {
     const z = zoomSource;
     zoomSource = null;
     z.onGone(kind);
+}
+// ── Venta rápida de un resumen: vende las cartas que siguen «vivas» (no las vendidas/gradeadas ni las bloqueadas)
+// entries: [{ it: {card, price, gone}, stamp: kind => void }]  ·  getEntries puede ser asíncrono (caja)
+function quickSellBtn(getEntries, { label = 'Venta rápida', cls = '' } = {}) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `qs-btn ${cls}`;
+    btn.textContent = label;
+    let entries = null, sold = false;
+    const plan = keepLast => {
+        const owned = getInventoryData().owned_cards || {};
+        const left = {};
+        const out = [];
+        entries.filter(e => !e.it.gone).forEach(e => {
+            const id = e.it.card.id;
+            if (left[id] == null) { const it = owned[id]; left[id] = { q: it?.quantity || 0, free: Math.max(0, (it?.quantity || 0) - (it?.locked ? 1 : 0)) }; }
+            const L = left[id];
+            if (L.free <= 0) return;                       // bloqueada o ya no está
+            if (keepLast && L.q <= 1) return;              // sería tu última copia
+            L.q--; L.free--;
+            out.push(e);
+        });
+        return out;
+    };
+    btn.onclick = async () => {
+        if (sold) return;
+        btn.disabled = true;
+        try { entries = entries || await getEntries(); } catch (_) { entries = []; }
+        btn.disabled = false;
+        document.querySelector('.ship-overlay')?.remove();
+        const ov = document.createElement('div');
+        ov.className = 'ship-overlay';
+        const form = document.createElement('div');
+        form.className = 'ship-form qs-form';
+        form.setAttribute('role', 'dialog');
+        form.setAttribute('aria-label', 'Venta rápida');
+        form.innerHTML = `
+            <div class="ship-head"><span>VENTA RÁPIDA</span><i>$</i></div>
+            <p class="gd-note">Se venden al precio de mercado las cartas de este resumen que sigan siendo tuyas. Las ya vendidas o gradeadas y las bloqueadas no cuentan.</p>
+            <label class="qs-keep"><input type="checkbox" checked> Quedarme con las que no tenía (no vender mi última copia)</label>
+            <div class="ship-block qs-sum"></div>
+            <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Vender</button></div>`;
+        ov.appendChild(form);
+        document.body.appendChild(ov);
+        const keep = form.querySelector('.qs-keep input');
+        const upd = () => {
+            const L = plan(keep.checked);
+            const v = L.reduce((a, e) => a + (e.it.price || 0), 0);
+            const skipped = entries.filter(e => !e.it.gone).length - L.length;
+            form.querySelector('.qs-sum').innerHTML = `<div class="ship-row"><span>Cartas a vender</span><b>${L.length}</b></div>${skipped ? `<div class="ship-row"><span>Se quedan en el álbum</span><b>${skipped}</b></div>` : ''}<div class="ship-row big"><span>Recibes</span><b>${money2(v)}</b></div>`;
+            const send = form.querySelector('.ship-send');
+            send.disabled = !L.length;
+            send.textContent = L.length ? `Vender ${L.length} · ${money2(v)}` : 'Nada que vender';
+        };
+        keep.onchange = upd;
+        upd();
+        const close = () => ov.remove();
+        ov.addEventListener('click', e => { if (e.target === ov) close(); });
+        form.querySelector('.ship-cancel').onclick = close;
+        form.querySelector('.ship-send').onclick = () => {
+            const L = plan(keep.checked);
+            let n = 0, v = 0;
+            L.forEach(e => {
+                if (sellCard(e.it.card.id, e.it.price || 0, 1)) { n++; v += e.it.price || 0; e.it.gone = 'sold'; try { e.stamp('sold'); } catch (_) {} }
+            });
+            close();
+            refreshUI();
+            if (albumScreen.style.display === 'block') renderAlbum();
+            if (n) {
+                showToast(`💰 Venta rápida: ${n === 1 ? '1 carta' : `${n} cartas`} por ${money2(v)}`, 'gold', 3500);
+                if (!entries.some(e => !e.it.gone)) { sold = true; btn.disabled = true; btn.textContent = 'Todo vendido'; }
+            }
+        };
+    };
+    return btn;
 }
 function zoomGot(card, price) {
     const own = getInventoryData().owned_cards?.[card.id];
@@ -4709,13 +4820,102 @@ function syncAlbumTabs() {
     Object.entries(map).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('is-active', activeAlbum === k));
     albumScreen.classList.remove('album-mode-shelf', 'album-mode-normal', 'album-mode-psa');
     albumScreen.classList.add(`album-mode-${activeAlbum}`);
-    albumScreen.classList.toggle('binder-on', activeAlbum === 'normal' && albumMode === 'binder');
+    albumScreen.classList.toggle('binder-on', activeAlbum === 'normal' && albumMode === 'binder' && !(albumGlobal && albumSort === 'set'));
     document.getElementById('btn-mode-binder')?.classList.toggle('is-active', albumMode === 'binder');
     document.getElementById('btn-mode-grid')?.classList.toggle('is-active', albumMode === 'grid');
     if (activeAlbum !== 'normal') document.getElementById('binder-wrap')?.remove();
     if (multiSelectMode === 'pick' && activeAlbum !== 'normal') { multiSelectMode = null; selectedCardIds.clear(); }
     syncAlbumSide();
 }
+
+// ── Proteger colección: candado en 1 copia de cada carta (y en las nuevas que salgan) ──
+function albumCurSetId() { return albumSetId || setSelector.value || null; }
+function isSetProtected(setId) { return !!getInventoryData().protected_sets?.[setId]; }
+async function toggleProtectSet() {
+    const setId = albumCurSetId();
+    if (!setId) return;
+    const d = getInventoryData();
+    d.protected_sets = d.protected_sets || {};
+    const ids = Object.keys(d.owned_cards || {}).filter(id => setOfCardId(id) === setId && (d.owned_cards[id]?.quantity || 0) > 0);
+    if (!d.protected_sets[setId]) {
+        d.protected_sets[setId] = true;
+        let n = 0;
+        ids.forEach(id => { if (!d.owned_cards[id].locked) { d.owned_cards[id].locked = true; n++; } });
+        saveInventoryData(d);
+        showToast(`🔒 Colección protegida: ${n === 1 ? '1 carta bloqueada' : `${n} cartas bloqueadas`}. Las nuevas que te toquen se bloquearán solas.`, 'success', 4000);
+    } else {
+        const locked = ids.filter(id => d.owned_cards[id].locked);
+        const unlock = locked.length ? await pvAsk({ k: 'Proteger', title: 'Dejar de proteger', text: `Las cartas nuevas de esta colección ya no se bloquearán solas. ¿Quieres quitar también el candado a las ${locked.length} cartas bloqueadas de esta colección?`, ok: 'Sí, desbloquearlas', cancel: 'No, que sigan bloqueadas' }) : false;
+        const d2 = getInventoryData();
+        if (d2.protected_sets) delete d2.protected_sets[setId];
+        if (unlock) locked.forEach(id => { if (d2.owned_cards[id]) delete d2.owned_cards[id].locked; });
+        saveInventoryData(d2);
+        showToast(unlock ? `🔓 Colección sin proteger · ${locked.length} cartas desbloqueadas` : '🔓 Colección sin proteger', 'info', 3000);
+    }
+    renderAlbum();
+}
+document.getElementById('alb-protect-btn')?.addEventListener('click', toggleProtectSet);
+
+// ── Vender repetidas de todo el álbum (te quedas con 1 de cada; las bloqueadas no se tocan) ──
+function openGlobalDupes() {
+    document.querySelector('.ship-overlay')?.remove();
+    const known = slabCardIndex();
+    const owned = getInventoryData().owned_cards || {};
+    const all = Object.entries(owned).map(([id, it]) => {
+        const extra = Math.max(0, (it?.quantity || 0) - 1);   // la que te quedas (o la bloqueada) no cuenta
+        return { id, n: extra, price: it?.lastPrice || 0, set: setOfCardId(id), name: known.get(id)?.name || id };
+    }).filter(x => x.n > 0);
+    const ov = document.createElement('div');
+    ov.className = 'ship-overlay';
+    const form = document.createElement('div');
+    form.className = 'ship-form gd-form';
+    form.setAttribute('role', 'dialog');
+    form.setAttribute('aria-label', 'Vender repetidas de todo el álbum');
+    let cap = 5;
+    const names = {};
+    [...setSelector.options].forEach(o => { if (o.value) names[o.value] = o.textContent.trim(); });
+    const setName = () => null;
+    const pick = () => all.filter(x => x.price < cap);
+    form.innerHTML = `
+        <div class="ship-head"><span>VENTA DE REPETIDAS</span><i>ÁLBUM</i></div>
+        <p class="gd-note">De todas tus colecciones. Te quedas siempre con 1 copia de cada carta y las bloqueadas no se venden.</p>
+        <label class="gd-cap"><span>Solo las que valgan menos de</span><b>$</b><input type="number" min="0.25" step="0.5" value="${cap}" inputmode="decimal"></label>
+        <div class="ship-block gd-sum"></div>
+        <div class="gd-top"></div>
+        <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Vender</button></div>`;
+    ov.appendChild(form);
+    document.body.appendChild(ov);
+    const upd = () => {
+        const L = pick();
+        const n = L.reduce((a, x) => a + x.n, 0), v = L.reduce((a, x) => a + x.n * x.price, 0);
+        const bySet = {};
+        L.forEach(x => { const b = bySet[x.set] = bySet[x.set] || { n: 0, v: 0 }; b.n += x.n; b.v += x.n * x.price; });
+        const top = Object.entries(bySet).sort((a, b) => b[1].v - a[1].v).slice(0, 5);
+        form.querySelector('.gd-sum').innerHTML = `<div class="ship-row"><span>Copias a vender</span><b>${n}</b></div><div class="ship-row"><span>Cartas distintas</span><b>${L.length}</b></div><div class="ship-row big"><span>Recibes</span><b>${money2(v)}</b></div>`;
+        form.querySelector('.gd-top').innerHTML = top.length ? `<span class="gd-top-k">Lo que más aporta</span>` + top.map(([id, b]) => `<div class="ship-row"><span>${escapeHtml(names[id] || setName(id) || id)} · ${b.n}</span><b>${money2(b.v)}</b></div>`).join('') : '<p class="gd-note">No tienes repetidas por debajo de ese precio.</p>';
+        const send = form.querySelector('.ship-send');
+        send.disabled = !n;
+        send.textContent = n ? `Vender ${n} · ${money2(v)}` : 'Vender';
+    };
+    form.querySelector('.gd-cap input').addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); cap = v > 0 ? v : 0; upd(); });
+    upd();
+    const close = () => ov.remove();
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    form.querySelector('.ship-cancel').onclick = close;
+    form.querySelector('.ship-send').onclick = () => {
+        const L = pick();
+        let n = 0, v = 0;
+        L.forEach(x => {
+            const q = Math.min(x.n, freeCopies(x.id) - (lockedCopies(x.id) ? 0 : 1));   // siempre queda 1
+            if (q > 0 && sellCard(x.id, x.price, q)) { n += q; v += q * x.price; }
+        });
+        close();
+        refreshUI();
+        renderAlbum();
+        showToast(n ? `💰 Vendidas ${n} repetidas por ${money2(v)}` : 'No se ha vendido nada', n ? 'gold' : 'info', 4000);
+    };
+}
+document.getElementById('alb-dupes-btn')?.addEventListener('click', openGlobalDupes);
 
 // ── Mi colección: columna lateral, filtros y modo «Seleccionar cartas» ──
 function syncAlbumSide() {
@@ -4729,7 +4929,20 @@ function syncAlbumSide() {
     }
     const show = albumShow;
     const sortSel = document.getElementById('alb-sort');
+    // «Por colección» solo tiene sentido en la Búsqueda Mundial
+    const setOpt = document.getElementById('alb-sort-set');
+    if (setOpt) setOpt.hidden = !albumGlobal;
+    if (!albumGlobal && albumSort === 'set') albumSort = 'number';
     if (sortSel) sortSel.value = albumSort;
+    const prot = document.getElementById('alb-protect-btn');
+    if (prot) {
+        const sid = albumCurSetId();
+        const on = !!sid && isSetProtected(sid);
+        prot.hidden = !sid || inSpecialView();
+        prot.classList.toggle('is-on', on);
+        prot.setAttribute('aria-pressed', on ? 'true' : 'false');
+        prot.querySelector('span').textContent = on ? 'Colección protegida' : 'Proteger colección';
+    }
     document.querySelectorAll('#album-screen .alb-chip').forEach(c => c.classList.toggle('is-on', c.dataset.show === show));
     renderSelBar();
 }
@@ -6287,6 +6500,18 @@ function renderBoxTicket(box, opts = {}) {
         if (setSelector.value === box.setId && currentSetData) fn();
         else showToast('No se pudo cargar la colección ahora mismo. Inténtalo de nuevo.', 'warning');
     };
+    // Venta rápida de toda la caja (las 3 mejores del ticket se marcan con su sello)
+    const bestEls = [...tk.querySelectorAll('.bxt-card')];
+    const qsBox = quickSellBtn(async () => {
+        const cards = await ensureBoxCards(box);
+        const marks = bests.map((b, i) => ({ b, el: bestEls[i], used: false }));
+        return packs.flatMap(p => (p.ids || []).map(id => cards.get(id)).filter(Boolean)).map(c => {
+            const m = marks.find(x => !x.used && x.b.id === c.id);
+            if (m) m.used = true;
+            const it = { card: c, price: getBestPrice(c), _g: null, get gone() { return m ? m.b.gone : this._g; }, set gone(v) { if (m) m.b.gone = v; else this._g = v; } };
+            return { it, stamp: kind => { if (m?.el) goneStamp(m.el, kind); } };
+        });
+    }, { label: 'Venta rápida de la caja', cls: 'pr-btn-ghost bxt-qs' });
     const one = mkEl('button', 'pr-btn pr-btn-big', `Abrir un sobre · ${money2(pc)}`);
     one.type = 'button';
     one.onclick = withSet(() => doOpenPacks(1));
@@ -6308,7 +6533,7 @@ function renderBoxTicket(box, opts = {}) {
     store.type = 'button';
     store.onclick = () => showStore(null);
     row2.append(album, store);
-    actions.append(one, row, again, row2);
+    actions.append(qsBox, one, row, again, row2);
     tk.appendChild(actions);
     wrap.appendChild(tk);
     packContainer.appendChild(wrap);
@@ -7873,7 +8098,8 @@ function renderMultiOpen(packs, ctx) {
         const best = all.reduce((a, b) => (b.price > a.price ? b : a), all[0]);
         save.onclick = () => renderIdle('saved', { count: totalCards, best, total: totalValue, net: totalValue - totalCost, god: !!ctx.godPacks });
         again.onclick = () => { if (!packOpenInProgress) doOpenPacks(cantidad); };
-        box.append(save, again);
+        const qs = quickSellBtn(() => all.map(it => ({ it, stamp: kind => (it._els || []).forEach(e => e.isConnected && goneStamp(e, kind)) })), { label: 'Venta rápida', cls: 'mo-btn-ghost mo-qs' });
+        box.append(qs, save, again);
         return box;
     }
 
