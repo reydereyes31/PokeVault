@@ -44,7 +44,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.66';
+var APP_VERSION = '1.67';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -747,8 +747,36 @@ albumSearch.addEventListener('input', () => {
 
 
 
+// Precios de la colección del álbum (también las cartas en negro): se recargan si hace más de 7 días
+var SETPRICE_KEY = 'pokesim_setprices_v1', SETPRICE_TTL = 7 * 24 * 3600 * 1000;
+var setPriceBusy = new Set();
+function albumRefreshPrices() {
+    if (activeAlbum !== 'normal' || inSpecialView() || albumScreen.style.display !== 'block') return;
+    const setId = albumSetId || setSelector.value;
+    const cards = getAlbumCards();
+    if (!setId || !cards || !cards.length || setPriceBusy.has(setId)) return;
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem(SETPRICE_KEY) || '{}') || {}; } catch (_) { seen = {}; }
+    if (seen[setId] && Date.now() - seen[setId] < SETPRICE_TTL) return;
+    setPriceBusy.add(setId);
+    showToast('Actualizando los precios de la colección…', 'info', 2500);
+    Promise.all([refreshCardPrices(cards, { timeoutMs: 25000 }), ensurePrices(cards, { maxMs: 25000 })]).catch(() => {}).then(() => {
+        // Las que tienes también se ponen al día (su precio de venta en el álbum)
+        const data = getInventoryData();
+        let ch = false;
+        cards.forEach(c => { const it = data.owned_cards?.[c.id]; const p = getBestPrice(c); if (it && p > 0 && Math.abs((it.lastPrice || 0) - p) > 0.004) { it.lastPrice = p; ch = true; } });
+        if (ch) saveInventoryData(data);
+        try { seen = JSON.parse(localStorage.getItem(SETPRICE_KEY) || '{}') || {}; } catch (_) { seen = {}; }
+        seen[setId] = Date.now();
+        try { localStorage.setItem(SETPRICE_KEY, JSON.stringify(seen)); } catch (_) {}
+        setPriceBusy.delete(setId);
+        if (albumScreen.style.display === 'block' && activeAlbum === 'normal' && (albumSetId || setSelector.value) === setId) renderAlbum();
+        showToast('Precios de la colección actualizados', 'success', 2200);
+    });
+}
 function renderAlbum() {
     albumGrid.classList.remove('is-global');
+    setTimeout(albumRefreshPrices, 0);
     syncValuableBtn();
     // Sin colección cargada, la Carpeta no tiene nada que enseñar: vamos a la Estantería
     if (activeAlbum === 'normal' && !inSpecialView() && !getAlbumCards()) activeAlbum = 'shelf';
@@ -8125,7 +8153,19 @@ document.getElementById('settings-btn')?.addEventListener('click', openSettings)
 // ═══════════════════════════════════════════════════════════════════
 var CL_KEY = 'pokesim_clients';
 var CL_FAME = [0, 40, 120, 250, 450, 700, 1000];
-var CL_HAGGLE = { facil: 0.7, normal: 0.5, duro: 0.25 };
+var CL_HAGGLE = { facil: 0.75, normal: 0.5, duro: 0.3 };      // probabilidad de que acepte el regateo
+var CL_STEP = { facil: 0.15, normal: 0.12, duro: 0.10 };       // cuánto mueve el precio si acepta
+// Precio de partida según el carácter: el que vende pide mercado o más; el que compra ofrece algo menos
+var CL_SELL_ASK = { facil: [1.00, 1.05], normal: [1.03, 1.10], duro: [1.08, 1.18] };    // × mercado
+var CL_BUY_OFFER = { facil: [-0.05, 0], normal: [-0.10, -0.03], duro: [-0.15, -0.08] }; // + sobre mercado
+// Las cartas caras son raras en la ventanilla
+function clWeight(p) { return p <= 20 ? 1 : p <= 100 ? 0.5 : p <= 500 ? 1 / 7 : 1 / 30; }
+function clPickW(list) {
+    const tot = list.reduce((a, x) => a + clWeight(x.p), 0);
+    let r = Math.random() * tot;
+    for (const x of list) { r -= clWeight(x.p); if (r <= 0) return x; }
+    return list[list.length - 1];
+}
 var clView = { mode: 'tablon', id: null, flash: null };
 var clTimer = null;
 
@@ -8302,22 +8342,21 @@ function clMake(st, at) {
     if (kind === 'compra') {
         const mine = priced.filter(x => (owned[x.c.id]?.quantity || 0) > 0);
         if (mine.length && Math.random() < 0.55) {
-            pick = clPick(mine);
-            pct = clRand(0.15, 0.45);
+            pick = clPickW(mine);
             life = clRand(25, 60) * 60000;
         } else {
             const want = priced.filter(x => x.p >= 0.5 && !(owned[x.c.id]?.quantity > 0));
-            pick = clPick(want.length ? want : priced);
-            pct = clRand(0.3, 0.7);
+            pick = clPickW(want.length ? want : priced);
             life = clRand(60, 240) * 60000;
         }
-        pct += 0.02 * (lvl - 1);
+        pct = clRand(...(CL_BUY_OFFER[pers] || CL_BUY_OFFER.normal));
     } else {
         const goods = priced.filter(x => x.p >= 1);
-        pick = clPick(goods.length ? goods : priced);
-        multi = Math.random() < 0.75 ? clRand(0.65, 0.92) : clRand(1.05, 1.3);
+        pick = clPickW(goods.length ? goods : priced);
+        multi = clRand(...(CL_SELL_ASK[pers] || CL_SELL_ASK.normal));
         life = clRand(20, 60) * 60000;
     }
+    void lvl;
     const seq = st.seq++;
     return {
         id: `c${Date.now().toString(36)}${seq}`, seed: seq * 7 + Math.floor(Math.random() * 1000), name, job, pers, kind,
@@ -8550,7 +8589,7 @@ function clTag(c) {
     return q > 0 ? `<span class="cl-ink mid">Ya la tienes · x${q}</span>` : `<span class="cl-ink good">Nueva para ti</span>`;
 }
 function clPctTxt(c) {
-    if (c.kind === 'compra') return `+${Math.round(c.pct * 100)} %`;
+    if (c.kind === 'compra') { const d = Math.round(c.pct * 100); return d === 0 ? 'el precio de mercado' : `${d < 0 ? '−' : '+'}${Math.abs(d)} %`; }
     const d = Math.round((c.multi - 1) * 100);
     return `${d < 0 ? '−' : '+'}${Math.abs(d)} %`;
 }
@@ -8649,8 +8688,8 @@ function renderVentanilla(st) {
     const speech = flash?.text || clLine(c);
     const rows = isBuy
         ? `<div class="tr-row"><span>Valor de mercado</span><b>$${c.market.toFixed(2)}</b></div>
-           <div class="tr-row good"><span>Te ofrece</span><b>${clPctTxt(c)}</b></div>
-           <div class="tr-row good"><span>Ganas sobre mercado</span><b>+$${diff.toFixed(2)}</b></div>`
+           <div class="tr-row ${c.pct < -0.004 ? 'bad' : 'good'}"><span>Te ofrece</span><b>${clPctTxt(c)}</b></div>
+           <div class="tr-row ${diff >= -0.004 ? 'good' : 'bad'}"><span>${diff >= -0.004 ? 'Ganas sobre mercado' : 'Pierdes sobre mercado'}</span><b>${diff >= -0.004 ? '+' : '−'}$${Math.abs(diff).toFixed(2)}</b></div>`
         : `<div class="tr-row"><span>Valor de mercado</span><b>$${c.market.toFixed(2)}</b></div>
            <div class="tr-row ${c.multi > 1 ? 'bad' : 'good'}"><span>Pide</span><b>${clPctTxt(c)}</b></div>
            <div class="tr-row ${diff >= 0 ? 'good' : 'bad'}"><span>${diff >= 0 ? 'Ahorras' : 'Pagas de más'}</span><b>$${Math.abs(diff).toFixed(2)}</b></div>
@@ -8686,7 +8725,7 @@ function renderVentanilla(st) {
               ${isBuy && lockedOnly ? '<p class="cl-locked">La tienes bloqueada en el álbum. Desbloquéala en su ficha si quieres vendérsela.</p>' : ''}
               <div class="cl-actions">
                 <button type="button" class="tr-deal-btn cl-do" ${canDo ? '' : 'disabled'}>${mainLabel}</button>
-                <button type="button" class="cl-haggle" ${c.haggled || checking ? 'disabled' : ''}>${c.haggled ? 'Ya has regateado' : (isBuy ? 'Regatear +10 %' : 'Regatear −10 %')}</button>
+                <button type="button" class="cl-haggle" ${c.haggled || checking ? 'disabled' : ''}>${c.haggled ? 'Ya has regateado' : `Regatear ${isBuy ? '+' : '−'}${Math.round((CL_STEP[c.pers] || 0.12) * 100)} %`}</button>
               </div>
               <button type="button" class="cl-no">${noLabel}</button>
             </div>
@@ -8739,7 +8778,8 @@ function clHaggle(id) {
     c.haggled = true;
     const ok = Math.random() < (CL_HAGGLE[c.pers] || 0.5);
     if (ok) {
-        if (c.kind === 'compra') c.pct += 0.10; else c.multi = Math.max(0.4, c.multi - 0.10);
+        const step = CL_STEP[c.pers] || 0.12;
+        if (c.kind === 'compra') c.pct += step; else c.multi = Math.max(0.4, c.multi - step);
         clSave(st);
         try { achEvent('haggleWon'); } catch (_) {}
         clView.flash = { text: clPick(['Vaaale… trato.', 'Está bien, tú ganas.', 'Hmm… de acuerdo.']), mood: 'happy' };

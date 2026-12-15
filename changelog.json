@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.67",
+    "date": "2026-12-16",
+    "notes": [
+      "Ventanilla más realista: el que viene a venderte pide el precio de mercado o algo más (fácil 100–105 %, normal 103–110 %, duro 108–118 %) y el que viene a comprarte ofrece algo menos (fácil 95–100 %, normal 90–97 %, duro 85–92 %). La ganancia sale de regatear bien",
+      "Regatear depende del carácter: los fáciles aceptan 3 de cada 4 veces y mueven el precio un 15 %; los normales, la mitad de las veces y un 12 %; los duros, 3 de cada 10 y un 10 %",
+      "Las cartas caras son raras en la ventanilla: de $20 a $100 salen la mitad de veces, de $100 a $500 una de cada 7 y las de más de $500 una de cada 30",
+      "Álbum: al abrir una colección, si sus precios tienen más de 7 días se actualizan todos, también los de las cartas que no tienes (en negro), para que sepas cuánto valen de verdad"
+    ]
+  },
+  {
     "version": "1.66",
     "date": "2026-12-15",
     "notes": [
