@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.72.2';
+var APP_VERSION = '1.73';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4913,7 +4913,7 @@ function openGlobalDupes() {
     form.setAttribute('aria-label', 'Vender repetidas de todo el álbum');
     let cap = 5;
     const names = {};
-    [...setSelector.options].forEach(o => { if (o.value) names[o.value] = o.textContent.trim(); });
+    [...setSelector.options].forEach(o => { if (o.value) names[o.value] = cleanSetName(o.textContent); });
     const setName = () => null;
     const pick = () => all.filter(x => x.price < cap);
     form.innerHTML = `
@@ -5009,12 +5009,14 @@ function renderSelBar() {
         <div class="asb-acts">
             <button type="button" class="asb-psa" ${n ? '' : 'disabled'}>${PSA}<span>Enviar a VaultGrade${n ? ` · $${[...selectedCardIds].reduce((a, id) => a + gradeFeeId(id), 0).toFixed(2)}` : ''}</span></button>
             <button type="button" class="asb-sell" ${copies ? '' : 'disabled'}>${TAG}<span>Vender${copies ? ` · $${sellTotal.toFixed(2)}` : ''}</span></button>
+            <button type="button" class="asb-chips" ${copies && Math.floor(sellTotal) > 0 ? '' : 'disabled'}><span>🪙 Cambiar por fichas${copies ? ` · ${Math.floor(sellTotal)}` : ''}</span></button>
             <button type="button" class="asb-x">✕ cancelar</button>
         </div></div>`;
     bar.querySelector('.asb-keep input').onchange = e => { sellKeepOne = e.target.checked; renderSelBar(); };
     bar.querySelector('.asb-x').onclick = () => { multiSelectMode = null; selectedCardIds.clear(); renderAlbum(); };
     bar.querySelector('.asb-psa').onclick = () => executeMultiGrade();
     bar.querySelector('.asb-sell').onclick = () => { selectedSellIds = new Set(selectedCardIds); executeMultiSell(); };
+    bar.querySelector('.asb-chips').onclick = () => exchangeSelectedForChips();
 }
 document.getElementById('alb-select-btn')?.addEventListener('click', () => {
     multiSelectMode = multiSelectMode === 'pick' ? null : 'pick';
@@ -6778,6 +6780,20 @@ function openShipForm(cards, opts = {}) {
         <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar al laboratorio</button></div>
         <span class="ship-note">${anyMulti ? 'Elige cuántas copias de cada carta quieres enviar · ' : 'Se envía 1 copia · '}la nota sale de 4 subnotas<br>Tarifa según el valor de la carta: ${gradeTiersTxt()}</span>`;
     form.querySelector('.ship-actions').before(gradeOddsBox('grade'));
+    if (single) {
+        const cid = items[0].card.id;
+        const lb = document.createElement('div');
+        lb.className = 'ship-lupa';
+        const paintL = () => {
+            const g = lupaFor(cid), have = casinoItems().lupas;
+            lb.innerHTML = g ? `🔍 La lupa dice: <b>VG ${g}</b> <small>(la primera copia que mandes sacará esa nota)</small>`
+                : have ? `<button type="button" class="ship-lupa-btn">🔍 Usar lupa <small>(te quedan ${have})</small></button>` : '';
+            lb.hidden = !lb.innerHTML;
+            lb.querySelector('.ship-lupa-btn')?.addEventListener('click', () => { useLupa(cid); sfx.play('rare'); paintL(); });
+        };
+        paintL();
+        form.querySelector('.ship-actions').before(lb);
+    }
     ov.appendChild(form);
     document.body.appendChild(ov);
 
@@ -6837,8 +6853,10 @@ function escapeHtml(t) {
 function gradeOne(card) {
     if (freeCopies(card.id) <= 0) return { ok: false, msg: lockedCopies(card.id) ? 'Esa carta está bloqueada' : 'No tienes esta carta' };
     const before = (getInventoryData().psa_cards || []).length;
-    const res = gradeCard(card, gradeFeeCard(card));
+    const forced = lupaFor(card.id);
+    const res = gradeCard(card, gradeFeeCard(card), forced);
     if (!res?.success) return { ok: false, msg: res?.msg || 'No se pudo gradear' };
+    if (forced) { const dl = getInventoryData(); if (dl.casino?.lupa) { delete dl.casino.lupa[card.id]; saveInventoryData(dl); } }
     const data = getInventoryData();
     const list = data.psa_cards || [];
     const idx = list.length > before ? list.length - 1 : list.findIndex(s => s.cardId === card.id && !s.subs);
@@ -7142,7 +7160,8 @@ function openRegradeForm(index) {
             <div class="ship-block">${ten
                 ? `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>se queda en VG 10</b></div>`
                 : `<div class="ship-row"><span>Si sube la nota</span><b>se actualiza</b></div><div class="ship-row"><span>Si no sube</span><b>se queda igual</b></div>`}</div>
-            <div class="ship-row big"><span>Tarifa${ten ? ' (búsqueda Black Label)' : ''}</span><b>$${regradeFee(slab).toFixed(2)}</b></div>
+            <div class="ship-row big"><span>Tarifa${ten ? ' (búsqueda Black Label)' : ''}</span><b class="js-rfee">$${regradeFee(slab).toFixed(2)}</b></div>
+            ${casinoItems().tickets ? `<label class="ship-ticket"><input type="checkbox"> 🎟️ Usar ticket de regradeo <small>(te quedan ${casinoItems().tickets}) · gratis</small></label>` : ''}
             <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar a revisión</button></div>
         </div>`;
     ov.querySelector('.ship-row b').textContent = slab.cardDetails?.name || '';
@@ -7150,8 +7169,10 @@ function openRegradeForm(index) {
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
     ov.querySelector('.ship-cancel').onclick = () => ov.remove();
+    const tk = ov.querySelector('.ship-ticket input');
+    if (tk) tk.onchange = () => { ov.querySelector('.js-rfee').textContent = tk.checked ? 'gratis (ticket)' : `$${regradeFee(slab).toFixed(2)}`; };
     ov.querySelector('.ship-send').onclick = () => {
-        const r = doRegrade(index);
+        const r = doRegrade(index, { ticket: !!tk?.checked });
         if (!r.ok) { showToast(r.msg, 'warning'); return; }
         ov.remove();
         modalOverlay.style.display = 'none';
@@ -7162,15 +7183,17 @@ function openRegradeForm(index) {
 
 // Cobra la tarifa, gasta un intento y tira la nota nueva (solo sube si mejora).
 // Devuelve { ok, slab, info } o { ok:false, msg }.
-function doRegrade(index) {
+function doRegrade(index, o = {}) {
     const d = getInventoryData();
     const s = d.psa_cards?.[index];
     if (!s) return { ok: false, msg: 'No se encuentra el slab' };
     if ((s.attempts || 1) >= 3) return { ok: false, msg: 'Este slab ya no tiene regradeos' };
     if (s.grade >= 10 && s.black) return { ok: false, msg: 'Este slab ya es Black Label: no se puede mejorar' };
-    const fee = regradeFee(s);
+    const useTicket = !!o.ticket && (d.casino?.tickets || 0) > 0;
+    const fee = useTicket ? 0 : regradeFee(s);
     if (d.wallet < fee) return { ok: false, msg: `Caja insuficiente: necesitas $${fee.toFixed(2)}` };
     d.wallet -= fee;
+    if (useTicket) d.casino.tickets -= 1;
     s.attempts = (s.attempts || 1) + 1;
     // Solo se actualiza si mejora (un VG 10 solo puede «mejorar» a Black Label)
     const { oldGrade, improved } = applyRegrade(s);
@@ -8867,6 +8890,7 @@ function showAlley(view = 'alley') {
     else if (view === 'wheel') renderWheel();
     else if (view === 'caja') renderCaja();
     else if (view === 'hilo') renderHilo();
+    else if (view === 'pawn') renderPawn();
     else if (view === 'scratch') renderScratch();
     else renderAlley();
     window.scrollTo({ top: 0 });
@@ -8879,6 +8903,7 @@ function renderAlley() {
     const doors = [
         { id: 'shop', name: 'Trastienda', sub: offers ? `género del día · ${offers} ofertas` : 'género del día', sign: 'TRASTIENDA', c: 'red', open: true },
         { id: 'casino', name: 'Casino', sub: wheelReady() ? 'baja por la escalera · rueda gratis' : 'baja por la escalera', sign: '♠ CASINO ♥', c: 'green', open: true },
+        { id: 'pawn', name: 'Casa de empeños', sub: (() => { const w = pawnWeekSet(); return w ? `God Pack de la semana: ${setNameOf(w)}` : 'gasta tus fichas'; })(), sign: 'EMPEÑOS', c: 'gold', open: true },
         { id: 'market', name: 'Mercadillo', sub: 'próximamente', sign: 'MERCADILLO', c: 'yellow', open: false },
         { id: 'club', name: 'Club de coleccionistas', sub: 'solo socios', sign: 'CLUB', c: 'purple', open: false, lock: true },
     ];
@@ -8901,6 +8926,7 @@ function renderAlley() {
             const id = b.dataset.door;
             if (id === 'shop') showAlley('shop');
             else if (id === 'casino') showAlley('casino');
+            else if (id === 'pawn') showAlley('pawn');
             else showToast(id === 'club' ? '🔒 El Club de coleccionistas está cerrado… de momento.' : '🏷️ El Mercadillo abrirá pronto.', 'info', 2500);
         };
     });
@@ -8932,11 +8958,7 @@ function renderCasino() {
               ${t.id === 'wheel' ? `<em class="cs-flag${ready ? '' : ' is-done'}">${ready ? '¡GRATIS!' : 'mañana'}</em>` : t.id === 'scratch' && getInventoryData().casino?.ticket ? '<em class="cs-flag">boleto sin rascar</em>' : t.tag ? `<small>${t.tag}</small>` : ''}
             </button>`).join('')}
         </div>
-        <div class="cs-bar">
-          <button type="button" class="cs-btn" data-go="caja">🪙 Caja · cambiar cartas</button>
-          <button type="button" class="cs-btn is-ghost" data-go="store" aria-disabled="true">Tienda · 1.73</button>
-        </div>
-        <p class="cs-foot">1 ficha por cada $1 que valen tus cartas · las fichas no vuelven a ser dinero</p>
+        <p class="cs-foot">Consigue fichas en el álbum: «Seleccionar cartas» → «Cambiar por fichas». Gástalas en la Casa de empeños.</p>
       </div>`;
     bindAlleyBack(shopScreen);
     shopScreen.querySelectorAll('.cs-table').forEach(b => {
@@ -8947,8 +8969,6 @@ function renderCasino() {
             else showToast(`🎲 ${CASINO_TABLES.find(t => t.id === b.dataset.table)?.name} llegará pronto`, 'info', 2200);
         };
     });
-    shopScreen.querySelector('[data-go="caja"]').onclick = () => showAlley('caja');
-    shopScreen.querySelector('[data-go="store"]').onclick = () => showToast('🛍️ La tienda del casino abrirá en la 1.73', 'info', 2200);
 }
 
 // ── Rueda diaria gratis (1 giro al día · a los 7 días seguidos, premio doble) ──
@@ -9036,7 +9056,7 @@ function renderCaja() {
     const d = getInventoryData();
     const known = slabCardIndex();
     const names = {};
-    [...setSelector.options].forEach(o => { if (o.value) names[o.value] = o.textContent.trim(); });
+    [...setSelector.options].forEach(o => { if (o.value) names[o.value] = cleanSetName(o.textContent); });
     const free = id => { const it = d.owned_cards[id]; return Math.max(0, (it?.quantity || 0) - (it?.locked ? 1 : 0)); };
     let list = Object.keys(d.owned_cards || {}).map(id => ({ id, it: d.owned_cards[id], card: known.get(id), set: setOfCardId(id) }))
         .filter(x => (x.it?.quantity || 0) > 0);
@@ -9410,6 +9430,184 @@ function settleScratch(tk) {
         bar.querySelector('.sc-again').onclick = () => buyScratch(tk.k);
         bar.querySelector('.sc-other').onclick = () => renderScratch();
     }
+}
+
+
+// ══════════ 1.73 · Casa de empeños (tienda de fichas) ══════════
+// God Pack de la semana · Cartas que te faltan (2 fichas por $1) · Objetos (ticket de regradeo, lupa)
+var PAWN_GOD_MULT = 1.5, PAWN_CARD_MULT = 2, PAWN_TICKET = 150, PAWN_LUPA = 400;
+var pawnTab = 'god', pawnSet = null;
+function weekIndex(t = Date.now()) { const d = new Date(t); const day = (d.getDay() + 6) % 7; const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day); return Math.floor(mon.getTime() / 6048e5); }
+function daysToMonday() { const d = new Date(); const day = (d.getDay() + 6) % 7; return 7 - day; }
+function pawnSetIds() { return [...setSelector.options].map(o => o.value).filter(Boolean); }
+function pawnWeekSet() { const ids = pawnSetIds(); return ids.length ? ids[weekIndex() % ids.length] : null; }
+function cleanSetName(t) { return String(t || '').replace(/\s+[-–—·]\s*\$.*$/, '').trim(); }
+function setNameOf(id) { const o = [...setSelector.options].find(x => x.value === id); return o ? cleanSetName(o.textContent) : id; }
+async function pawnSetCards(id) {
+    const d = await fetchSetData(id);
+    const cards = Array.isArray(d) ? d : (d?.data || d?.cards || []);
+    await ensurePrices(cards, { maxMs: 12000 }).catch(() => {});
+    return cards;
+}
+function casinoItems() { const c = getInventoryData().casino || {}; return { tickets: c.tickets || 0, lupas: c.lupas || 0, lupa: c.lupa || {} }; }
+async function renderPawn() {
+    const st = casinoState();
+    shopScreen.innerHTML = `<div class="casino pawn">
+        <div class="cs-top">${alleyBack()}${chipsTag(st.chips)}</div>
+        <div class="cs-head"><span class="alley-kick">El Callejón</span><h2>Casa de empeños</h2></div>
+        <div class="pw-tabs">${[['god', '✦ God Pack de la semana'], ['cards', 'Cartas que te faltan'], ['items', 'Objetos']].map(([k, t]) => `<button type="button" class="pw-tab${pawnTab === k ? ' is-on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
+        <div class="pw-body"><p class="pw-loading">Cargando el escaparate…</p></div></div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelectorAll('.pw-tab').forEach(b => b.onclick = () => { pawnTab = b.dataset.tab; renderPawn(); });
+    const body = shopScreen.querySelector('.pw-body');
+    const view = alleyView;
+    try {
+        if (pawnTab === 'god') await pawnGod(body);
+        else if (pawnTab === 'cards') await pawnCards(body);
+        else pawnItems(body);
+    } catch (e) { if (alleyView === view) body.innerHTML = '<p class="pw-loading">No se ha podido cargar. Prueba otra vez en un momento.</p>'; }
+}
+async function pawnGod(body) {
+    const id = pawnWeekSet();
+    if (!id) { body.innerHTML = '<p class="pw-loading">No hay colecciones cargadas.</p>'; return; }
+    const cards = await pawnSetCards(id);
+    if (alleyView !== 'pawn' || pawnTab !== 'god') return;
+    const n = packSizeOf(id);
+    const seen = new Set();
+    const top = cards.filter(c => c?.id && !seen.has(c.id) && seen.add(c.id)).map(c => ({ card: c, price: getBestPrice(c) || 0 })).sort((a, b) => b.price - a.price).slice(0, n);
+    const value = top.reduce((a, x) => a + x.price, 0);
+    const cost = Math.ceil(value * PAWN_GOD_MULT);
+    const bought = (getInventoryData().casino || {}).godWeek === weekIndex();
+    const left = daysToMonday();
+    body.innerHTML = `<div class="pw-god">
+        <div class="pw-god-head"><span class="alley-kick" style="color:#8A6D2E">Escaparate · esta semana</span><h3>God Pack · ${escapeHtml(setNameOf(id))}</h3><p>las ${n} cartas más caras de la colección · cambia el lunes (${left === 1 ? 'queda 1 día' : `quedan ${left} días`})</p></div>
+        <div class="pw-felt"><div class="pw-fan" style="--n:${top.length}">${top.map((_, i) => `<i class="pw-back" style="--i:${i}"></i>`).join('')}</div></div>
+        <div class="pw-god-foot"><div><span>Valen ahora mismo</span> <b>${money2(value)}</b><small>Precio: lo que valen × 1,5 en fichas · 1 por semana</small></div>
+        <div class="pw-buy"><b>${fichas(cost)} fichas</b><button type="button" class="cs-btn pw-god-buy" ${bought || casinoChips() < cost || !top.length ? 'disabled' : ''}>${bought ? 'Ya lo compraste esta semana' : casinoChips() < cost ? `Te faltan ${fichas(cost - casinoChips())} fichas` : 'Comprar y abrir'}</button></div></div></div>`;
+    const btn = body.querySelector('.pw-god-buy');
+    btn.onclick = async () => {
+        const d = getInventoryData();
+        d.casino = d.casino || {};
+        if (d.casino.godWeek === weekIndex() || Math.floor(d.casino.chips || 0) < cost) return;
+        const ok = await pvAsk({ k: 'Empeños', title: 'God Pack de la semana', text: `Vas a comprar el God Pack de ${setNameOf(id)} (${n} cartas, valen ${money2(value)}) por ${fichas(cost)} fichas. Las cartas van a tu álbum.`, ok: `Comprar · ${fichas(cost)}`, cancel: 'Cancelar' });
+        if (!ok) return;
+        const d2 = getInventoryData();
+        d2.casino = d2.casino || {};
+        if (d2.casino.godWeek === weekIndex() || Math.floor(d2.casino.chips || 0) < cost) return;
+        d2.casino.chips = Math.floor(d2.casino.chips) - cost;
+        d2.casino.godWeek = weekIndex();
+        saveInventoryData(d2);
+        top.forEach(x => addCardToInventory(x.card.id, x.price));
+        refreshUI();
+        const set = top[0]?.card?.set || {};
+        await godPackMoment({ items: top, label: 'God Pack de la semana', setName: setNameOf(id), setId: id, logo: set.images?.logo || '', art: gpArtFor(id), cost: 0 });
+        showToast(`✦ ${top.length} cartas de ${setNameOf(id)} añadidas a tu álbum`, 'gold', 3500);
+        if (alleyView === 'pawn') renderPawn();
+    };
+}
+async function pawnCards(body) {
+    const ids = pawnSetIds();
+    if (!pawnSet || !ids.includes(pawnSet)) pawnSet = (ids.includes(setSelector.value) ? setSelector.value : ids[0]) || null;
+    if (!pawnSet) { body.innerHTML = '<p class="pw-loading">No hay colecciones cargadas.</p>'; return; }
+    const cards = await pawnSetCards(pawnSet);
+    if (alleyView !== 'pawn' || pawnTab !== 'cards') return;
+    const owned = getInventoryData().owned_cards || {};
+    const seen = new Set();
+    const list = cards.filter(c => c?.id && c.images?.small && !seen.has(c.id) && seen.add(c.id))
+        .sort((a, b) => (parseInt(a.number) || 0) - (parseInt(b.number) || 0) || String(a.number).localeCompare(String(b.number)));
+    const priceOf = c => Math.max(1, Math.ceil((getBestPrice(c) || 0) * PAWN_CARD_MULT));
+    const missing = list.filter(c => !((owned[c.id]?.quantity || 0) > 0)).length;
+    body.innerHTML = `<div class="pw-cards">
+        <div class="pw-cards-top"><select class="pw-set" aria-label="Colección">${ids.map(i => `<option value="${i}" ${i === pawnSet ? 'selected' : ''}>${escapeHtml(setNameOf(i))}</option>`).join('')}</select>
+        <span>${missing ? `te faltan ${missing} de ${list.length}` : '¡la tienes completa!'} · 2 fichas por cada $1 · una copia</span></div>
+        <div class="pw-grid">${list.map(c => {
+            const has = (owned[c.id]?.quantity || 0) > 0;
+            return `<button type="button" class="pw-card${has ? ' is-have' : ''}" data-id="${c.id}" ${has ? 'disabled' : ''}><span class="pw-img" style="background-image:url('${c.images.small}')"></span><small>${has ? '✓ la tienes' : `${fichas(priceOf(c))} fichas`}</small></button>`;
+        }).join('')}</div></div>`;
+    body.querySelector('.pw-set').onchange = e => { pawnSet = e.target.value; renderPawn(); };
+    body.querySelectorAll('.pw-card:not(.is-have)').forEach(b => b.onclick = async () => {
+        const c = list.find(x => x.id === b.dataset.id);
+        if (!c) return;
+        const cost = priceOf(c);
+        if (casinoChips() < cost) { showToast(`Te faltan ${fichas(cost - casinoChips())} fichas`, 'warning', 2500); return; }
+        const ok = await pvAsk({ k: 'Empeños', title: c.name, text: `Vale ${money2(getBestPrice(c) || 0)}. ¿La compras por ${fichas(cost)} fichas? Va a tu álbum.`, ok: `Comprar · ${fichas(cost)}`, cancel: 'Cancelar' });
+        if (!ok) return;
+        if ((getInventoryData().owned_cards?.[c.id]?.quantity || 0) > 0 || casinoChips() < cost) return;
+        casinoAdd(-cost);
+        addCardToInventory(c.id, getBestPrice(c) || 0);
+        refreshUI();
+        sfx.play('rare');
+        showToast(`🃏 ${c.name} ya está en tu álbum`, 'gold', 2500);
+        renderPawn();
+    });
+}
+function pawnItems(body) {
+    const it = casinoItems();
+    body.innerHTML = `<div class="pw-items">
+        ${[['ticket', '🎟️ Ticket de regradeo', 'Un regradeo gratis de cualquier slab. Se usa desde la solicitud de regradeo de la Cámara.', PAWN_TICKET, it.tickets],
+           ['lupa', '🔍 Lupa de VaultGrade', 'Antes de mandar una carta a gradear, te dice qué nota le pondrían. Se usa desde el albarán de envío.', PAWN_LUPA, it.lupas]]
+          .map(([k, n, d, p, have]) => `<div class="pw-item"><div><b>${n}</b><p>${d}</p><small>tienes ${have}</small></div><button type="button" class="cs-btn" data-buy="${k}" ${casinoChips() < p ? 'disabled' : ''}>${fichas(p)} fichas</button></div>`).join('')}
+    </div>`;
+    body.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+        const k = b.dataset.buy, p = k === 'ticket' ? PAWN_TICKET : PAWN_LUPA;
+        const d = getInventoryData();
+        d.casino = d.casino || {};
+        if (Math.floor(d.casino.chips || 0) < p) return;
+        d.casino.chips = Math.floor(d.casino.chips) - p;
+        if (k === 'ticket') d.casino.tickets = (d.casino.tickets || 0) + 1; else d.casino.lupas = (d.casino.lupas || 0) + 1;
+        saveInventoryData(d);
+        sfx.play('rare');
+        showToast(k === 'ticket' ? '🎟️ Ticket de regradeo comprado' : '🔍 Lupa de VaultGrade comprada', 'gold', 2500);
+        renderPawn();
+    });
+}
+// Lupa: la nota se decide al usarla y se guarda para esa carta (no se puede volver a tirar)
+function lupaRoll() { const rand = Math.random() * 100; return rand > 95 ? 10 : rand > 80 ? 9 : rand > 50 ? 8 : Math.floor(Math.random() * 7) + 1; }
+function lupaFor(cardId) { return (getInventoryData().casino || {}).lupa?.[cardId] || null; }
+function useLupa(cardId) {
+    const d = getInventoryData();
+    d.casino = d.casino || {};
+    if (d.casino.lupa?.[cardId]) return d.casino.lupa[cardId];
+    if ((d.casino.lupas || 0) <= 0) return null;
+    d.casino.lupas -= 1;
+    d.casino.lupa = d.casino.lupa || {};
+    d.casino.lupa[cardId] = lupaRoll();
+    saveInventoryData(d);
+    return d.casino.lupa[cardId];
+}
+// «Cambiar por fichas» desde «Seleccionar cartas» del álbum
+async function exchangeSelectedForChips() {
+    const d = getInventoryData();
+    let val = 0, cnt = 0;
+    const take = {};
+    selectedCardIds.forEach(id => {
+        const it = d.owned_cards?.[id];
+        if (!it) return;
+        const q = Math.min(sellKeepOne ? it.quantity - 1 : it.quantity, it.quantity - (it.locked ? 1 : 0));
+        if (q > 0) { take[id] = q; cnt += q; val += q * (it.lastPrice || 0); }
+    });
+    const ch = Math.floor(val);
+    if (!cnt || ch <= 0) { showToast('Nada que cambiar (las bloqueadas no cuentan)', 'info', 2500); return; }
+    const ok = await pvAsk({ k: 'Fichas', title: 'Cambiar por fichas', text: `${cnt} ${cnt === 1 ? 'carta' : 'cartas'} · valen ${money2(val)} → ${fichas(ch)} fichas para el casino. Las cartas salen del álbum y las fichas no vuelven a ser dinero.`, ok: `Cambiar · ${fichas(ch)} fichas`, cancel: 'Cancelar' });
+    if (!ok) return;
+    const d2 = getInventoryData();
+    let v2 = 0;
+    Object.entries(take).forEach(([id, q]) => {
+        const it = d2.owned_cards?.[id];
+        if (!it) return;
+        const t = Math.min(q, Math.max(0, it.quantity - (it.locked ? 1 : 0)));
+        it.quantity -= t; v2 += t * (it.lastPrice || 0);
+        if (it.quantity <= 0) delete d2.owned_cards[id];
+    });
+    const got = Math.floor(v2);
+    d2.casino = d2.casino || {};
+    d2.casino.chips = Math.floor(d2.casino.chips || 0) + got;
+    saveInventoryData(d2);
+    selectedCardIds.clear();
+    refreshUI();
+    renderAlbum();
+    sfx.play('rare');
+    showToast(`🪙 +${fichas(got)} fichas para el casino`, 'gold', 3000);
 }
 
 // La Trastienda de siempre, ahora con «← Callejón»; si estás en otra puerta del Callejón no se repinta encima

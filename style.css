@@ -6149,3 +6149,51 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .sc-cell { position: relative; overflow: hidden; }
 .sc-cell > i { font-style: normal; }
 .sc-cell .sc-foil { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; cursor: grab; }
+
+/* ══════════ 1.73 · Casa de empeños + dorso real en ¿Más o menos? ══════════ */
+.hl-card.is-back .hl-img { background: url('assets/img/card-back.webp') center / cover no-repeat !important; border: 0 !important; }
+.alley-door.is-gold { --c: #E8C766; }
+.alley-door.is-gold .alley-arch { background: linear-gradient(180deg, #6A4A24, #3A2414); box-shadow: inset 0 0 0 5px #5A3A20, 0 0 30px rgba(232,199,102,.35); }
+.alley-street { grid-template-columns: repeat(5, 1fr); gap: 16px; }
+.pw-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.pw-tab { padding: 10px 16px; border: 0; border-radius: 4px 4px 0 0; background: rgba(255,255,255,.06); color: #CDBB9C; font: 800 14px Archivo, sans-serif; cursor: pointer; text-transform: none; }
+.pw-tab.is-on { background: #FBF4E2; color: #241811; }
+.pw-body { min-height: 300px; padding: 22px 24px; background: #FBF4E2; color: #241811; border-radius: 0 6px 6px 6px; }
+.pw-loading { font: 700 18px Caveat, cursive; color: #8A6D2E; }
+.pw-god-head h3 { margin: 2px 0 0; font: 900 28px 'Playfair Display', serif; }
+.pw-god-head p { margin: 2px 0 0; font: 700 17px Caveat, cursive; color: #8A6D2E; }
+.pw-felt { margin: 16px -24px; padding: 26px 10px; background: radial-gradient(ellipse at 50% 60%, #27764B, #1E5A3A 60%, #123B26); box-shadow: inset 0 0 40px rgba(0,0,0,.4); }
+.pw-fan { position: relative; display: flex; justify-content: center; }
+.pw-back { width: clamp(42px, 8vw, 96px); aspect-ratio: 5 / 7; margin: 0 calc(clamp(42px, 8vw, 96px) * -0.12); border-radius: 6px; background: url('assets/img/card-back.webp') center / cover no-repeat; box-shadow: 0 8px 16px rgba(0,0,0,.5); transform: rotate(calc((var(--i) - (var(--n) - 1) / 2) * 3deg)) translateY(calc(max(var(--i) - (var(--n) - 1) / 2, (var(--n) - 1) / 2 - var(--i)) * 4px)); }
+.pw-god-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.pw-god-foot span { font: 700 14px Archivo, sans-serif; }
+.pw-god-foot > div > b { font: 900 22px Archivo, sans-serif; }
+.pw-god-foot small { display: block; margin-top: 4px; font: 700 13px Archivo, sans-serif; color: #8A6D2E; }
+.pw-buy { text-align: right; }
+.pw-buy > b { display: block; margin-bottom: 8px; font: 900 32px Archivo, sans-serif; }
+.pw-cards-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.pw-cards-top select { padding: 8px 10px; border: 1.5px solid #8A6D2E; border-radius: 4px; background: #FFFBEF; font: 700 14px Archivo, sans-serif; color: #241811; max-width: 100%; }
+.pw-cards-top span { font: 700 16px Caveat, cursive; color: #8A6D2E; }
+.pw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 14px 10px; }
+.pw-card { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: #241811; text-transform: none; }
+.pw-img { display: block; width: 100%; aspect-ratio: 5 / 7; border-radius: 6px; background: #ddd center / cover no-repeat; box-shadow: 0 5px 12px rgba(0,0,0,.25); transition: transform .15s; }
+.pw-card:not(:disabled):hover .pw-img { transform: translateY(-3px); }
+.pw-card small { font: 800 12px Archivo, sans-serif; }
+.pw-card.is-have { opacity: .4; cursor: default; }
+.pw-items { display: flex; flex-direction: column; gap: 4px; }
+.pw-item { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px dashed #D8C59A; }
+.pw-item b { font: 800 16px Archivo, sans-serif; }
+.pw-item p { margin: 3px 0; font: 600 13px Archivo, sans-serif; color: #6B5A44; }
+.pw-item small { font: 700 15px Caveat, cursive; color: #8A6D2E; }
+.alb-selbar .asb-chips { background: #E8C766 !important; border: 2px solid #E8C766 !important; color: #241811 !important; }
+.ship-lupa { margin: 6px 0 8px; font: 700 14px Archivo, sans-serif; }
+.ship-lupa small, .ship-ticket small { font-weight: 600; color: #8A6D2E; }
+.ship-lupa-btn { padding: 7px 12px; border: 1.5px solid #8A6D2E; border-radius: 4px; background: #FFFBEF; font: 800 13px Archivo, sans-serif; cursor: pointer; text-transform: none; }
+.ship-ticket { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font: 700 14px Archivo, sans-serif; cursor: pointer; }
+@media (max-width: 760px) {
+    .alley-street { grid-template-columns: 1fr; }
+    .pw-body { padding: 16px 14px; }
+    .pw-felt { margin: 12px -14px; }
+    .pw-grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+    .pw-buy { text-align: left; }
+}

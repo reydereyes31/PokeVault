@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.73",
+    "date": "2026-12-16",
+    "notes": [
+      "Nueva puerta en el Callejón: la Casa de empeños, donde se gastan las fichas del casino",
+      "God Pack de la semana: cada lunes cambia de colección. Trae las cartas más caras de esa colección y cuesta lo que valen × 1,5 en fichas. Solo uno por semana, y se abre con la animación de God Pack",
+      "Cartas que te faltan: eliges colección y compras las que no tienes, a 2 fichas por cada $1 que valen (una copia de cada)",
+      "Objetos: Ticket de regradeo (150 fichas), un regradeo gratis que se usa en la solicitud de regradeo; y Lupa de VaultGrade (400 fichas), que en el albarán de envío te dice qué nota sacará la carta antes de mandarla",
+      "Las fichas ahora se consiguen desde el álbum: «Seleccionar cartas» → «Cambiar por fichas», junto a Vender y VaultGrade. El casino se queda solo con los juegos",
+      "¿Más o menos?: la carta boca abajo ahora es el dorso de siempre de las cartas Pokémon"
+    ]
+  },
+  {
     "version": "1.72.2",
     "date": "2026-12-16",
     "notes": [

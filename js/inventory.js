@@ -93,7 +93,7 @@ export function sellCard(cardId, price, quantityToSell = 1) {
 // --- SISTEMA DE GRADUACIÓN PASO A PASO ---
 const GRADING_COST = 15.00;
 
-export function gradeCard(card, fee = 15) { // tarifa según el valor de la carta (la calcula main.js)
+export function gradeCard(card, fee = 15, forcedGrade = null) { // tarifa según el valor de la carta (la calcula main.js)
     let data = getInventoryData();
     const GRADING_COST = Number(fee) || 15;
     const cardId = card.id; 
@@ -114,7 +114,8 @@ export function gradeCard(card, fee = 15) { // tarifa según el valor de la cart
 
     // 3. Generar la nota
     const rand = Math.random() * 100;
-    const resultGrade = rand > 95 ? 10 : rand > 80 ? 9 : rand > 50 ? 8 : Math.floor(Math.random() * 7) + 1;
+    // Si se usó la lupa de la Casa de empeños, la nota ya está decidida
+    const resultGrade = forcedGrade >= 1 && forcedGrade <= 10 ? forcedGrade : rand > 95 ? 10 : rand > 80 ? 9 : rand > 50 ? 8 : Math.floor(Math.random() * 7) + 1;
     
     // 4. Guardar en 'psa_cards' con los detalles para que sea GLOBAL
     if (!data.psa_cards) data.psa_cards = [];
