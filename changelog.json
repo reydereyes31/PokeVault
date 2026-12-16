@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.72",
+    "date": "2026-12-16",
+    "notes": [
+      "Casino: nuevo juego «¿Más o menos?». Sale una carta real con su precio y adivinas si la siguiente vale más o menos. Cada botón dice cuánto paga (más cuanto más difícil es acertar), cada acierto multiplica tu apuesta y puedes retirarte cuando quieras; un fallo lo pierde todo. Las cartas salen de todas las colecciones. Apuesta mínima 10 fichas, sin máximo",
+      "Casino: nuevo «Rasca y gana» con tres boletos: Bronce (10 fichas), Plata (50) y Oro (250). Tres iguales = premio, hasta ×250. Se rasca con el dedo o el ratón, o con «Rascar todo». El premio se decide al comprar el boleto y se guarda, así que aunque cierres el juego el boleto te espera sin rascar",
+      "Como en un casino de verdad, la banca siempre gana un poco: en ¿Más o menos? se queda un 3 % en cada carta que adivinas, y los boletos devuelven de media un 86 % (Bronce), 89 % (Plata) y 90 % (Oro)"
+    ]
+  },
+  {
     "version": "1.71",
     "date": "2026-12-16",
     "notes": [

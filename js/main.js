@@ -50,7 +50,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.71';
+var APP_VERSION = '1.72';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8843,7 +8843,7 @@ decorateNav();
 // Trastienda (mercado negro) · Casino (sótano) · Mercadillo (próximamente) · Club (cerrado)
 var alleyView = 'alley';
 function casinoState() { const c = getInventoryData().casino || {}; return { chips: Math.max(0, Math.floor(c.chips || 0)), spin: c.spin || null, streak: c.streak || 0, spun: c.spun || 0 }; }
-function casinoSave(c) { const d = getInventoryData(); d.casino = c; saveInventoryData(d); updateAlleyDot(); }
+function casinoSave(c) { const d = getInventoryData(); d.casino = { ...(d.casino || {}), ...c }; saveInventoryData(d); updateAlleyDot(); }
 function dayKey(t = Date.now()) { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; }
 function wheelReady() { return casinoState().spin !== dayKey(); }
 function updateAlleyDot() {
@@ -8865,6 +8865,8 @@ function showAlley(view = 'alley') {
     else if (view === 'casino') renderCasino();
     else if (view === 'wheel') renderWheel();
     else if (view === 'caja') renderCaja();
+    else if (view === 'hilo') renderHilo();
+    else if (view === 'scratch') renderScratch();
     else renderAlley();
     window.scrollTo({ top: 0 });
 }
@@ -8906,8 +8908,8 @@ function renderAlley() {
 // ── Casino: vestíbulo ──
 var CASINO_TABLES = [
     { id: 'wheel', name: 'Rueda diaria', col: '#E8C766', on: true },
-    { id: 'hilo', name: '¿Más o menos?', col: '#4FAE5A', tag: '1.72' },
-    { id: 'scratch', name: 'Rasca y gana', col: '#9AA3AE', tag: '1.72' },
+    { id: 'hilo', name: '¿Más o menos?', col: '#4FAE5A', on: true },
+    { id: 'scratch', name: 'Rasca y gana', col: '#9AA3AE', on: true },
     { id: 'roulette', name: 'Ruleta de energías', col: '#E5533D', tag: 'pronto' },
     { id: 'slots', name: 'Tragaperras', col: '#F2C33A', tag: 'pronto' },
     { id: 'bj', name: '21 en la mesa', col: '#3F8FD9', tag: 'pronto' },
@@ -8926,7 +8928,7 @@ function renderCasino() {
             <button type="button" class="cs-table${t.on ? '' : ' is-off'}" data-table="${t.id}" ${t.on ? '' : 'aria-disabled="true"'}>
               <i class="cs-chip" style="--c:${t.col}"></i>
               <b>${t.name}</b>
-              ${t.id === 'wheel' ? `<em class="cs-flag${ready ? '' : ' is-done'}">${ready ? '¡GRATIS!' : 'mañana'}</em>` : `<small>${t.tag}</small>`}
+              ${t.id === 'wheel' ? `<em class="cs-flag${ready ? '' : ' is-done'}">${ready ? '¡GRATIS!' : 'mañana'}</em>` : t.id === 'scratch' && getInventoryData().casino?.ticket ? '<em class="cs-flag">boleto sin rascar</em>' : t.tag ? `<small>${t.tag}</small>` : ''}
             </button>`).join('')}
         </div>
         <div class="cs-bar">
@@ -8939,6 +8941,8 @@ function renderCasino() {
     shopScreen.querySelectorAll('.cs-table').forEach(b => {
         b.onclick = () => {
             if (b.dataset.table === 'wheel') showAlley('wheel');
+            else if (b.dataset.table === 'hilo') showAlley('hilo');
+            else if (b.dataset.table === 'scratch') showAlley('scratch');
             else showToast(`🎲 ${CASINO_TABLES.find(t => t.id === b.dataset.table)?.name} llegará pronto`, 'info', 2200);
         };
     });
@@ -9132,6 +9136,263 @@ function renderCaja() {
     shopScreen.querySelector('.cs-clear').onclick = () => { cajaSel.clear(); renderCaja(); };
     shopScreen.querySelector('.cs-more')?.addEventListener('click', () => { cajaFilter.limit += 120; renderCaja(); });
 }
+
+// ══════════ 1.72 · Casino: ¿Más o menos? y Rasca y gana ══════════
+// Como en un casino de verdad: la banca siempre gana un poco y el resultado se decide en el
+// momento de jugar (nada se calcula por adelantado que se pueda mirar o repetir recargando).
+function casinoChips() { return casinoState().chips; }
+function casinoAdd(n) { const s = casinoState(); s.chips = Math.max(0, Math.floor(s.chips + n)); casinoSave(s); const t = shopScreen.querySelector('.cs-chips b'); if (t) t.textContent = fichas(s.chips); return s.chips; }
+function csHeader(back, kick, title) { return `<div class="cs-top">${alleyBack(back, back === 'casino' ? '← Casino' : back === 'scratch' ? '← Rasca y gana' : '← Callejón')}${chipsTag(casinoChips())}</div><div class="cs-head"><span class="alley-kick">${kick}</span><h2>${title}</h2></div>`; }
+function csBetPicker(host, bet, onChange) {
+    const vals = [10, 25, 100, 500];
+    const draw = () => {
+        const mine = casinoChips();
+        host.innerHTML = `<div class="cs-bets">${vals.map(v => `<button type="button" class="cs-bet${v === bet ? ' is-on' : ''}" data-v="${v}" ${v > mine ? 'disabled' : ''}>${fichas(v)}</button>`).join('')}<label class="cs-bet-other${vals.includes(bet) ? '' : ' is-on'}"><span>Otra</span><input type="number" min="10" step="1" inputmode="numeric" value="${vals.includes(bet) ? '' : bet}" placeholder="…"></label></div>`;
+        host.querySelectorAll('.cs-bet').forEach(b => b.onclick = () => { bet = +b.dataset.v; onChange(bet); draw(); });
+        const inp = host.querySelector('input');
+        inp.oninput = () => { const v = Math.floor(+inp.value || 0); if (v >= 10) { bet = v; onChange(bet); host.querySelectorAll('.cs-bet').forEach(x => x.classList.remove('is-on')); host.querySelector('.cs-bet-other').classList.add('is-on'); } };
+    };
+    draw();
+}
+
+// ── ¿Más o menos? ──
+var HILO_EDGE = 0.03;          // la casa se queda un 3 % en cada carta que adivinas
+var hiloBet = 25;
+var hiloGame = null;           // { bet, mult, cur, hist: [] }
+var _hiloPool = null, _hiloPoolAt = 0;
+function hiloPool() {
+    if (_hiloPool && Date.now() - _hiloPoolAt < 120000) return _hiloPool;
+    const list = [];
+    slabCardIndex().forEach(c => { const p = Math.round((getBestPrice(c) || 0) * 100) / 100; if (p > 0 && c.images?.small) list.push({ c, p }); });
+    list.sort((a, b) => a.p - b.p);
+    _hiloPool = list; _hiloPoolAt = Date.now();
+    return list;
+}
+function hiloOdds(pool, p) {
+    // Cuántas valen más / menos (sin contar las de su mismo precio, que no cuentan)
+    let lo = 0, hi = pool.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (pool[m].p < p) lo = m + 1; else hi = m; }
+    const below = lo;
+    let e = lo; while (e < pool.length && pool[e].p === p) e++;
+    const above = pool.length - e, n = below + above;
+    const mk = k => { if (!n || !k) return null; const m = Math.floor((1 - HILO_EDGE) / (k / n) * 100) / 100; return m >= 1.01 ? m : null; };
+    return { up: mk(above), down: mk(below) };
+}
+function hiloDraw(pool, notP) { for (let k = 0; k < 50; k++) { const x = pool[Math.floor(Math.random() * pool.length)]; if (x.p !== notP) return x; } return pool[0]; }
+function hiloCardHtml(x, cls = '') { return `<div class="hl-card ${cls}"><span class="hl-img" style="background-image:url('${x.c.images.small}')"></span><span class="hl-tag">${money2(x.p)}</span><small>${escapeHtml(x.c.name)} · ${escapeHtml(x.c.set?.name || '')}</small></div>`; }
+function renderHilo() {
+    const pool = hiloPool();
+    if (!hiloGame) {
+        shopScreen.innerHTML = `<div class="casino cs-hilo">${csHeader('casino', 'Casino', '¿Más o menos?')}
+            <div class="cs-felt hl-intro"><p>Sale una carta real con su precio. Adivina si la siguiente vale <b>más</b> o <b>menos</b>. Cada acierto multiplica tu apuesta y un fallo lo pierde todo. Puedes retirarte cuando quieras. Las cartas salen de todas las colecciones.</p></div>
+            <div class="cs-sub">Tu apuesta</div><div class="hl-betbox"></div>
+            <div class="cs-bar"><button type="button" class="cs-btn hl-start">Jugar · ${fichas(hiloBet)} fichas</button></div>
+            ${pool.length < 40 ? '<p class="cs-foot">Abre alguna colección en la Tienda para que haya cartas con precio en la mesa.</p>' : ''}</div>`;
+        bindAlleyBack(shopScreen);
+        const start = shopScreen.querySelector('.hl-start');
+        const upd = b => { hiloBet = b; start.textContent = `Jugar · ${fichas(b)} fichas`; start.disabled = b < 10 || b > casinoChips() || pool.length < 40; };
+        csBetPicker(shopScreen.querySelector('.hl-betbox'), hiloBet, upd);
+        upd(hiloBet);
+        start.onclick = () => {
+            if (hiloBet < 10 || hiloBet > casinoChips() || pool.length < 40) return;
+            casinoAdd(-hiloBet);
+            hiloGame = { bet: hiloBet, mult: 1, cur: hiloDraw(pool, -1), hist: [] };
+            sfx.play('flip');
+            renderHilo();
+        };
+        return;
+    }
+    const g = hiloGame;
+    const odds = hiloOdds(pool, g.cur.p);
+    const cash = Math.floor(g.bet * g.mult);
+    shopScreen.innerHTML = `<div class="casino cs-hilo">${csHeader('casino', 'Casino', '¿Más o menos?')}
+        <div class="cs-felt hl-table">
+          <div class="hl-side">${hiloCardHtml(g.cur, 'is-cur')}</div>
+          <div class="hl-mid">
+            <div class="hl-q">¿La siguiente vale…</div>
+            <button type="button" class="hl-pick" data-up="1" ${odds.up ? '' : 'disabled'}><span>▲ Más</span><b>${odds.up ? '×' + odds.up.toFixed(2).replace('.', ',') : '—'}</b></button>
+            <button type="button" class="hl-pick" data-up="0" ${odds.down ? '' : 'disabled'}><span>▼ Menos</span><b>${odds.down ? '×' + odds.down.toFixed(2).replace('.', ',') : '—'}</b></button>
+            <small>el multiplicador depende de lo difícil que sea acertar</small>
+          </div>
+          <div class="hl-side"><div class="hl-card is-back"><span class="hl-img"></span></div></div>
+        </div>
+        <div class="hl-foot">
+          <div class="hl-hist">${g.hist.map(h => `<span class="hl-h" style="background-image:url('${h.img}')"><i>${h.up ? '▲' : '▼'}</i></span>`).join('')}</div>
+          <div class="hl-cash"><small>apuesta ${fichas(g.bet)} · ×${g.mult.toFixed(2).replace('.', ',')}</small><button type="button" class="cs-btn hl-out" ${g.hist.length ? '' : 'disabled'}>${g.hist.length ? `Retirarme · ${fichas(cash)} fichas` : 'Acierta una para retirarte'}</button></div>
+        </div></div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelector('[data-back]').onclick = () => {
+        // Salir a mitad de racha cobra lo acumulado (solo si la partida sigue viva: tras un fallo no hay nada)
+        if (hiloGame === g && g.hist.length) { casinoAdd(cash); showToast(`🪙 Te retiras con ${fichas(cash)} fichas`, 'gold', 2500); }
+        hiloGame = null; showAlley('casino');
+    };
+    shopScreen.querySelectorAll('.hl-pick').forEach(b => b.onclick = () => {
+        const up = b.dataset.up === '1';
+        const m = up ? odds.up : odds.down;
+        if (!m || hiloGame !== g || g.busy) return;
+        g.busy = true;
+        shopScreen.querySelectorAll('.hl-pick, .hl-out').forEach(x => x.disabled = true);
+        const nx = hiloDraw(pool, g.cur.p);              // la siguiente se saca ahora, no antes
+        const ok = up ? nx.p > g.cur.p : nx.p < g.cur.p;
+        const back = shopScreen.querySelector('.hl-card.is-back');
+        back.outerHTML = hiloCardHtml(nx, `is-flip ${ok ? 'is-ok' : 'is-bad'}`);
+        sfx.play('flip');
+        setTimeout(() => {
+            if (ok) {
+                g.hist.push({ img: g.cur.c.images.small, up });
+                g.mult = Math.floor(g.mult * m * 100) / 100;
+                g.cur = nx; g.busy = false;
+                sfx.play(g.mult >= 5 ? 'epic' : 'rare');
+                renderHilo();
+            } else {
+                const lost = g.bet;
+                hiloGame = null;
+                const mid = shopScreen.querySelector('.hl-mid');
+                if (mid) mid.innerHTML = `<div class="hl-lose"><b>¡Fallaste!</b><small>Pierdes ${fichas(lost)} fichas</small><button type="button" class="cs-btn hl-again">Otra vez</button></div>`;
+                shopScreen.querySelector('.hl-again')?.addEventListener('click', () => renderHilo());
+                const t = shopScreen.querySelector('.hl-out'); if (t) t.textContent = 'Fin de la partida';
+            }
+        }, 900);
+    });
+    shopScreen.querySelector('.hl-out').onclick = () => {
+        if (hiloGame !== g || !g.hist.length) return;
+        casinoAdd(cash);
+        hiloGame = null;
+        sfx.play('rare');
+        showToast(`🪙 ¡Te retiras con ${fichas(cash)} fichas!`, 'gold', 3000);
+        renderHilo();
+    };
+}
+
+// ── Rasca y gana ──
+// El premio se decide al comprar y se guarda en la partida: recargar no cambia nada.
+var SCRATCH = {
+    bronce: { name: 'Bronce', cost: 10, top: 200, tab: [[1, .20], [2, .10], [5, .04], [10, .014], [50, .002], [200, .0001]] },
+    plata:  { name: 'Plata',  cost: 50, top: 200, tab: [[1, .20], [2, .10], [5, .04], [10, .015], [50, .0024], [200, .0001]] },
+    oro:    { name: 'Oro',    cost: 250, top: 250, tab: [[1, .20], [2, .105], [5, .04], [10, .014], [50, .0025], [250, .0001]] },
+};
+var SCR_SYM = { 1: '◆', 2: '⚡', 5: '★', 10: '♛', 50: '💎', 200: '👑', 250: '👑' };
+function scratchDecide(t) { let r = Math.random(); for (const [m, p] of t.tab) { if (r < p) return m; r -= p; } return 0; }
+function scratchGrid(t, mult) {
+    const syms = t.tab.map(([m]) => SCR_SYM[m]);
+    const cells = [];
+    if (mult) for (let k = 0; k < 3; k++) cells.push(SCR_SYM[mult]);
+    const count = s => cells.filter(x => x === s).length;
+    while (cells.length < 9) {
+        const s = syms[Math.floor(Math.random() * syms.length)];
+        if (s === SCR_SYM[mult] && mult) continue;
+        if (count(s) < 2) cells.push(s);
+    }
+    for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+    return cells;
+}
+function renderScratch() {
+    const st = casinoState();
+    const d = getInventoryData();
+    const tk = d.casino?.ticket;
+    if (tk) return renderScratchTicket(tk);
+    shopScreen.innerHTML = `<div class="casino cs-scratch">${csHeader('casino', 'Casino', 'Rasca y gana')}
+        <p class="cs-hint">Tres iguales = premio. El premio sale al comprar el boleto; rascas para descubrirlo.</p>
+        <div class="sc-pick">${Object.entries(SCRATCH).map(([k, t]) => `
+          <button type="button" class="sc-ticket is-${k}" data-k="${k}" ${t.cost > st.chips ? 'disabled' : ''}>
+            <b>${t.name}</b><small>premio máximo ×${t.top}</small><span class="sc-cover"></span><em>${fichas(t.cost)} fichas</em>
+          </button>`).join('')}</div>
+        <p class="cs-foot">Gana más o menos 1 de cada 3 boletos. Cuanto más caro, mejor devuelve.</p></div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelectorAll('.sc-ticket').forEach(b => b.onclick = () => buyScratch(b.dataset.k));
+}
+function buyScratch(k) {
+    const t = SCRATCH[k];
+    const d = getInventoryData();
+    d.casino = d.casino || {};
+    const chips = Math.floor(d.casino.chips || 0);
+    if (!t || chips < t.cost || d.casino.ticket) return;
+    const mult = scratchDecide(t);
+    d.casino.chips = chips - t.cost;
+    d.casino.ticket = { k, mult, grid: scratchGrid(t, mult), at: Date.now() };
+    saveInventoryData(d);
+    sfx.play('flip');
+    renderScratchTicket(d.casino.ticket);
+}
+function renderScratchTicket(tk) {
+    const t = SCRATCH[tk.k];
+    shopScreen.innerHTML = `<div class="casino cs-scratch">${csHeader('casino', 'Casino', 'Rasca y gana')}
+        <div class="sc-wrap">
+          <div class="sc-card is-${tk.k}">
+            <div class="sc-card-head"><b>Boleto ${t.name}</b><span>${fichas(t.cost)} fichas</span></div>
+            <small>3 iguales = premio · rasca con el dedo o el ratón</small>
+            <div class="sc-area"><div class="sc-grid">${tk.grid.map(s => `<span class="sc-cell${tk.mult && s === SCR_SYM[tk.mult] ? ' is-win' : ''}">${s}</span>`).join('')}</div><canvas class="sc-foil"></canvas></div>
+            <div class="sc-res"></div>
+          </div>
+          <div class="sc-table"><span class="alley-kick" style="color:#8A6D2E">premios del boleto ${t.name.toLowerCase()}</span>
+            ${[...t.tab].reverse().map(([m]) => `<div><span>${SCR_SYM[m]} ${SCR_SYM[m]} ${SCR_SYM[m]}</span><b>×${m} · ${fichas(m * t.cost)}</b></div>`).join('')}
+          </div>
+        </div>
+        <div class="cs-bar"><button type="button" class="cs-btn is-ghost sc-all">Rascar todo</button></div></div>`;
+    bindAlleyBack(shopScreen);
+    const cv = shopScreen.querySelector('.sc-foil');
+    const area = shopScreen.querySelector('.sc-area');
+    const r = area.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    const gr = ctx.createLinearGradient(0, 0, r.width, r.height);
+    gr.addColorStop(0, '#C9CED6'); gr.addColorStop(.5, '#AEB4BB'); gr.addColorStop(1, '#C9CED6');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, r.width, r.height);
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    for (let x = -r.height; x < r.width; x += 12) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + r.height, r.height); ctx.lineTo(x + r.height + 5, r.height); ctx.lineTo(x + 5, 0); ctx.fill(); }
+    ctx.fillStyle = 'rgba(36,24,17,.55)'; ctx.font = '800 15px Archivo, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('RASCA AQUÍ', r.width / 2, r.height / 2 + 5);
+    ctx.globalCompositeOperation = 'destination-out';
+    let done = false, down = false, moves = 0, last = null;
+    const finish = () => {
+        if (done) return;
+        done = true;
+        cv.style.transition = 'opacity .4s'; cv.style.opacity = '0';
+        setTimeout(() => cv.remove(), 450);
+        settleScratch(tk);
+    };
+    const scr = e => {
+        if (done) return;
+        const b = cv.getBoundingClientRect();
+        const x = e.clientX - b.left, y = e.clientY - b.top;
+        ctx.lineWidth = 34; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(last ? last.x : x, last ? last.y : y); ctx.lineTo(x, y); ctx.stroke();
+        last = { x, y };
+        if (++moves % 12 === 0) {
+            const px = ctx.getImageData(0, 0, cv.width, cv.height).data;
+            let clear = 0, tot = 0;
+            for (let i = 3; i < px.length; i += 64) { tot++; if (px[i] < 40) clear++; }
+            if (clear / tot > 0.55) finish();
+        }
+    };
+    cv.addEventListener('pointerdown', e => { down = true; last = null; cv.setPointerCapture?.(e.pointerId); scr(e); });
+    cv.addEventListener('pointermove', e => { if (down) scr(e); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => cv.addEventListener(ev, () => { down = false; last = null; }));
+    shopScreen.querySelector('.sc-all').onclick = finish;
+}
+function settleScratch(tk) {
+    const d = getInventoryData();
+    if (!d.casino?.ticket || d.casino.ticket.at !== tk.at) return;   // ya cobrado
+    const t = SCRATCH[tk.k];
+    const won = tk.mult * t.cost;
+    d.casino.chips = Math.floor(d.casino.chips || 0) + won;
+    delete d.casino.ticket;
+    saveInventoryData(d);
+    const tag = shopScreen.querySelector('.cs-chips b'); if (tag) tag.textContent = fichas(d.casino.chips);
+    shopScreen.querySelectorAll('.sc-cell.is-win').forEach(c => c.classList.add('is-lit'));
+    const res = shopScreen.querySelector('.sc-res');
+    if (res) res.innerHTML = won ? `<b class="is-win">¡Premio! +${fichas(won)} fichas</b>` : '<b>Sin premio esta vez</b>';
+    sfx.play(won >= t.cost * 10 ? 'epic' : won ? 'rare' : 'flip');
+    const bar = shopScreen.querySelector('.cs-bar');
+    if (bar) {
+        bar.innerHTML = `<button type="button" class="cs-btn sc-again" ${d.casino.chips >= t.cost ? '' : 'disabled'}>Otro ${t.name} · ${fichas(t.cost)}</button><button type="button" class="cs-btn is-ghost sc-other">Elegir boleto</button>`;
+        bar.querySelector('.sc-again').onclick = () => buyScratch(tk.k);
+        bar.querySelector('.sc-other').onclick = () => renderScratch();
+    }
+}
+
 // La Trastienda de siempre, ahora con «← Callejón»; si estás en otra puerta del Callejón no se repinta encima
 var _renderShopReal = renderShop;
 renderShop = function () {
