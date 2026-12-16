@@ -1,8 +1,7 @@
 {
-  "version": "1.73.2",
+  "version": "1.73.3",
   "date": "2026-12-16",
   "notes": [
-    "¿Más o menos?: quitado el botón «Cambiar carta» (permitía buscar una carta favorable). Si sale una carta con la que no se puede jugar ni a más ni a menos, la mesa la cambia sola por otra al azar",
-    "Casa de empeños: el God Pack de la semana se empieza a preparar en cuanto entras al Callejón, así al abrir la puerta ya está o tarda mucho menos"
+    "Búsqueda mundial ordenada «Por colección»: ahora se ve en formato álbum (carpeta), con las cartas de cada colección juntas, de izquierda a derecha y página a página. En cuadrícula sigue saliendo el rótulo de cada colección"
   ]
 }

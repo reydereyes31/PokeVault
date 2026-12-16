@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.73.2';
+var APP_VERSION = '1.73.3';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -886,10 +886,9 @@ function renderAlbum() {
         }
 
         // En la carpeta las cartas van siempre en su sitio (por número) y se ven todas
-        // Búsqueda Mundial «por colección»: siempre en cuadrícula, con un rótulo por colección
-        const groupedGlobal = !!albumGlobal && albumSort === 'set';
-        if (groupedGlobal) document.getElementById('binder-wrap')?.remove();
-        const inBinder = albumMode === 'binder' && !groupedGlobal;
+        // Búsqueda Mundial «por colección»: en la carpeta se ordenan juntas por colección (de izquierda a derecha);
+        // en cuadrícula, además, con un rótulo por colección
+        const inBinder = albumMode === 'binder';
         let sortMode = albumSort;   // la carpeta también respeta el orden elegido
         // Las más valiosas van siempre de la más cara a la más barata (salvo que elijas otro orden)
         if (albumTop && sortMode === 'number') sortMode = 'price-desc';
@@ -4843,7 +4842,7 @@ function syncAlbumTabs() {
     Object.entries(map).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('is-active', activeAlbum === k));
     albumScreen.classList.remove('album-mode-shelf', 'album-mode-normal', 'album-mode-psa');
     albumScreen.classList.add(`album-mode-${activeAlbum}`);
-    albumScreen.classList.toggle('binder-on', activeAlbum === 'normal' && albumMode === 'binder' && !(albumGlobal && albumSort === 'set'));
+    albumScreen.classList.toggle('binder-on', activeAlbum === 'normal' && albumMode === 'binder');
     document.getElementById('btn-mode-binder')?.classList.toggle('is-active', albumMode === 'binder');
     document.getElementById('btn-mode-grid')?.classList.toggle('is-active', albumMode === 'grid');
     if (activeAlbum !== 'normal') document.getElementById('binder-wrap')?.remove();
