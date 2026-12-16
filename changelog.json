@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.83",
+    "date": "2026-12-17",
+    "notes": [
+      "2.0 · fase 3: el álbum es una carpeta de anillas sobre la mesa. Tapas de cuero verde, hojas de papel, fundas de plástico y anillas metálicas en el lomo; las cartas que te faltan salen como un hueco dibujado a lápiz con su número",
+      "Arriba, las pestañas son de cuaderno (Álbum, Estantería, Cámara de gradeos) y los filtros van en una tira de papel sujeta con un clip: casillas a boli (☑ Todas · Tengo · Me faltan · Repetidas), el orden en un post-it y el buscador como una línea para escribir",
+      "En cada carta: el precio es una etiqueta de papel, las repetidas llevan un papelito amarillo con «×3» y las protegidas un lacre rojo con candado",
+      "Al seleccionar cartas, la barra de abajo es un albarán de papel; «Vender» es el sello rojo y lo demás etiquetas de cartón",
+      "La Estantería muestra cada colección como un libro de cuero (con borde verde si la tienes completa) y la Cámara de gradeos tiene fondo de terciopelo"
+    ]
+  },
+  {
     "version": "1.82",
     "date": "2026-12-17",
     "notes": [

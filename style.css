@@ -6772,3 +6772,71 @@ body.pv-slim .economy-info { margin-left: auto; }
   body.pv-slim .hdr-home::after { content: 'Tienda'; }
   body.pv-slim .hdr-clock { font-size: 10px; padding: 3px 6px; margin-left: 6px; }
 }
+
+/* ══════════ 2.0 · Fase 3 · El álbum: carpeta de anillas sobre la mesa ══════════ */
+#album-screen { background: linear-gradient(rgba(20,12,6,.45), rgba(20,12,6,.6)), var(--tx-madera) !important; }
+/* Pestañas de cuaderno */
+#album-screen .alb-head { border-bottom: 0; margin-bottom: 18px; }
+#album-screen .alb-head .album-tab { border-radius: 8px 8px 0 0 !important; font: 700 19px var(--f-mano) !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--pv-ink) !important; box-shadow: 0 -2px 5px rgba(0,0,0,.25) !important; }
+#album-screen .alb-head .album-tab:nth-child(1) { background: linear-gradient(rgba(142,197,232,.85), rgba(142,197,232,.85)), var(--tx-papel) !important; }
+#album-screen .alb-head .album-tab:nth-child(2) { background: linear-gradient(rgba(233,196,106,.85), rgba(233,196,106,.85)), var(--tx-papel) !important; }
+#album-screen .alb-head .album-tab:nth-child(3) { background: linear-gradient(rgba(201,182,232,.9), rgba(201,182,232,.9)), var(--tx-papel) !important; }
+#album-screen .alb-head .album-tab:not(.is-active) { opacity: .72; }
+#album-screen .alb-head .album-tab svg { display: none; }
+/* La tira de filtros, sujeta con un clip */
+#album-screen .alb-tools-r { position: relative; gap: 14px; padding: 8px 16px 8px 40px; background: var(--tx-papel); color: var(--pv-ink); box-shadow: 0 6px 12px rgba(0,0,0,.4); transform: rotate(-.4deg); }
+#album-screen .alb-tools-r::before { content: ''; position: absolute; left: 12px; top: -14px; width: 14px; height: 40px; border: 3px solid #9aa3ae; border-radius: 8px; }
+#album-screen .alb-chip { padding: 2px 4px; border: 0; border-radius: 0; color: var(--pv-ink); font: 700 18px var(--f-mano); }
+#album-screen .alb-chip::before { content: '☐ '; }
+#album-screen .alb-chip.is-on { background: none; color: var(--pv-ink); }
+#album-screen .alb-chip.is-on::before { content: '☑ '; color: var(--pv-blue); }
+#album-screen .alb-chip:hover { color: var(--pv-blue); }
+#album-screen .alb-sort-l { border: 0; border-radius: 0; padding: 2px 10px; background: #F7E27A; color: var(--pv-ink); box-shadow: 0 2px 4px rgba(0,0,0,.25); transform: rotate(2deg); font: 700 15px var(--f-mano); }
+#album-screen .alb-sort-l span { font: 700 15px var(--f-mano); letter-spacing: 0; text-transform: none; color: var(--pv-ink); }
+#album-screen .alb-sort-l select { font: 700 15px var(--f-mano); color: var(--pv-ink); background: transparent; }
+#album-screen .alb-search { border: 0; border-bottom: 2px solid var(--pv-ink); border-radius: 0; color: var(--pv-ink); }
+#album-screen .alb-search input { font: 700 17px var(--f-mano); color: var(--pv-ink); }
+#album-screen .alb-search input::placeholder { color: #8a7556; }
+#album-screen .album-mode { color: var(--pv-ink) !important; }
+/* La carpeta: tapas de cuero, hojas de papel, fundas de plástico y anillas */
+.binder { background: var(--tx-cuero-verde); box-shadow: 0 20px 50px rgba(0,0,0,.55), inset 0 0 0 2px rgba(0,0,0,.35); }
+.binder.binder-open::before { width: 26px; margin-left: -13px; background:
+  radial-gradient(ellipse 12px 16px at 50% 50%, transparent 7px, #c5ccd4 8px 11px, transparent 12px) center 16% / 26px 34px no-repeat,
+  radial-gradient(ellipse 12px 16px at 50% 50%, transparent 7px, #c5ccd4 8px 11px, transparent 12px) center 50% / 26px 34px no-repeat,
+  radial-gradient(ellipse 12px 16px at 50% 50%, transparent 7px, #c5ccd4 8px 11px, transparent 12px) center 84% / 26px 34px no-repeat,
+  linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.05) 45%, rgba(0,0,0,.35)); }
+.binder-page { background: var(--tx-papel); box-shadow: inset 0 0 22px rgba(90,60,30,.25); }
+.binder-open .binder-page:first-child { box-shadow: inset -16px 0 22px -12px rgba(0,0,0,.35), inset 0 0 22px rgba(90,60,30,.2); }
+.binder-open .binder-page:last-child { box-shadow: inset 16px 0 22px -12px rgba(0,0,0,.35), inset 0 0 22px rgba(90,60,30,.2); }
+.binder-pocket { background: linear-gradient(160deg, rgba(255,255,255,.5), rgba(255,255,255,.12)); box-shadow: inset 0 0 0 1px rgba(120,100,70,.35), inset 0 1px 0 #fff; }
+.binder-num { color: #6b5534; font: 400 10px var(--f-maquina); }
+.binder-pocket .missing .album-card-img, .binder-pocket .missing { background: transparent !important; }
+.binder-pocket .album-card-slot.missing { border: 2px dashed #a8916a !important; border-radius: 6px; box-shadow: none !important; }
+.binder-pocket .missing .album-card-info p { color: #8a7556 !important; font: 700 20px var(--f-mano) !important; }
+.binder-page-num { font: 400 11px var(--f-maquina) !important; color: #6b5534 !important; }
+.binder-pocket .album-card-info p { background: var(--tx-papel) !important; color: var(--pv-ink) !important; font: 400 10px var(--f-maquina) !important; border-radius: 0 !important; clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); padding-left: 10px !important; box-shadow: 0 2px 3px rgba(0,0,0,.3); }
+.binder-pocket .card-count { border-radius: 0 !important; background: #F7E27A !important; color: var(--pv-ink) !important; font: 700 15px var(--f-mano) !important; transform: rotate(8deg); box-shadow: 0 2px 3px rgba(0,0,0,.35); }
+/* Protegida: lacre rojo con candado */
+.alb-lock { width: 24px !important; height: 24px !important; border-radius: 47% 53% 50% 48% / 52% 46% 54% 48% !important; background: radial-gradient(circle at 35% 30%, #e46b5d, #a5271c 55%, #6e130c) !important; color: #F6D26B !important; box-shadow: 0 2px 4px rgba(0,0,0,.5) !important; }
+.alb-lock svg { width: 11px; height: 11px; }
+/* Seleccionar: clip y albarán */
+.album-card-slot.multi-selected { outline: 3px solid var(--pv-red) !important; outline-offset: 2px; }
+.album-card-slot.multi-selected::after { content: ''; position: absolute; right: 8px; top: -14px; z-index: 6; width: 14px; height: 40px; border: 3px solid #9aa3ae; border-radius: 8px; pointer-events: none; }
+.alb-selbar .asb-in { background: var(--tx-papel) !important; border-radius: 0 !important; font-family: var(--f-maquina); box-shadow: 0 -2px 0 rgba(0,0,0,.05), 0 14px 30px rgba(0,0,0,.55) !important; }
+.alb-selbar .asb-in::before { content: 'ALBARÁN'; align-self: center; padding: 2px 8px; border: 2px double var(--pv-ink); font: 400 12px var(--f-maquina); letter-spacing: 2px; transform: rotate(-4deg); }
+.alb-selbar .asb-v, .alb-selbar .asb-keep { font-family: var(--f-maquina); color: #6b5534; }
+.alb-selbar .asb-psa, .alb-selbar .asb-x { border: 0 !important; background: var(--tx-carton) !important; color: var(--pv-ink) !important; font: 700 17px var(--f-mano) !important; text-transform: none !important; letter-spacing: 0 !important; box-shadow: 0 3px 6px rgba(0,0,0,.3); }
+.alb-selbar .asb-sell { border: 0 !important; background: var(--pv-red) !important; color: #FBF4E2 !important; font: 800 15px var(--f-libro) !important; text-transform: none !important; letter-spacing: 0 !important; box-shadow: 0 4px 0 #7a1f18, 0 6px 10px rgba(0,0,0,.35); }
+/* Estantería: cada colección es un libro */
+#album-screen .shelf-tile { background: var(--tx-cuero) !important; border: 0 !important; border-radius: 4px 10px 10px 4px !important; box-shadow: inset 10px 0 12px -6px rgba(0,0,0,.45), 0 10px 18px rgba(0,0,0,.45) !important; color: #F3E3B5 !important; }
+#album-screen .shelf-tile:nth-child(even) { background: var(--tx-cuero-verde) !important; }
+#album-screen .shelf-tile.is-complete { box-shadow: inset 10px 0 12px -6px rgba(0,0,0,.45), 0 0 0 3px #3FA36B, 0 10px 18px rgba(0,0,0,.45) !important; }
+#album-screen .shelf-name { font-family: var(--f-libro) !important; }
+#album-screen .shelf-meta, #album-screen .shelf-foot { font-family: var(--f-maquina) !important; }
+/* Cámara de gradeos: estuche de terciopelo */
+#album-screen.album-mode-psa .vitrine, #album-screen .vitrine { background: radial-gradient(ellipse at 50% 20%, rgba(255,255,255,.06), transparent 60%), #3a1f2b !important; }
+@media (max-width: 760px) {
+  #album-screen .alb-tools-r { padding-left: 30px; }
+  #album-screen .alb-chip { font-size: 16px; }
+}
+#album-screen .alb-head .album-tab.is-active { color: var(--pv-ink) !important; opacity: 1; padding-bottom: 14px !important; }
