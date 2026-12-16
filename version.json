@@ -1,7 +1,8 @@
 {
-  "version": "1.76",
+  "version": "1.76.1",
   "date": "2026-12-16",
   "notes": [
+    "Doble o nada: arreglado que al pulsar «¡Doble o nada!» saliera siempre «Los precios han cambiado» y no dejara jugar. Ahora los precios de tu carta y de los premios se consultan al preparar la mesa (sale «Consultando precios…» un momento) y solo se ofrecen premios que, con el precio al día, valen entre 1,8 y 2,2 veces tu carta. Al jugar se usa exactamente lo que ves en la mesa",
     "Nueva mesa en el Casino: Doble o nada. No se juega con fichas: apuestas una carta de tu álbum (de $1 o más). Antes de jugar ves el premio: una carta de la misma colección que vale entre 1,8 y 2,2 veces la tuya (si no hay ninguna, de otra colección)",
     "La probabilidad de ganar se ajusta al precio exacto del premio (ronda el 47 %): el juego devuelve siempre un 94 % de media. Con «↻ otro premio» puedes ver otra carta parecida",
     "Antes de jugar se actualizan los precios de las dos cartas; si han cambiado y el premio ya no encaja, la mesa te lo avisa y busca otro",

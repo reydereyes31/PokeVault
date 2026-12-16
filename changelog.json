@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.76.1",
+    "date": "2026-12-16",
+    "notes": [
+      "Doble o nada: arreglado que al pulsar «¡Doble o nada!» saliera siempre «Los precios han cambiado» y no dejara jugar. Ahora los precios de tu carta y de los premios se consultan al preparar la mesa (sale «Consultando precios…» un momento) y solo se ofrecen premios que, con el precio al día, valen entre 1,8 y 2,2 veces tu carta. Al jugar se usa exactamente lo que ves en la mesa"
+    ]
+  },
+  {
     "version": "1.76",
     "date": "2026-12-16",
     "notes": [
