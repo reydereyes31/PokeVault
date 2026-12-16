@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.74';
+var APP_VERSION = '1.75';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8892,6 +8892,7 @@ function showAlley(view = 'alley') {
     else if (view === 'pawn') renderPawn();
     else if (view === 'scratch') renderScratch();
     else if (view === 'roulette') renderRoulette();
+    else if (view === 'slots') renderSlots();
     else renderAlley();
     window.scrollTo({ top: 0 });
 }
@@ -8939,7 +8940,7 @@ var CASINO_TABLES = [
     { id: 'hilo', name: '¿Más o menos?', col: '#4FAE5A', on: true },
     { id: 'scratch', name: 'Rasca y gana', col: '#9AA3AE', on: true },
     { id: 'roulette', name: 'Ruleta de energías', col: '#E5533D', on: true },
-    { id: 'slots', name: 'Tragaperras', col: '#F2C33A', tag: 'pronto' },
+    { id: 'slots', name: 'Tragaperras', col: '#F2C33A', on: true },
     { id: 'bj', name: '21 en la mesa', col: '#3F8FD9', tag: 'pronto' },
     { id: 'double', name: 'Doble o nada', col: '#9B5BC4', tag: 'pronto' },
     { id: 'duel', name: 'Duelo de sobres', col: '#B8703A', tag: 'pronto' },
@@ -8968,6 +8969,7 @@ function renderCasino() {
             else if (b.dataset.table === 'hilo') showAlley('hilo');
             else if (b.dataset.table === 'scratch') showAlley('scratch');
             else if (b.dataset.table === 'roulette') showAlley('roulette');
+            else if (b.dataset.table === 'slots') showAlley('slots');
             else showToast(`🎲 ${CASINO_TABLES.find(t => t.id === b.dataset.table)?.name} llegará pronto`, 'info', 2200);
         };
     });
@@ -9166,8 +9168,7 @@ function renderCaja() {
 function casinoChips() { return casinoState().chips; }
 function casinoAdd(n) { const s = casinoState(); s.chips = Math.max(0, Math.floor(s.chips + n)); casinoSave(s); const t = shopScreen.querySelector('.cs-chips b'); if (t) t.textContent = fichas(s.chips); return s.chips; }
 function csHeader(back, kick, title) { return `<div class="cs-top">${alleyBack(back, back === 'casino' ? '← Casino' : back === 'scratch' ? '← Rasca y gana' : '← Callejón')}${chipsTag(casinoChips())}</div><div class="cs-head"><span class="alley-kick">${kick}</span><h2>${title}</h2></div>`; }
-function csBetPicker(host, bet, onChange) {
-    const vals = [10, 25, 100, 500];
+function csBetPicker(host, bet, onChange, vals = [10, 25, 100, 500]) {
     const draw = () => {
         const mine = casinoChips();
         host.innerHTML = `<div class="cs-bets">${vals.map(v => `<button type="button" class="cs-bet${v === bet ? ' is-on' : ''}" data-v="${v}" ${v > mine ? 'disabled' : ''}>${fichas(v)}</button>`).join('')}<label class="cs-bet-other${vals.includes(bet) ? '' : ' is-on'}"><span>Otra</span><input type="number" min="10" step="1" inputmode="numeric" value="${vals.includes(bet) ? '' : bet}" placeholder="…"></label></div>`;
@@ -9464,6 +9465,129 @@ function rlSpin() {
         if (window.innerWidth <= 760) r.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     setTimeout(done, 5200);
+}
+
+// ── 1.75 · Tragaperras de sobres ──
+// 3 rodillos, una línea (la del centro). Devuelve un 93,3 % de media contando el bote.
+// El bote es del jugador: cada tirada mete el 2 % de la apuesta. Con 100 o más te llevas el bote entero;
+// con menos, la parte que toca (apuesta ÷ 100), y el resto se queda. Tras vaciarse vuelve a 500.
+var SL_SYM = {
+    S: { g: '★', c: '#F2C33A', n: 'Estrella' }, G: { g: '▣', c: '#D9A93A', n: 'Sobre dorado' }, C: { g: '♛', c: '#9B5BC4', n: 'Cofre' },
+    P: { g: '⬤', c: '#E5533D', n: 'Pokébola' }, E: { g: '◆', c: '#3F8FD9', n: 'Energía' }, B: { g: '✕', c: '#9AA3AE', n: 'Nada' },
+};
+var SL_W = { S: 1, G: 1, C: 2, P: 3, E: 13, B: 3 };
+var SL_PAY = { G: 50, C: 20, P: 8, E: 4 };
+var SL_SEED = 500, SL_CUT = 0.02, SL_FULL = 100;
+var slBet = 25;
+var slBusy = false;
+var slLastRes = null;
+function slRand() { try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; } catch { return Math.random(); } }
+function slPick() { const tot = Object.values(SL_W).reduce((a, b) => a + b, 0); let r = slRand() * tot; for (const [k, w] of Object.entries(SL_W)) { r -= w; if (r < 0) return k; } return 'B'; }
+function slAny() { const k = Object.keys(SL_SYM); return k[Math.floor(Math.random() * k.length)]; }
+function slEval(l) {
+    const [a, b, c] = l;
+    if (a === b && b === c) return a === 'S' ? { jack: true, m: 0, why: '★★★ · ¡BOTE!' } : { m: SL_PAY[a], why: `${SL_SYM[a].g.repeat(3)} · ×${SL_PAY[a]}` };
+    if (l.filter(x => x === 'S').length === 2) return { m: 3, why: '★★ · ×3' };
+    if (a === 'E' && b === 'E') return { m: 1, why: '◆◆ · recuperas la apuesta' };
+    return { m: 0, why: '' };
+}
+function slBote() { const b = getInventoryData().casino?.bote; return typeof b === 'number' && b >= SL_SEED ? b : SL_SEED; }
+function slCell(k) { const s = SL_SYM[k]; return `<span class="sl-cell" style="color:${s.c}">${s.g}</span>`; }
+function slPaytable() {
+    const rows = [['★★★', 'S', 'BOTE', ''], ['▣▣▣', 'G', '×50', ''], ['♛♛♛', 'C', '×20', ''], ['⬤⬤⬤', 'P', '×8', ''], ['◆◆◆', 'E', '×4', ''], ['★★', 'S', '×3', 'dos cualesquiera'], ['◆◆', 'E', '×1', 'en los rodillos 1 y 2']];
+    return `<div class="sl-pay"><span class="sl-pay-k">Tabla de premios · en la línea del centro</span>
+        ${rows.map(([g, k, p, sub]) => `<div class="sl-pay-r"><span style="color:${SL_SYM[k].c}"><b>${g}</b>${sub ? `<small>${sub}</small>` : ''}</span><em>${p}</em></div>`).join('')}
+        <p>Cada tirada mete el 2 % de tu apuesta en el bote. Apostando ${SL_FULL} o más te llevas el bote entero; con menos, la parte que toca (con 10, el 10 %) y el resto se queda en el bote.</p></div>`;
+}
+function renderSlots() {
+    const st = casinoState();
+    const hist = getInventoryData().casino?.slHist || [];
+    const last = slLastRes || [['C', 'E', 'B'], ['P', 'B', 'S'], ['S', 'E', 'G']];
+    shopScreen.innerHTML = `<div class="casino cs-slots">${csHeader('casino', 'Casino', 'Tragaperras de sobres')}
+      <div class="sl-layout">
+        <div class="sl-left">
+          <div class="sl-machine">
+            <div class="sl-bote"><small>BOTE</small><b>${fichas(Math.floor(slBote()))}</b></div>
+            <div class="sl-reels">${last.map(col => `<div class="sl-reel"><div class="sl-strip">${col.map(slCell).join('')}</div></div>`).join('')}<i class="sl-line" aria-hidden="true"></i></div>
+            <div class="sl-msg" aria-live="polite"></div>
+            <button type="button" class="sl-lever" aria-label="Tirar de la palanca"><i></i></button>
+          </div>
+          <div class="sl-ctrl"><span class="cs-sub">Apuesta</span><div class="sl-betbox"></div>
+            <button type="button" class="cs-btn sl-spin">Tirar · ${fichas(slBet)}</button></div>
+        </div>
+        <div class="sl-right">
+          <details class="sl-paywrap" ${window.innerWidth > 760 ? 'open' : ''}><summary>Tabla de premios</summary>${slPaytable()}</details>
+          <div class="sl-hist"><span class="cs-sub">Últimas tiradas</span><div class="sl-hist-list">${hist.length ? hist.map(h => `<span><b>${h.r.split('').map(k => `<i style="color:${SL_SYM[k].c}">${SL_SYM[k].g}</i>`).join('')}</b>${h.w ? `<em>+${fichas(h.w)}</em>` : '<small>—</small>'}</span>`).join('') : '<small>aún no has tirado</small>'}</div></div>
+        </div>
+      </div></div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelector('[data-back]').onclick = () => { if (slBusy) return; showAlley('casino'); };
+    const spin = shopScreen.querySelector('.sl-spin');
+    const upd = b => { slBet = b; spin.textContent = `Tirar · ${fichas(b)}`; spin.disabled = slBusy || b < 10 || b > casinoChips(); };
+    csBetPicker(shopScreen.querySelector('.sl-betbox'), slBet, upd, [10, 25, 50, 100]);
+    upd(slBet);
+    spin.onclick = slSpin;
+    shopScreen.querySelector('.sl-lever').onclick = slSpin;
+}
+function slSpin() {
+    const bet = slBet;
+    if (slBusy || bet < 10 || bet > casinoChips()) { if (!slBusy && bet > casinoChips()) showToast('🪙 No tienes fichas para esa apuesta', 'info', 1800); return; }
+    slBusy = true;
+    const line = [slPick(), slPick(), slPick()];          // se decide al tirar, nunca antes
+    const res = slEval(line);
+    const d = getInventoryData();
+    let bote = slBote() + bet * SL_CUT;
+    let win = bet * res.m, jack = 0;
+    if (res.jack) {
+        jack = Math.floor(bote * Math.min(1, bet / SL_FULL));
+        bote -= jack; win += jack;
+        if (bote < SL_SEED) bote = SL_SEED;
+    }
+    const hist = [{ r: line.join(''), w: win }, ...(d.casino?.slHist || [])].slice(0, 8);
+    const s = casinoState();
+    // Se guarda todo antes de la animación: recargar a mitad no cambia el resultado
+    casinoSave({ chips: Math.max(0, s.chips - bet + win), bote: Math.round(bote * 100) / 100, slHist: hist });
+    const cols = line.map(k => [slAny(), k, slAny()]);
+    slLastRes = cols;
+    shopScreen.querySelectorAll('.sl-spin, .cs-bet, .cs-bet-other input').forEach(b => { b.disabled = true; });
+    shopScreen.querySelector('.sl-lever')?.classList.add('is-pulled');
+    const msg = shopScreen.querySelector('.sl-msg'); if (msg) { msg.textContent = ''; msg.className = 'sl-msg'; }
+    const ct = shopScreen.querySelector('.cs-chips b'); if (ct) ct.textContent = fichas(s.chips - bet);
+    const bt = shopScreen.querySelector('.sl-bote b'); if (bt) bt.textContent = fichas(Math.floor(slBote() + bet * SL_CUT));
+    const N = 18;
+    shopScreen.querySelectorAll('.sl-reel').forEach((r, i) => {
+        const strip = r.querySelector('.sl-strip');
+        const cur = [...strip.querySelectorAll('.sl-cell')].slice(0, 3).map(x => x.outerHTML).join('');
+        const filler = Array.from({ length: N + i * 5 }, () => slCell(slAny())).join('');
+        // la tira baja: arriba quedan los símbolos finales, abajo los que había
+        strip.innerHTML = cols[i].map(slCell).join('') + filler + cur;
+        const steps = N + i * 5 + 3;
+        strip.style.transition = 'none';
+        strip.style.transform = `translateY(calc(var(--cell) * -${steps}))`;
+        strip.getBoundingClientRect();
+        strip.style.transition = `transform ${1.1 + i * .35}s cubic-bezier(.25,.1,.2,1.06)`;
+        strip.style.transform = 'translateY(0)';
+    });
+    sfx.play('flip');
+    setTimeout(() => {
+        slBusy = false;
+        if (alleyView !== 'slots' || !shopScreen.querySelector('.cs-slots')) {
+            if (win) showToast(`🎰 Tragaperras: +${fichas(win)} fichas`, 'gold', 3000);
+            return;
+        }
+        renderSlots();
+        const m = shopScreen.querySelector('.sl-msg');
+        shopScreen.querySelectorAll('.sl-reel').forEach(r => r.querySelectorAll('.sl-cell')[1]?.classList.add(win ? 'is-win' : 'is-mid'));
+        if (res.jack) {
+            m.innerHTML = `<b>¡BOTE!</b> +${fichas(win)} fichas`; m.className = 'sl-msg is-jack';
+            shopScreen.querySelector('.sl-machine').classList.add('is-jack');
+            sfx.play('epic');
+            showToast(`🎰 ¡BOTE! +${fichas(win)} fichas${bet < SL_FULL ? ` (tu parte con ${fichas(bet)} de apuesta)` : ''}`, 'gold', 5000);
+        } else if (win) {
+            m.innerHTML = `${res.why} · <b>+${fichas(win)} fichas</b>`; m.className = 'sl-msg is-win';
+            sfx.play(res.m >= 20 ? 'epic' : 'rare');
+        } else { m.textContent = 'Sin premio'; m.className = 'sl-msg is-lose'; }
+    }, 1900);
 }
 
 // ── Rasca y gana ──

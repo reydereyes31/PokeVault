@@ -1,7 +1,11 @@
 {
-  "version": "1.74",
+  "version": "1.75",
   "date": "2026-12-16",
   "notes": [
+    "Nueva mesa en el Casino: la Tragaperras de sobres. Tres rodillos y una línea de premio (la del centro): ★★★ bote, ▣▣▣ ×50, ♛♛♛ ×20, ⬤⬤⬤ ×8, ◆◆◆ ×4, dos ★ ×3 y ◆◆ en los dos primeros rodillos te devuelve la apuesta",
+    "El bote es tuyo: cada tirada mete el 2 % de tu apuesta. Apostando 100 o más te llevas el bote entero; con menos, la parte que toca (con 10, el 10 %) y el resto se queda en el bote. Cuando se vacía vuelve a empezar en 500",
+    "La tirada se decide al tirar y se guarda al momento: recargar a mitad del giro no cambia nada. Se ven las últimas 8 tiradas y, en PC, también se puede tirar de la palanca",
+    "En móvil, «Tirar» y la apuesta quedan fijos abajo y la tabla de premios se despliega debajo de la máquina",
     "Nueva mesa en el Casino: la Ruleta de energías. 37 casillas: el 0 verde (de la casa) y del 1 al 36, repartidos en 9 energías (Fuego, Agua, Planta, Rayo, Psíquico, Lucha, Oscuro, Metal y Hada) de 4 números cada una",
     "Apuestas: número exacto ×36, energía ×9, docena ×3, par o impar ×2. Puedes poner varias fichas en varios sitios antes de girar; «Borrar» quita todo y «Repetir apuesta» pone la misma que la última tirada",
     "El número sale al pulsar «Girar» y se guarda al momento: recargar a mitad del giro no cambia nada. Se ven los últimos 12 números que han salido",

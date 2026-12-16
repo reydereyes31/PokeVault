@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.75",
+    "date": "2026-12-16",
+    "notes": [
+      "Nueva mesa en el Casino: la Tragaperras de sobres. Tres rodillos y una línea de premio (la del centro): ★★★ bote, ▣▣▣ ×50, ♛♛♛ ×20, ⬤⬤⬤ ×8, ◆◆◆ ×4, dos ★ ×3 y ◆◆ en los dos primeros rodillos te devuelve la apuesta",
+      "El bote es tuyo: cada tirada mete el 2 % de tu apuesta. Apostando 100 o más te llevas el bote entero; con menos, la parte que toca (con 10, el 10 %) y el resto se queda en el bote. Cuando se vacía vuelve a empezar en 500",
+      "La tirada se decide al tirar y se guarda al momento: recargar a mitad del giro no cambia nada. Se ven las últimas 8 tiradas y, en PC, también se puede tirar de la palanca",
+      "En móvil, «Tirar» y la apuesta quedan fijos abajo y la tabla de premios se despliega debajo de la máquina"
+    ]
+  },
+  {
     "version": "1.74",
     "date": "2026-12-16",
     "notes": [
