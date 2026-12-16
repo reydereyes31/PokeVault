@@ -50,7 +50,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.68';
+var APP_VERSION = '1.69';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1252,17 +1252,16 @@ function createPSASlot(card, slab, index) {
         // Solo se pueden elegir las que aún tienen intentos
         const isSelected = selectedRegradeIdxs.has(index);
         slot.style.position = 'relative';
-        // Los VG 10 (buscar Black Label) y el resto (regradeo normal) van en lotes separados
-        const kind = regradeLotKind();
-        const fits = !kind || isSelected || (kind === 'ten') === (slab.grade >= 10);
-        if (hasAttemptsLeft && !fits) slot.title = kind === 'ten' ? 'Este lote es para buscar Black Label: solo VG 10' : 'Los VG 10 van en un lote aparte, para buscar el Black Label';
+        // El Black Label (VG 10) solo se busca de uno en uno, desde la ficha del slab
+        const fits = slab.grade < 10;
+        if (hasAttemptsLeft && !fits) slot.title = 'Black Label: búscalo desde la ficha del slab (de uno en uno)';
         if (hasAttemptsLeft && fits) {
             slot.classList.add('is-pickable');
             if (isSelected) {
                 slot.classList.add('is-lot', 'is-regrade');
                 const tag = document.createElement('span');
                 tag.className = 'psa-lot-tag is-regrade';
-                tag.textContent = slab.grade >= 10 ? 'Black Label' : 'Regradeo';
+                tag.textContent = 'Regradeo';
                 slot.appendChild(tag);
             }
             slot.onclick = () => {
@@ -3788,7 +3787,7 @@ function renderPsaModes(visible) {
     document.getElementById('multi-regrade-toggle')?.remove();
     const data = getInventoryData();
     const slabs = data.psa_cards || [];
-    const regradable = visible.filter(canRegradeSlab).length;
+    const regradable = visible.filter(s => canRegradeSlab(s) && s.grade < 10).length;
     const mode = multiSelectMode === 'auction' || multiSelectMode === 'regrade' ? multiSelectMode : null;
     const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const HAMMER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m14 4 6 6M11 7l6 6M12.5 5.5l-4 4 6 6 4-4zM9.5 12.5 3 19"/><path d="M13 21h8"/></svg>';
@@ -3802,16 +3801,15 @@ function renderPsaModes(visible) {
             <button type="button" class="psa-strip-go" data-go="auction" ${n ? '' : 'disabled'}>Preparar el lote →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
     } else if (mode === 'regrade') {
         const n = selectedRegradeIdxs.size, cost = [...selectedRegradeIdxs].reduce((a, i) => a + regradeFee(data.psa_cards?.[i]), 0), ok = data.wallet >= cost;
-        const kind = regradeLotKind();
-        const t = !n ? 'Elige las losas que quieres regradear' : kind === 'ten' ? 'Buscando Black Label (solo VG 10):' : 'Regradeo normal (sin VG 10):';
+        const t = !n ? 'Elige al menos 2 slabs para regradear' : n < 2 ? 'Elige al menos 2 (para uno solo, usa su ficha):' : 'Regradeo de varios slabs:';
         strip = `<div class="psa-strip"><span class="psa-strip-t">${t}</span><span class="psa-strip-i">${n ? `${n} elegida${n !== 1 ? 's' : ''} · tarifa <b class="${ok ? '' : 'is-bad'}">${money(cost)}</b>` : `solo las que aún tienen intentos (${regradable}) · los VG 10 van en un lote aparte`}</span>
-            <button type="button" class="psa-strip-go" data-go="regrade" ${n && ok ? '' : 'disabled'}>Regradear ${n || ''} →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
+            <button type="button" class="psa-strip-go" data-go="regrade" ${n >= 2 && ok ? '' : 'disabled'}>Regradear ${n || ''} →</button><button type="button" class="psa-strip-x">Cancelar</button></div>`;
     }
     box.innerHTML = `
       <div class="psa-tabs" role="tablist">
         <button type="button" role="tab" class="psa-tab ${!mode ? 'is-on' : ''}" data-mode="">Ver vitrina</button>
         <button type="button" role="tab" class="psa-tab ${mode === 'auction' ? 'is-on' : ''}" data-mode="auction">${HAMMER}<span>Subastar varias</span></button>
-        <button type="button" role="tab" class="psa-tab ${mode === 'regrade' ? 'is-on' : ''}" data-mode="regrade" ${regradable || mode === 'regrade' ? '' : 'disabled'}>${RG}<span>Regradear varias</span><em>${regradable}</em></button>
+        <button type="button" role="tab" class="psa-tab ${mode === 'regrade' ? 'is-on' : ''}" data-mode="regrade" ${regradable >= 2 || mode === 'regrade' ? '' : 'disabled'}>${RG}<span>Regradear varias</span><em>${regradable}</em></button>
       </div>${strip}`;
     box.classList.toggle('has-strip', !!mode);
     box.querySelectorAll('.psa-tab').forEach(t => t.onclick = () => {
@@ -3840,11 +3838,12 @@ function regradeLotKind() {
     const sl = first === undefined ? null : getInventoryData().psa_cards?.[first];
     return sl ? (sl.grade >= 10 ? 'ten' : 'low') : null;
 }
-function executeMultiRegrade() {
+function executeMultiRegrade(given = null) {
     const data0 = getInventoryData();
-    const idxs = [...selectedRegradeIdxs].filter(i => canRegradeSlab(data0.psa_cards[i]));
-    if (!idxs.length) return;
-    const total = idxs.reduce((a, i) => a + regradeFee(data0.psa_cards[i]), 0);
+    const pickable = !!given;   // desde el resumen de la cinta: lista con casillas para quitar los que no quieras
+    let idxs = (given || [...selectedRegradeIdxs]).filter(i => canRegradeSlab(data0.psa_cards[i]) && data0.psa_cards[i].grade < 10);
+    if (idxs.length < 2) { showToast('El regradeo de varios necesita al menos 2 slabs', 'warning', 3000); return; }
+    let total = idxs.reduce((a, i) => a + regradeFee(data0.psa_cards[i]), 0);
     document.querySelector('.ship-overlay')?.remove();
     const ov = document.createElement('div');
     ov.className = 'ship-overlay';
@@ -3858,24 +3857,52 @@ function executeMultiRegrade() {
             <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Enviar a revisión</button></div>
         </div>`;
     const list = ov.querySelector('.ship-list');
-    idxs.slice(0, 8).forEach(i => {
-        const sl = data0.psa_cards[i];
-        const sp = document.createElement('span');
-        sp.textContent = `${sl.cardDetails?.name || ''} · VG ${sl.grade}`;
-        list.appendChild(sp);
-    });
-    if (idxs.length > 8) list.appendChild(Object.assign(document.createElement('span'), { textContent: `… y ${idxs.length - 8} más` }));
-    const allTens = idxs.every(i => data0.psa_cards[i].grade >= 10);
+    const chosen = new Set(idxs);
+    const refresh = () => {
+        const sel = idxs.filter(i => chosen.has(i));
+        total = sel.reduce((a, i) => a + regradeFee(data0.psa_cards[i]), 0);
+        ov.querySelector('.ship-row b').textContent = sel.length;
+        const big = ov.querySelector('.ship-row.big');
+        big.querySelector('span').textContent = `Tarifa (${sel.length} slab${sel.length !== 1 ? 's' : ''})`;
+        big.querySelector('b').textContent = `$${total.toFixed(2)}`;
+        const send = ov.querySelector('.ship-send');
+        send.disabled = sel.length < 2;
+        send.textContent = sel.length < 2 ? 'Mínimo 2 slabs' : 'Enviar a revisión';
+    };
+    if (pickable) {
+        list.classList.add('rg-pick');
+        idxs.forEach(i => {
+            const sl = data0.psa_cards[i];
+            const lb = document.createElement('label');
+            lb.className = 'rg-pick-row';
+            lb.innerHTML = `<input type="checkbox" checked><span></span><em>${3 - (sl.attempts || 1) === 1 ? 'queda 1' : `quedan ${3 - (sl.attempts || 1)}`} · $${regradeFee(sl).toFixed(2)}</em>`;
+            lb.querySelector('span').textContent = `${sl.cardDetails?.name || ''} · VG ${sl.grade}`;
+            lb.querySelector('input').onchange = e => { if (e.target.checked) chosen.add(i); else chosen.delete(i); refresh(); };
+            list.appendChild(lb);
+        });
+    } else {
+        idxs.slice(0, 8).forEach(i => {
+            const sl = data0.psa_cards[i];
+            const sp = document.createElement('span');
+            sp.textContent = `${sl.cardDetails?.name || ''} · VG ${sl.grade}`;
+            list.appendChild(sp);
+        });
+        if (idxs.length > 8) list.appendChild(Object.assign(document.createElement('span'), { textContent: `… y ${idxs.length - 8} más` }));
+    }
+    const allTens = false;
     if (allTens) ov.querySelector('.ship-block').innerHTML = `<div class="ship-row"><span>Si sale Black Label</span><b>×${BLACK_MULT} · 1 de cada 50.000</b></div><div class="ship-row"><span>Si no</span><b>siguen en VG 10</b></div><div class="ship-row"><span>Intentos</span><b>se gasta 1 por slab</b></div>`;
     ov.querySelector('.ship-actions').before(gradeOddsBox(allTens ? 'regrade10' : 'regrade'));
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
     ov.querySelector('.ship-cancel').onclick = () => ov.remove();
     ov.querySelector('.ship-send').onclick = () => {
+        const sel = idxs.filter(i => chosen.has(i));
+        if (sel.length < 2) return;
         if (getInventoryData().wallet < total) { showToast(`Saldo insuficiente — necesitas $${total.toFixed(2)}`, 'warning', 3000); return; }
         ov.remove();
-        runMultiRegrade(idxs);
+        runMultiRegrade(sel);
     };
+    if (pickable) refresh();
 }
 
 function runMultiRegrade(idxs) {
@@ -3909,7 +3936,8 @@ function runMultiRegrade(idxs) {
             price: slab.basePrice,
             valueBefore: slab.basePrice * psaMult(oldGrade),
             improved,
-            attemptsLeft: 3 - slab.attempts
+            attemptsLeft: 3 - slab.attempts,
+            cert: slab.certNumber
         });
     });
 
@@ -6301,14 +6329,14 @@ async function openAllBox(id) {
     }
     const b = getBox(id);
     if (!b) return;
-    if (animate) await runBoxCalendar(b, revealIdx);
+    if (animate) await runBoxCalendar(b, revealIdx, newIds);
     const b2 = getBox(id);
-    if (b2) renderBoxView(b2, { newCount: animate ? newIds.size : null });
+    if (b2) renderBoxView(b2, { newCount: animate ? newIds.size : null, newIds: animate ? newIds : null });
 }
 
 // ── «Abrir todos»: calendario de 36 casillas que se destapan una a una ──
 var BOX_JOYA = 20, BOX_GOOD = 5;
-function runBoxCalendar(box, revealIdx) {
+function runBoxCalendar(box, revealIdx, newIds = null) {
     return new Promise(resolve => {
         if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
         flipNextCard = null;
@@ -6343,6 +6371,7 @@ function runBoxCalendar(box, revealIdx) {
             const info = mkEl('span', 'bxc-info');
             info.append(mkEl('small', null, `Nº ${i + 1}`), mkEl('b', null, p.best?.name || ''), mkEl('em', null, money2(v)));
             t.append(img, info);
+            if (newIds && p.best?.id && newIds.has(p.best.id)) t.appendChild(mkEl('span', 'mo-new bxc-new', 'Nueva'));
             if (v >= BOX_JOYA) t.appendChild(mkEl('span', 'bxc-stamp', p.god ? 'God pack' : 'Joya'));
         };
         // Los sobres que ya estaban abiertos se ven destapados desde el principio
@@ -6454,6 +6483,7 @@ function renderBoxTicket(box, opts = {}) {
             const img = mkEl('span', 'bxt-img');
             if (b.img) img.style.backgroundImage = `url('${b.img}')`;
             c.append(img, mkEl('small', null, b.name), mkEl('b', null, money2(b.price)));
+            if (opts.newIds && opts.newIds.has(b.id)) c.appendChild(mkEl('span', 'mo-new', 'Nueva'));
             // Zoom como en el álbum (con su ficha de papel: vender, VG…)
             c.onclick = () => {
                 known = known || slabCardIndex();
@@ -7002,14 +7032,19 @@ function showConveyor(results, opts = {}) {
         const avg = results.reduce((a, r) => a + r.grade, 0) / results.length;
         Object.keys(counts).forEach(k => { counts[k] = 0; });
         results.forEach(r => bump(r.grade));
+        // Los de esta tanda que se pueden volver a mandar (no 10, no Black Label, con regradeos)
+        const certs = new Set(results.map(r => r.cert ?? r.slab?.certNumber).filter(Boolean));
+        const againIdxs = [];
+        (getInventoryData().psa_cards || []).forEach((sl, i) => { if (sl && certs.has(sl.certNumber) && sl.grade < 10 && canRegradeSlab(sl)) againIdxs.push(i); });
         const sum = ov.querySelector('.belt-summary');
         sum.innerHTML = `
             <div class="belt-grid"></div>
             <div class="belt-foot">
                 <span>Nota media <b>${avg.toFixed(1)}</b></span>
                 <span>Valor <b>$${before.toFixed(2)}</b> → <b class="up">$${after.toFixed(2)}</b></span>
-                <div class="belt-actions"><button type="button" class="belt-vault">Ver en la Cámara</button><button type="button" class="belt-close">Cerrar</button></div>
+                <div class="belt-actions">${againIdxs.length >= 2 ? `<button type="button" class="belt-again">↻ Regradear otra vez · ${againIdxs.length} slabs · $${againIdxs.reduce((a, i) => a + regradeFee(getInventoryData().psa_cards[i]), 0).toFixed(2)}</button>` : ''}<button type="button" class="belt-vault">Ver en la Cámara</button><button type="button" class="belt-close">Cerrar</button></div>
             </div>`;
+        sum.querySelector('.belt-again')?.addEventListener('click', () => { ov.remove(); executeMultiRegrade(againIdxs); });
         const grid = sum.querySelector('.belt-grid');
         sorted.forEach(r => grid.appendChild(slabEl(r, false)));
         ov.querySelector('.belt-stage').hidden = true;
@@ -7889,7 +7924,8 @@ function renderMultiOpen(packs, ctx) {
         const c = el('button', `mo-card ${cls} t-${tierOf(it.price)}`);
         c.type = 'button';
         c.style.backgroundImage = `url('${it.card.images?.small || ''}')`;
-        c.setAttribute('aria-label', `${it.card.name}, ${money(it.price)}`);
+        c.setAttribute('aria-label', `${it.card.name}, ${money(it.price)}${it.isNew ? ', nueva' : ''}`);
+        if (it.isNew) c.appendChild(el('span', 'mo-new', 'Nueva'));
         // Mientras se abren los sobres no se puede ampliar; en el resumen sí, con su ficha
         (it._els = it._els || []).push(c);
         if (it.gone) goneStamp(c, it.gone);

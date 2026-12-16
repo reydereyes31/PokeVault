@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.69",
+    "date": "2026-12-16",
+    "notes": [
+      "Al abrir 5 o 10 sobres y en la caja, las cartas nuevas para tu colección llevan la etiqueta «Nueva» siempre que se vea su imagen: mientras se abren, en el resumen, en el calendario de «Abrir todos» y en el ticket de la caja",
+      "«Regradear varias» pide como mínimo 2 slabs: para uno solo se usa su ficha, con la animación del laboratorio",
+      "Buscar el Black Label solo se puede hacer de uno en uno, desde la ficha de cada VG 10 (ya no entra en «Regradear varias»)",
+      "Al terminar una cinta de gradeo o de regradeo, si quedan 2 o más slabs de esa tanda que se pueden regradear (no 10 y con intentos), aparece «Regradear otra vez». Abre el albarán con todos marcados para quitar los que no quieras"
+    ]
+  },
+  {
     "version": "1.68",
     "date": "2026-12-16",
     "notes": [

@@ -1,7 +1,11 @@
 {
-  "version": "1.68",
+  "version": "1.69",
   "date": "2026-12-16",
   "notes": [
+    "Al abrir 5 o 10 sobres y en la caja, las cartas nuevas para tu colección llevan la etiqueta «Nueva» siempre que se vea su imagen: mientras se abren, en el resumen, en el calendario de «Abrir todos» y en el ticket de la caja",
+    "«Regradear varias» pide como mínimo 2 slabs: para uno solo se usa su ficha, con la animación del laboratorio",
+    "Buscar el Black Label solo se puede hacer de uno en uno, desde la ficha de cada VG 10 (ya no entra en «Regradear varias»)",
+    "Al terminar una cinta de gradeo o de regradeo, si quedan 2 o más slabs de esa tanda que se pueden regradear (no 10 y con intentos), aparece «Regradear otra vez». Abre el albarán con todos marcados para quitar los que no quieras",
     "Proteger colección: un interruptor en el álbum de cada colección bloquea una copia de cada carta que tengas, y mientras esté encendido cada carta nueva de esa colección se bloquea sola al salir. Las que solo tienes en VaultGrade no se tocan",
     "Venta rápida en el resumen de 1, 5 y 10 sobres y en el ticket de la caja: vende al precio de mercado las cartas que sigan siendo tuyas (no cuenta las ya vendidas, las gradeadas ni las bloqueadas). Por defecto te quedas con las que no tenías",
     "Vender repetidas de todo el álbum: te quedas siempre con 1 de cada carta, las bloqueadas no se venden y solo entran las que valgan menos del tope que elijas (por defecto $5)",

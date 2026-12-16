@@ -5921,3 +5921,17 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .mo-actions { flex-wrap: wrap; }
 .mo-actions .mo-qs { flex: 1 1 100%; }
 .bxt-qs { width: 100%; }
+
+/* 1.69 · «Nueva» en las cartas con imagen de 5/10 sobres y de la caja */
+.mo-card, .bxt-card, .bxc-tile { position: relative; }
+.mo-new { position: absolute; left: -4px; top: 6px; z-index: 4; padding: 2px 6px 2px 9px; background: #E8C766; color: #241811; font: 800 9px/1.2 Archivo, sans-serif; letter-spacing: .08em; text-transform: uppercase; clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%); box-shadow: 0 2px 4px rgba(0,0,0,.4); pointer-events: none; }
+.mo-mini-c .mo-new { font-size: 7px; padding: 1px 4px 1px 5px; top: 3px; left: -2px; }
+.bxc-tile .mo-new { top: 4px; left: 4px; }
+
+/* 1.69 · Regradear otra vez desde la cinta: lista con casillas */
+.ship-list.rg-pick { max-height: 240px; gap: 0; }
+.rg-pick-row { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px dashed #D8C59A; cursor: pointer; font: 600 13px Archivo, sans-serif; }
+.rg-pick-row input { accent-color: #2E7D32; }
+.rg-pick-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-pick-row em { font-style: normal; font-size: 11.5px; color: #8A6D2E; white-space: nowrap; }
+.belt-again { background: #E8C766 !important; color: #241811 !important; }
