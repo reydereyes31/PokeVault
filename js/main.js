@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.77';
+var APP_VERSION = '1.80';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -537,6 +537,8 @@ function setActiveNav(id) {
     document.body.classList.toggle('on-counter', id === 'nav-counter');
     // Cualquier otra pantalla oculta la Tienda
     if (id !== 'nav-store') { const st = document.getElementById('store-screen'); if (st) st.style.display = 'none'; }
+    if (id !== 'nav-home') { const hm = document.getElementById('home-screen'); if (hm) hm.style.display = 'none'; }
+    document.body.classList.toggle('on-home', id === 'nav-home');
 }
 const isStoreVisible = () => document.getElementById('store-screen')?.style.display === 'block';
 function showCounter() {
@@ -4080,6 +4082,7 @@ async function startApp() {
     let tourDone = false;
     try { tourDone = !!localStorage.getItem(TOUR_KEY); } catch (e) {}
     if (!tourDone) setTimeout(startTour, 700);
+    else if (isStoreVisible() && !packSessionActive) showHome();
 
     // Restaurar el último set usado si existe
     const lastSet = localStorage.getItem('pokesim_last_set');
@@ -4089,7 +4092,7 @@ async function startApp() {
         if (opt) {
             setSelector.value = lastSet;
             // Lanzar initSet para cargar los datos
-            setTimeout(() => initSet(), 100);
+            setTimeout(() => initSet().then(() => { if (tourDone && !packSessionActive && !packOpenInProgress && (homeVisible() || document.body.classList.contains('on-counter'))) showHome(); }), 100);
         }
     }
 }
@@ -5008,14 +5011,14 @@ function renderSelBar() {
         <div class="asb-acts">
             <button type="button" class="asb-psa" ${n ? '' : 'disabled'}>${PSA}<span>Enviar a VaultGrade${n ? ` · $${[...selectedCardIds].reduce((a, id) => a + gradeFeeId(id), 0).toFixed(2)}` : ''}</span></button>
             <button type="button" class="asb-sell" ${copies ? '' : 'disabled'}>${TAG}<span>Vender${copies ? ` · $${sellTotal.toFixed(2)}` : ''}</span></button>
-            <button type="button" class="asb-chips" ${copies && Math.floor(sellTotal) > 0 ? '' : 'disabled'}><span>🪙 Cambiar por fichas${copies ? ` · ${Math.floor(sellTotal)}` : ''}</span></button>
+            ${CASINO_ON ? '' : '<!--'}<button type="button" class="asb-chips" ${copies && Math.floor(sellTotal) > 0 ? '' : 'disabled'}><span>🪙 Cambiar por fichas${copies ? ` · ${Math.floor(sellTotal)}` : ''}</span></button>${CASINO_ON ? '' : '-->'}
             <button type="button" class="asb-x">✕ cancelar</button>
         </div></div>`;
     bar.querySelector('.asb-keep input').onchange = e => { sellKeepOne = e.target.checked; renderSelBar(); };
     bar.querySelector('.asb-x').onclick = () => { multiSelectMode = null; selectedCardIds.clear(); renderAlbum(); };
     bar.querySelector('.asb-psa').onclick = () => executeMultiGrade();
     bar.querySelector('.asb-sell').onclick = () => { selectedSellIds = new Set(selectedCardIds); executeMultiSell(); };
-    bar.querySelector('.asb-chips').onclick = () => exchangeSelectedForChips();
+    const chipsBtn = bar.querySelector('.asb-chips'); if (chipsBtn) chipsBtn.onclick = () => exchangeSelectedForChips();
 }
 document.getElementById('alb-select-btn')?.addEventListener('click', () => {
     multiSelectMode = multiSelectMode === 'pick' ? null : 'pick';
@@ -8840,9 +8843,201 @@ clientsBtn.innerHTML = 'Ventanilla <span class="cl-badge" hidden>0</span>';
 clientsBtn.addEventListener('click', () => showClients());
 (document.getElementById('nav-counter') || viewAlbumBtn).insertAdjacentElement('afterend', clientsBtn);
 
+// ══════════ 2.0 · Fase 1 · «Tu tienda»: la pantalla principal ══════════
+// La tienda vista de frente: corcho con los clientes, vitrina con tus joyas, puerta con el reloj
+// y el mostrador (cuentas, tapete para abrir, tu colección, VaultGrade y logros).
+// De momento cada objeto lleva a las pantallas de siempre; se irán cambiando por fases.
+const homeBtn = document.createElement('button');
+homeBtn.id = 'nav-home';
+homeBtn.className = 'nav-link';
+homeBtn.type = 'button';
+homeBtn.textContent = 'Tu tienda';
+homeBtn.addEventListener('click', () => showHome());
+document.querySelector('.hdr-nav')?.prepend(homeBtn);
+
+// ── Reloj de la tienda (Fase 0) ──
+// Mientras juegas: 1 minuto real = 10 minutos de tienda (abre a las 8:00, cierra a las 21:00).
+// Si te vas un rato largo, al volver cuenta como una noche: empieza el día siguiente a las 8:00.
+var SC_OPEN = 8 * 60, SC_CLOSE = 21 * 60, SC_RATE = 10, SC_AWAY = 30 * 60000;
+function scGet() {
+    const d = getInventoryData();
+    const s = d.shopclock || { day: 1, min: SC_OPEN, seen: Date.now() };
+    return s;
+}
+function scPut(s) { const d = getInventoryData(); d.shopclock = s; saveInventoryData(d); }
+function scTick() {
+    const s = scGet(), now = Date.now();
+    const gap = now - (s.seen || now);
+    if (gap > SC_AWAY) { s.day += 1; s.min = SC_OPEN; s.night = true; }   // has estado fuera: una noche
+    else if (document.visibilityState !== 'hidden' && s.min < SC_CLOSE) s.min = Math.min(SC_CLOSE, s.min + gap / 60000 * SC_RATE);
+    s.seen = now;
+    scPut(s);
+    return s;
+}
+function scNextDay() { const s = scGet(); s.day += 1; s.min = SC_OPEN; s.seen = Date.now(); scPut(s); return s; }
+function scHHMM(min) { const m = Math.floor(min); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+function scOpen(s) { return s.min < SC_CLOSE; }
+setInterval(() => { scTick(); if (homeVisible()) updateHomeClock(); }, 6000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { scTick(); if (homeVisible()) renderHome(); } });
+
+function homeScreenEl() {
+    let el = document.getElementById('home-screen');
+    if (!el) {
+        el = document.createElement('section');
+        el.id = 'home-screen';
+        el.style.display = 'none';
+        (document.getElementById('pack-container') || document.body).insertAdjacentElement('beforebegin', el);
+    }
+    return el;
+}
+function homeVisible() { const el = document.getElementById('home-screen'); return !!el && el.style.display === 'block'; }
+function showHome() {
+    setActiveNav('nav-home');
+    packContainer.style.display = 'none';
+    albumScreen.style.display = 'none';
+    shopScreen.style.display = 'none';
+    try { clientsScreen.style.display = 'none'; } catch (_) {}
+    homeScreenEl().style.display = 'block';
+    scTick();
+    renderHome();
+    window.scrollTo({ top: 0 });
+}
+function updateHomeClock() {
+    const s = scGet(), el = document.querySelector('.hm-clock');
+    if (!el) return;
+    el.querySelector('.hm-clock-t').textContent = scHHMM(s.min);
+    el.querySelector('.hm-clock-k').textContent = `DÍA ${s.day} · ${scOpen(s) ? 'ABIERTO' : 'CERRADO'}`;
+    el.querySelector('.hm-clock-s').textContent = scOpen(s) ? 'cierra a las 21:00' : 'abre mañana a las 8:00';
+    const h = (s.min / 60) % 12, m = s.min % 60;
+    el.querySelector('.hm-hand-h').style.transform = `rotate(${h * 30 + m * 0.5}deg)`;
+    el.querySelector('.hm-hand-m').style.transform = `rotate(${m * 6}deg)`;
+    el.classList.toggle('is-closed', !scOpen(s));
+}
+function homeSlabs(n) {
+    const idx = slabCardIndex();
+    return (getInventoryData().psa_cards || []).map(s => {
+        const ref = slabCardRef(s, idx);
+        const img = ref?.images?.small || s.cardDetails?.images?.small || '';
+        return { s, img, name: s.cardDetails?.name || ref?.name || '', val: (s.basePrice || 0) * slabMult(s) };
+    }).filter(x => x.img).sort((a, b) => b.val - a.val).slice(0, n);
+}
+function homeTopCards(n) {
+    const idx = slabCardIndex();
+    return Object.entries(getInventoryData().owned_cards || {}).map(([id, it]) => ({ c: idx.get(id), p: it.lastPrice || 0 }))
+        .filter(x => x.c?.images?.small).sort((a, b) => b.p - a.p).slice(0, n);
+}
+function homeSlabHtml(x) {
+    const bl = x.s.black && x.s.grade >= 10;
+    return `<button type="button" class="hm-slab${bl ? ' is-black' : ''}" title="${escapeHtml(x.name)} · VG ${x.s.grade}${bl ? ' Black Label' : ''} · ${money2(x.val)}"><span class="hm-slab-lab"><i>VG</i><b>${x.s.grade}</b></span><span class="hm-slab-img" style="background-image:url('${x.img}')"></span><em class="hm-tag">${money2(x.val)}</em></button>`;
+}
+function renderHome() {
+    const el = homeScreenEl();
+    const s = scGet();
+    const d = getInventoryData();
+    const st = clLoad();
+    const now = Date.now();
+    const clients = (st.list || []).filter(c => c.expiresAt > now).sort((a, b) => a.expiresAt - b.expiresAt);
+    const slabs = homeSlabs(5);
+    const tops = homeTopCards(5);
+    const owned = Object.values(d.owned_cards || {}).reduce((a, it) => a + (it.quantity || 0), 0);
+    const sets = new Set(Object.keys(d.owned_cards || {}).map(id => setOfCardId(id))).size;
+    const nSlabs = (d.psa_cards || []).length;
+    const setName = currentSetInfo?.name || '';
+    const ready = !!currentSetData && !!setSelector.value;
+    const hasBox = ready && currentSetInfo && boxAvailable(currentSetInfo);
+    const first = clients[0];
+    const tilts = [-4, 3, -2, 4];
+    const pins = ['#C0392B', '#2A5DA8', '#3AA65E', '#C79A2E'];
+    el.innerHTML = `
+    <div class="hm">
+      <div class="hm-sign"><b>POKEVAULT</b><small>la tienda de cartas · día ${s.day}</small></div>
+      <div class="hm-wall">
+        <section class="hm-cork" aria-label="Clientes y encargos">
+          <h3>Clientes y encargos</h3>
+          <div class="hm-notes">
+            ${clients.slice(0, 4).map((c, i) => `
+              <button type="button" class="hm-note" data-id="${escapeHtml(c.id)}" style="--r:${tilts[i]}deg">
+                <i class="hm-pin" style="--c:${pins[i]}"></i>
+                <span class="hm-pola">${c.look ? `<img src="${escapeHtml(c.look)}" alt="">` : '<span class="hm-pola-ph">?</span>'}<small>${escapeHtml(c.name)}</small></span>
+                <span class="hm-post${c.kind === 'vende' ? ' is-blue' : ''}"><b>${c.kind === 'compra' ? 'Busca' : 'Vende'} ${escapeHtml(c.card.name)}</b><span>${c.kind === 'compra' ? 'te paga' : 'pide'} ~${money2(c.kind === 'compra' ? c.market * (1 + (c.pct || 0)) : c.market * (c.multi || 1))} · se va en ${clFmt(c.expiresAt - now)}</span></span>
+              </button>`).join('') || `<div class="hm-post hm-empty"><b>Hoy no hay nadie esperando.</b><span>Los clientes van llegando solos; vuelve en un rato.</span></div>`}
+          </div>
+          ${clients.length > 4 ? `<span class="hm-more">+${clients.length - 4} más en la Ventanilla</span>` : ''}
+        </section>
+        <section class="hm-case" aria-label="Vitrina">
+          <div class="hm-shelf">${slabs.length ? slabs.map(homeSlabHtml).join('') : '<span class="hm-hole">aquí irán<br>tus slabs</span>'}</div>
+          <div class="hm-shelf hm-shelf-cards">${tops.map(x => `<button type="button" class="hm-raw" title="${escapeHtml(x.c.name)} · ${money2(x.p)}"><span style="background-image:url('${x.c.images.small}')"></span><em class="hm-tag">${money2(x.p)}</em></button>`).join('') || '<span class="hm-hole">aquí irán<br>tus mejores cartas</span>'}</div>
+          <span class="hm-hang">Vitrina<small>tus joyas · ${nSlabs} slabs</small></span>
+        </section>
+        <section class="hm-doorwrap" aria-label="La puerta">
+          <div class="hm-clock">
+            <span class="hm-face"><i class="hm-hand-h"></i><i class="hm-hand-m"></i></span>
+            <span><span class="hm-clock-k"></span><b class="hm-clock-t"></b><small class="hm-clock-s"></small></span>
+          </div>
+          <button type="button" class="hm-door">
+            <span class="hm-glass"><span class="hm-openSign">${scOpen(s) ? 'ABIERTO' : 'CERRADO'}</span>${first?.look ? `<img src="${escapeHtml(first.look)}" alt="">` : ''}</span>
+            ${first ? `<span class="hm-bubble">«${first.kind === 'compra' ? `¿Tienes ${escapeHtml(first.card.name)}?` : `Te vendo ${escapeHtml(first.card.name)}.`}»</span>` : ''}
+          </button>
+          <span class="hm-hang">La puerta<small>${clients.length ? `${clients.length} ${clients.length === 1 ? 'cliente' : 'clientes'}` : 'sin clientes'}</small></span>
+          <button type="button" class="hm-nextday">🌙 ${scOpen(s) ? 'cerrar y pasar' : 'pasar'} al día ${s.day + 1}</button>
+        </section>
+      </div>
+      <div class="hm-wallnav" role="tablist" aria-label="La pared">${['Corcho', 'Vitrina', 'Puerta'].map((t, i) => `<button type="button" data-i="${i}"${i === 0 ? ' class="is-on"' : ''}>${t}${i === 2 && clients.length ? ` (${clients.length})` : i === 0 && clients.length ? ` (${clients.length})` : ''}</button>`).join('')}<small>desliza la pared ⇆</small></div>
+      <div class="hm-counter">
+        <button type="button" class="hm-ledger">
+          <span class="hm-k">Libro de cuentas</span>
+          <b>${money2(d.wallet || 0)}</b>
+          <small>en caja · día ${s.day}</small>
+        </button>
+        <div class="hm-mat">
+          <button type="button" class="hm-pack${ready ? '' : ' is-empty'}" title="Cambiar de sobre"></button>
+          <div class="hm-mat-r">
+            <b class="hm-mat-t">${ready ? `${escapeHtml(cleanSetName(setName))} · ${money2(currentPackPrice)}` : 'Elige qué sobres abrir'}</b>
+            <div class="hm-open">
+              ${ready ? `<button type="button" class="pv-ticket is-gold" data-n="1">Abrir 1</button><button type="button" class="pv-ticket" data-n="5">×5</button><button type="button" class="pv-ticket" data-n="10">×10</button>${hasBox ? '<button type="button" class="pv-ticket" data-box="1">Caja</button>' : ''}` : '<button type="button" class="pv-ticket is-gold hm-pick">Ir a la Tienda de sobres</button>'}
+            </div>
+            <button type="button" class="hm-change">↻ cambiar de sobre</button>
+          </div>
+        </div>
+        <button type="button" class="hm-book"><span class="hm-k">Mi colección</span><small>${owned.toLocaleString('es-ES')} cartas · ${sets} colecciones</small></button>
+        <button type="button" class="hm-vg"><span class="hm-k">VaultGrade</span><small>${nSlabs} slabs · gradear</small><i></i></button>
+        <button type="button" class="hm-frame"><span>Logros</span></button>
+      </div>
+    </div>`;
+    updateHomeClock();
+    // Móvil: la pared se desliza; los botones de abajo llevan a cada parte
+    const wall = el.querySelector('.hm-wall'), wn = el.querySelectorAll('.hm-wallnav button');
+    wn.forEach(b => b.onclick = () => { const sec = wall.children[+b.dataset.i]; wall.scrollTo({ left: sec.offsetLeft - (wall.clientWidth - sec.clientWidth) / 2, behavior: 'smooth' }); });
+    wall.addEventListener('scroll', () => { const i = Math.round(wall.scrollLeft / Math.max(1, wall.scrollWidth - wall.clientWidth) * 2); wn.forEach((b, k) => b.classList.toggle('is-on', k === i)); }, { passive: true });
+    // Portada del sobre de la colección elegida
+    const pk = el.querySelector('.hm-pack');
+    if (ready) addPackArt(pk, setSelector.value);
+    // Acciones
+    el.querySelectorAll('.hm-note').forEach(b => b.onclick = () => showClients('ventanilla', b.dataset.id));
+    el.querySelector('.hm-door').onclick = () => showClients();
+    el.querySelector('.hm-more')?.addEventListener('click', () => showClients());
+    el.querySelector('.hm-case').onclick = () => { activeAlbum = nSlabs ? 'psa' : 'normal'; viewAlbumBtn.click(); };
+    el.querySelector('.hm-book').onclick = () => { activeAlbum = 'normal'; viewAlbumBtn.click(); };
+    el.querySelector('.hm-vg').onclick = () => { activeAlbum = 'psa'; viewAlbumBtn.click(); };
+    el.querySelector('.hm-frame').onclick = () => openLogros();
+    el.querySelector('.hm-ledger').onclick = () => document.getElementById('settings-btn')?.click();
+    el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => showStore(null));
+    el.querySelectorAll('.hm-open [data-n]').forEach(b => b.onclick = () => doOpenPacks(+b.dataset.n));
+    el.querySelector('.hm-open [data-box]')?.addEventListener('click', () => showStore(setSelector.value));
+    el.querySelector('.hm-nextday').onclick = async () => {
+        const open = scOpen(scGet());
+        if (open && !(await pvAsk({ k: 'Tu tienda', title: '¿Cerrar por hoy?', text: 'Bajas la persiana y empiezas el día siguiente a las 8:00.', ok: `Cerrar · pasar al día ${scGet().day + 1}`, cancel: 'Seguir abierto' }))) return;
+        scNextDay();
+        sfx.play('flip');
+        showToast(`☀️ Día ${scGet().day} · la tienda abre a las 8:00`, 'gold', 2500);
+        renderHome();
+    };
+}
+
 // ── Menú principal: carteles de madera colgados (en móvil, tabla de madera abajo) ──
 const NAV_SIGNS = {
-    'nav-store':      { t: 'Tienda',       i: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7"/><path d="M10 20v-4h4v4"/>' },
+    'nav-home':       { t: 'Tu tienda',    i: '<path d="M3 10l9-6 9 6"/><path d="M5 9v11h14V9"/><rect x="9" y="13" width="6" height="7"/><path d="M8 9h8"/>' },
+    'nav-store':      { t: 'Sobres',       i: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v7h14v-7"/><path d="M10 20v-4h4v4"/>' },
     'nav-counter':    { t: 'Mostrador',    i: '<rect x="3" y="11" width="18" height="4" rx="1"/><path d="M5 15v5M19 15v5"/><rect x="8" y="4" width="5" height="7" rx="1"/><path d="M14 6l3 1-1.5 4"/>' },
     'nav-clients':    { t: 'Ventanilla',   i: '<path d="M4 20V8a8 8 0 0 1 16 0v12"/><path d="M2 20h20"/><path d="M12 3v5"/><circle cx="12" cy="13" r="2.5"/>' },
     'view-album-btn': { t: 'Mi colección', i: '<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><rect x="8" y="6" width="3.5" height="5" rx=".5"/><rect x="13" y="6" width="3.5" height="5" rx=".5"/>' },
@@ -8865,6 +9060,9 @@ decorateNav();
 // ══════════ 1.71 · El Callejón (antes «Trastienda»): una calle con puertas ══════════
 // Trastienda (mercado negro) · Casino (sótano) · Mercadillo (próximamente) · Club (cerrado)
 var alleyView = 'alley';
+// 1.77.1 · Casino apagado de momento (y con él la Casa de empeños y «Cambiar por fichas»).
+// No se borra nada: las fichas, el bote y las partidas siguen guardadas. Para volver a abrirlo, pon true.
+var CASINO_ON = false;
 function casinoState() { const c = getInventoryData().casino || {}; return { chips: Math.max(0, Math.floor(c.chips || 0)), spin: c.spin || null, streak: c.streak || 0, spun: c.spun || 0 }; }
 function casinoSave(c) { const d = getInventoryData(); d.casino = { ...(d.casino || {}), ...c }; saveInventoryData(d); updateAlleyDot(); }
 function dayKey(t = Date.now()) { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; }
@@ -8874,7 +9072,7 @@ function updateAlleyDot() {
     if (!b) return;
     let dot = b.querySelector('.alley-dot');
     if (!dot) { dot = document.createElement('i'); dot.className = 'alley-dot'; dot.setAttribute('aria-hidden', 'true'); b.appendChild(dot); }
-    dot.hidden = !wheelReady();
+    dot.hidden = !CASINO_ON || !wheelReady();
 }
 function fichas(n) { return `${(Number(n) || 0).toLocaleString('es-ES')}`; }
 function chipsTag(n) { return `<span class="cs-chips" title="Fichas del casino"><i aria-hidden="true"></i><b>${fichas(n)}</b><small>fichas</small></span>`; }
@@ -8883,6 +9081,7 @@ function showAlley(view = 'alley') {
     packContainer.style.display = 'none';
     albumScreen.style.display = 'none';
     shopScreen.style.display = 'block';
+    if (!CASINO_ON && view !== 'shop' && view !== 'alley') view = 'alley';
     alleyView = view;
     if (view === 'shop') renderShop();
     else if (view === 'casino') renderCasino();
@@ -8902,7 +9101,7 @@ function showAlley(view = 'alley') {
 function alleyBack(to = 'alley', label = '← Callejón') { return `<button type="button" class="alley-back" data-back="${to}">${label}</button>`; }
 function bindAlleyBack(root) { root.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => showAlley(b.dataset.back); }); }
 function renderAlley() {
-    pawnPrefetch();
+    if (CASINO_ON) pawnPrefetch();
     const shop = getOrGenerateShop();
     const offers = [shop?.oferta, ...(shop?.items || [])].filter(x => x && (x.stock ?? 1) > 0).length;
     const doors = [
@@ -8911,7 +9110,7 @@ function renderAlley() {
         { id: 'pawn', name: 'Casa de empeños', sub: (() => { const w = pawnWeekSet(); return w ? `God Pack de la semana: ${setNameOf(w)}` : 'gasta tus fichas'; })(), sign: 'EMPEÑOS', c: 'gold', open: true },
         { id: 'market', name: 'Mercadillo', sub: 'próximamente', sign: 'MERCADILLO', c: 'yellow', open: false },
         { id: 'club', name: 'Club de coleccionistas', sub: 'solo socios', sign: 'CLUB', c: 'purple', open: false, lock: true },
-    ];
+    ].filter(d => CASINO_ON || (d.id !== 'casino' && d.id !== 'pawn'));
     shopScreen.innerHTML = `
       <div class="alley">
         <div class="alley-sky" aria-hidden="true"></div>

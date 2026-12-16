@@ -1,5 +1,24 @@
 [
   {
+    "version": "1.80",
+    "date": "2026-12-16",
+    "notes": [
+      "Empieza la 2.0 (fase 1): nueva pantalla principal «Tu tienda». Ves tu local de frente: el corcho con los clientes clavados con chincheta (polaroid y post-it con lo que buscan o venden), la vitrina con tus mejores slabs y cartas, y la puerta con el cliente que espera",
+      "El mostrador: libro de cuentas con lo que tienes en caja, el tapete con el sobre de tu colección para abrir 1, ×5, ×10 o caja, tu colección, VaultGrade y los logros. Cada cosa lleva a su pantalla de siempre (se irán cambiando por fases)",
+      "Reloj de la tienda encima de la puerta: día y hora. Mientras juegas, 1 minuto real son 10 minutos de tienda; abre a las 8:00 y cierra a las 21:00. «Cerrar y pasar al día» empieza el día siguiente, y si vuelves tras un buen rato fuera, cuenta como una noche. De momento el día es solo el reloj: las ventas de la vitrina y los encargos con plazo llegarán en otra fase",
+      "En móvil la pared se desliza de lado (corcho, vitrina, puerta) con botones para ir a cada parte; el mostrador queda debajo",
+      "Nuevas letras y texturas de papel, cartón, corcho, cuero y madera. Si añades fotos tuyas en assets/texturas/ (madera.png, madera-clara.png, papel.png, carton.png, corcho.png, cuero.png, cuero-verde.png, pared.png, tapete.png), se usan solas en lugar de las de por defecto",
+      "El cartel «Tienda» del menú ahora se llama «Sobres» (es donde eliges colección y compras), para no confundirlo con «Tu tienda»"
+    ]
+  },
+  {
+    "version": "1.77.1",
+    "date": "2026-12-16",
+    "notes": [
+      "Casino apagado de momento, junto con la Casa de empeños y el botón «Cambiar por fichas» del álbum. No se ha borrado nada: tus fichas, el bote de la tragaperras y todo lo del casino siguen guardados por si vuelve"
+    ]
+  },
+  {
     "version": "1.77",
     "date": "2026-12-16",
     "notes": [
