@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.73.1';
+var APP_VERSION = '1.73.2';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -9225,6 +9225,9 @@ function renderHilo() {
         return;
     }
     const g = hiloGame;
+    // Si sale una carta sin juego posible (ni «más» ni «menos» pagan), la mesa la cambia sola:
+    // el jugador no elige cuál sale, así que no se puede buscar una favorable
+    for (let k = 0; k < 20 && !hiloOdds(pool, g.cur.p).up && !hiloOdds(pool, g.cur.p).down; k++) g.cur = hiloDraw(pool, g.cur.p);
     const odds = hiloOdds(pool, g.cur.p);
     const cash = Math.floor(g.bet * g.mult);
     shopScreen.innerHTML = `<div class="casino cs-hilo">${csHeader('casino', 'Casino', '¿Más o menos?')}
@@ -9234,8 +9237,7 @@ function renderHilo() {
             <div class="hl-q">¿La siguiente vale…</div>
             <button type="button" class="hl-pick" data-up="1" ${odds.up ? '' : 'disabled'}><span>▲ Más</span><b>${odds.up ? '×' + odds.up.toFixed(2).replace('.', ',') : '—'}</b></button>
             <button type="button" class="hl-pick" data-up="0" ${odds.down ? '' : 'disabled'}><span>▼ Menos</span><b>${odds.down ? '×' + odds.down.toFixed(2).replace('.', ',') : '—'}</b></button>
-            <button type="button" class="hl-swap">🔄 Cambiar carta</button>
-            <small>${!odds.up || !odds.down ? 'esta carta casi no da juego: cámbiala si quieres' : 'el multiplicador depende de lo difícil que sea acertar'}</small>
+            <small>el multiplicador depende de lo difícil que sea acertar</small>
           </div>
           <div class="hl-side"><div class="hl-card is-back"><span class="hl-img"></span></div></div>
         </div>
@@ -9254,7 +9256,7 @@ function renderHilo() {
         const m = up ? odds.up : odds.down;
         if (!m || hiloGame !== g || g.busy) return;
         g.busy = true;
-        shopScreen.querySelectorAll('.hl-pick, .hl-out, .hl-swap').forEach(x => x.disabled = true);
+        shopScreen.querySelectorAll('.hl-pick, .hl-out').forEach(x => x.disabled = true);
         const nx = hiloDraw(pool, g.cur.p);              // la siguiente se saca ahora, no antes
         const ok = up ? nx.p > g.cur.p : nx.p < g.cur.p;
         const back = shopScreen.querySelector('.hl-card.is-back');
@@ -9277,13 +9279,6 @@ function renderHilo() {
             }
         }, 900);
     });
-    // Cambiar la carta de la mesa por otra al azar: no cobra ni pierde nada (cada elección ya se paga según su dificultad)
-    shopScreen.querySelector('.hl-swap').onclick = () => {
-        if (hiloGame !== g || g.busy) return;
-        g.cur = hiloDraw(pool, g.cur.p);
-        sfx.play('flip');
-        renderHilo();
-    };
     shopScreen.querySelector('.hl-out').onclick = () => {
         if (hiloGame !== g || !g.hist.length) return;
         casinoAdd(cash);
