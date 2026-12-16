@@ -6143,3 +6143,9 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
     .sc-ticket { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
     .sc-card { padding: 16px; }
 }
+
+/* 1.72.1 · Rasca y gana: una lámina por casilla */
+.sc-area { touch-action: none; }
+.sc-cell { position: relative; overflow: hidden; }
+.sc-cell > i { font-style: normal; }
+.sc-cell .sc-foil { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; cursor: grab; }

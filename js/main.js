@@ -50,7 +50,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.72';
+var APP_VERSION = '1.72.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -9321,7 +9321,7 @@ function renderScratchTicket(tk) {
           <div class="sc-card is-${tk.k}">
             <div class="sc-card-head"><b>Boleto ${t.name}</b><span>${fichas(t.cost)} fichas</span></div>
             <small>3 iguales = premio · rasca con el dedo o el ratón</small>
-            <div class="sc-area"><div class="sc-grid">${tk.grid.map(s => `<span class="sc-cell${tk.mult && s === SCR_SYM[tk.mult] ? ' is-win' : ''}">${s}</span>`).join('')}</div><canvas class="sc-foil"></canvas></div>
+            <div class="sc-area"><div class="sc-grid">${tk.grid.map(sym => `<span class="sc-cell${tk.mult && sym === SCR_SYM[tk.mult] ? ' is-win' : ''}"><i>${sym}</i><canvas class="sc-foil"></canvas></span>`).join('')}</div></div>
             <div class="sc-res"></div>
           </div>
           <div class="sc-table"><span class="alley-kick" style="color:#8A6D2E">premios del boleto ${t.name.toLowerCase()}</span>
@@ -9330,46 +9330,64 @@ function renderScratchTicket(tk) {
         </div>
         <div class="cs-bar"><button type="button" class="cs-btn is-ghost sc-all">Rascar todo</button></div></div>`;
     bindAlleyBack(shopScreen);
-    const cv = shopScreen.querySelector('.sc-foil');
+    // Una lámina por casilla: cada una se descubre sola cuando la rascas lo suficiente,
+    // y el resultado se cobra cuando están las 9 descubiertas (o con «Rascar todo»)
     const area = shopScreen.querySelector('.sc-area');
-    const r = area.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
-    const ctx = cv.getContext('2d');
-    ctx.scale(dpr, dpr);
-    const gr = ctx.createLinearGradient(0, 0, r.width, r.height);
-    gr.addColorStop(0, '#C9CED6'); gr.addColorStop(.5, '#AEB4BB'); gr.addColorStop(1, '#C9CED6');
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, r.width, r.height);
-    ctx.fillStyle = 'rgba(255,255,255,.18)';
-    for (let x = -r.height; x < r.width; x += 12) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + r.height, r.height); ctx.lineTo(x + r.height + 5, r.height); ctx.lineTo(x + 5, 0); ctx.fill(); }
-    ctx.fillStyle = 'rgba(36,24,17,.55)'; ctx.font = '800 15px Archivo, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('RASCA AQUÍ', r.width / 2, r.height / 2 + 5);
-    ctx.globalCompositeOperation = 'destination-out';
-    let done = false, down = false, moves = 0, last = null;
+    const foils = [...shopScreen.querySelectorAll('.sc-foil')].map(cv => {
+        const r = cv.parentElement.getBoundingClientRect();
+        cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
+        const ctx = cv.getContext('2d');
+        ctx.scale(dpr, dpr);
+        const gr = ctx.createLinearGradient(0, 0, r.width, r.height);
+        gr.addColorStop(0, '#C9CED6'); gr.addColorStop(.5, '#AEB4BB'); gr.addColorStop(1, '#C9CED6');
+        ctx.fillStyle = gr; ctx.fillRect(0, 0, r.width, r.height);
+        ctx.fillStyle = 'rgba(255,255,255,.18)';
+        for (let x = -r.height; x < r.width; x += 10) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + r.height, r.height); ctx.lineTo(x + r.height + 4, r.height); ctx.lineTo(x + 4, 0); ctx.fill(); }
+        ctx.fillStyle = 'rgba(36,24,17,.4)'; ctx.font = '900 22px Archivo, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('?', r.width / 2, r.height / 2 + 8);
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.lineWidth = 26; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        return { cv, ctx, open: false, dirty: 0 };
+    });
+    let done = false, down = false, last = null;
+    const reveal = f => {
+        if (f.open) return;
+        f.open = true;
+        f.cv.style.transition = 'opacity .35s'; f.cv.style.opacity = '0';
+        setTimeout(() => f.cv.remove(), 380);
+        sfx.play('flip');
+        if (foils.every(x => x.open)) finish();
+    };
     const finish = () => {
         if (done) return;
         done = true;
-        cv.style.transition = 'opacity .4s'; cv.style.opacity = '0';
-        setTimeout(() => cv.remove(), 450);
+        foils.forEach(f => { if (!f.open) { f.open = true; f.cv.style.transition = 'opacity .35s'; f.cv.style.opacity = '0'; setTimeout(() => f.cv.remove(), 380); } });
         settleScratch(tk);
+    };
+    const check = f => {
+        const px = f.ctx.getImageData(0, 0, f.cv.width, f.cv.height).data;
+        let clear = 0, tot = 0;
+        for (let i = 3; i < px.length; i += 32) { tot++; if (px[i] < 40) clear++; }
+        if (clear / tot > 0.55) reveal(f);
     };
     const scr = e => {
         if (done) return;
-        const b = cv.getBoundingClientRect();
-        const x = e.clientX - b.left, y = e.clientY - b.top;
-        ctx.lineWidth = 34; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(last ? last.x : x, last ? last.y : y); ctx.lineTo(x, y); ctx.stroke();
-        last = { x, y };
-        if (++moves % 12 === 0) {
-            const px = ctx.getImageData(0, 0, cv.width, cv.height).data;
-            let clear = 0, tot = 0;
-            for (let i = 3; i < px.length; i += 64) { tot++; if (px[i] < 40) clear++; }
-            if (clear / tot > 0.55) finish();
-        }
+        foils.forEach(f => {
+            if (f.open) return;
+            const b = f.cv.getBoundingClientRect();
+            const x = e.clientX - b.left, y = e.clientY - b.top;
+            const lx = last ? last.x - b.left : x, ly = last ? last.y - b.top : y;
+            // Solo las casillas que toca el trazo
+            if (Math.max(x, lx) < -14 || Math.min(x, lx) > b.width + 14 || Math.max(y, ly) < -14 || Math.min(y, ly) > b.height + 14) return;
+            f.ctx.beginPath(); f.ctx.moveTo(lx, ly); f.ctx.lineTo(x, y); f.ctx.stroke();
+            if (++f.dirty % 6 === 0) check(f);
+        });
+        last = { x: e.clientX, y: e.clientY };
     };
-    cv.addEventListener('pointerdown', e => { down = true; last = null; cv.setPointerCapture?.(e.pointerId); scr(e); });
-    cv.addEventListener('pointermove', e => { if (down) scr(e); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => cv.addEventListener(ev, () => { down = false; last = null; }));
+    area.addEventListener('pointerdown', e => { down = true; last = null; area.setPointerCapture?.(e.pointerId); scr(e); });
+    area.addEventListener('pointermove', e => { if (down) scr(e); });
+    ['pointerup', 'pointercancel'].forEach(ev => area.addEventListener(ev, () => { down = false; last = null; foils.forEach(f => { if (!f.open && f.dirty) check(f); }); }));
     shopScreen.querySelector('.sc-all').onclick = finish;
 }
 function settleScratch(tk) {
