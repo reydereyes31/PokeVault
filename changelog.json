@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.81",
+    "date": "2026-12-17",
+    "notes": [
+      "2.0 · fase 2 (1ª parte): el Mostrador ya es el tapete. El sobre se abre sobre un tapete de corte verde encima del mostrador de madera; la cabecera es una tira de papel, el nombre y precio de cada carta van en una etiqueta de papel escrita a mano y a máquina, y los precios de la bandeja son etiquetas colgadas",
+      "El resumen al terminar un sobre es ahora un ticket de caja: las cartas de más valor con su precio, «+ N cartas más», VALOR, PAGADO y GANANCIA (o PÉRDIDA), cuántas son nuevas para tu álbum y un sello: «¡GRAN TIRADA!», «GANANCIA», «OTRA VEZ SERÁ» o «✦ GOD PACK ✦». Los botones son de papel: etiquetas de cartón y el sello rojo para abrir otro",
+      "La pantalla de espera del mostrador también es de papel de verdad, con los mismos botones"
+    ]
+  },
+  {
     "version": "1.80",
     "date": "2026-12-16",
     "notes": [

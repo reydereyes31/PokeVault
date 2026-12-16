@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.80';
+var APP_VERSION = '1.81';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1983,6 +1983,30 @@ function refreshUI() {
 // getBestPrice / resolveCardPrice / ensurePrices viven ahora en api.js
 // (Cardmarket → TCGplayer → TCGdex → estimación por rareza)
 
+// ── 2.0 · Ticket de caja: el resumen de cualquier apertura ──
+function packReceipt({ title, items, cost, god = false, newCount = 0, max = 6 }) {
+    const rows = [...items].sort((a, b) => b.price - a.price);
+    const total = rows.reduce((t, x) => t + x.price, 0);
+    const net = total - cost;
+    const dots = (l, r) => `<div class="rc-l"><span>${escapeHtml(l)}</span><i></i><b>${r}</b></div>`;
+    const shown = rows.slice(0, max), rest = rows.slice(max);
+    const st = god ? ['✦ GOD PACK ✦', 'is-gold'] : net >= cost * 2 && net >= 5 ? ['¡GRAN TIRADA!', 'is-red'] : net >= 0 ? ['GANANCIA', 'is-green'] : ['OTRA VEZ SERÁ', 'is-blue'];
+    const d = new Date();
+    const w = document.createElement('div');
+    w.className = 'pv-rcpt';
+    w.innerHTML = `<div class="rc-h">POKEVAULT · TICKET</div>
+        <div class="rc-sub">${escapeHtml(title)}<br>${d.toLocaleDateString('es-ES')} · ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</div>
+        <div class="rc-sep"></div>
+        ${shown.map(x => dots(x.card.name, x.price.toFixed(2).replace('.', ','))).join('')}
+        ${rest.length ? dots(`+ ${rest.length} ${rest.length === 1 ? 'carta' : 'cartas'} más`, rest.reduce((t, x) => t + x.price, 0).toFixed(2).replace('.', ',')) : ''}
+        <div class="rc-sep"></div>
+        ${dots('VALOR', total.toFixed(2).replace('.', ','))}
+        ${dots('PAGADO', cost.toFixed(2).replace('.', ','))}
+        <div class="rc-net ${net >= 0 ? 'is-pos' : 'is-neg'}">${dots(net >= 0 ? 'GANANCIA' : 'PÉRDIDA', `${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2).replace('.', ',')}`)}</div>
+        ${newCount ? `<div class="rc-new">${newCount} ${newCount === 1 ? 'nueva' : 'nuevas'} para tu álbum</div>` : ''}
+        <span class="rc-stamp ${st[1]}">${st[0]}</span>`;
+    return w;
+}
 function renderPack(pack, opts = {}) {
     // ═══════════════════════════════════════════════════════════════════
     //  APERTURA DE SOBRE — 3 zonas: mazo (izq.) · escenario (centro) · bandeja (abajo)
@@ -2404,7 +2428,8 @@ function renderPack(pack, opts = {}) {
         if (boxCtx) boxCtx.onDone({ value: currentPackProfit, best, items });
         const newCount = items.filter(x => x.isNew).length;
         if (newCount) summary.append(el('div', 'pv-sum-new', newCount === 1 ? '1 carta nueva para tu colección' : `${newCount} cartas nuevas para tu colección`));
-        summary.append(stats, actions);
+        // 2.0 · El resumen es un ticket de caja
+        summary.append(packReceipt({ title: `${setInfo.name || 'Sobre'} · 1 sobre`, items, cost: packCost, god: isGod, newCount }), stats, actions);
         summary.hidden = false;
         hint.hidden = true;
 

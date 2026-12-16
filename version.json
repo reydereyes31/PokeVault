@@ -1,7 +1,10 @@
 {
-  "version": "1.80",
-  "date": "2026-12-16",
+  "version": "1.81",
+  "date": "2026-12-17",
   "notes": [
+    "2.0 · fase 2 (1ª parte): el Mostrador ya es el tapete. El sobre se abre sobre un tapete de corte verde encima del mostrador de madera; la cabecera es una tira de papel, el nombre y precio de cada carta van en una etiqueta de papel escrita a mano y a máquina, y los precios de la bandeja son etiquetas colgadas",
+    "El resumen al terminar un sobre es ahora un ticket de caja: las cartas de más valor con su precio, «+ N cartas más», VALOR, PAGADO y GANANCIA (o PÉRDIDA), cuántas son nuevas para tu álbum y un sello: «¡GRAN TIRADA!», «GANANCIA», «OTRA VEZ SERÁ» o «✦ GOD PACK ✦». Los botones son de papel: etiquetas de cartón y el sello rojo para abrir otro",
+    "La pantalla de espera del mostrador también es de papel de verdad, con los mismos botones",
     "Empieza la 2.0 (fase 1): nueva pantalla principal «Tu tienda». Ves tu local de frente: el corcho con los clientes clavados con chincheta (polaroid y post-it con lo que buscan o venden), la vitrina con tus mejores slabs y cartas, y la puerta con el cliente que espera",
     "El mostrador: libro de cuentas con lo que tienes en caja, el tapete con el sobre de tu colección para abrir 1, ×5, ×10 o caja, tu colección, VaultGrade y los logros. Cada cosa lleva a su pantalla de siempre (se irán cambiando por fases)",
     "Reloj de la tienda encima de la puerta: día y hora. Mientras juegas, 1 minuto real son 10 minutos de tienda; abre a las 8:00 y cierra a las 21:00. «Cerrar y pasar al día» empieza el día siguiente, y si vuelves tras un buen rato fuera, cuenta como una noche. De momento el día es solo el reloj: las ventas de la vitrina y los encargos con plazo llegarán en otra fase",
