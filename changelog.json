@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.82",
+    "date": "2026-12-17",
+    "notes": [
+      "2.0 · fase 2 (resto): adiós a la barra de carteles de arriba. Tu tienda es el menú: cada objeto lleva a su pantalla. Arriba queda una franja fina con «← Tu tienda» (cuando estás en otra pantalla), el día y la hora, la caja y los ajustes",
+      "En la tienda, junto a la puerta, hay una puerta trasera discreta que lleva al Callejón",
+      "×5 y ×10 en papel: la cabecera es una tira escrita a máquina, «La cuenta» es una hoja del libro de cuentas, las joyas salen en terciopelo, las buenas en el tapete y las comunes en una caja de cartón. El resumen es el mismo ticket de caja con su sello, y los botones son de papel",
+      "God Pack: ahora llega cerrado con un lacre dorado «GP». Primero rompes el lacre y luego se abre el sobre; las cartas salen igual que antes, sobre el tapete y con rayos dorados",
+      "VaultGrade: tu carta vuelve por correo. La inspección y la cinta de gradeo pasan dentro de una caja de cartón con cinta de embalar; la hoja de inspección y el resumen son un certificado con doble borde dorado",
+      "La guía del primer día sigue enseñando los carteles del menú mientras dura"
+    ]
+  },
+  {
     "version": "1.81",
     "date": "2026-12-17",
     "notes": [

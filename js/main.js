@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.81';
+var APP_VERSION = '1.82';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4749,6 +4749,7 @@ const TOUR_STEPS = [
 ];
 
 function startTour() {
+    document.body.classList.remove('pv-slim');
     if (document.querySelector('.tour-overlay')) return;
     let step = 0;
     document.body.classList.add('tour-open');
@@ -7863,8 +7864,12 @@ function godPackMoment({ items, label, setName, setId, logo, art, cost }) {
         else pBody.appendChild(mkEl('div', 'pv-pack-name', setName || 'PokeVault'));
         pack.append(pTop, pBody);
         packWrap.appendChild(pack);
+        // 2.0 · el God Pack llega cerrado con un lacre dorado: hay que romperlo
+        const seal = mkEl('span', 'gp-seal');
+        seal.innerHTML = '<b>GP</b>';
+        packWrap.appendChild(seal);
         addPackArt(pack, setId, { forced: art, apply: url => { pack.style.setProperty('--art', `url("${url}")`); pack.classList.add('has-art'); } });
-        const hint = mkEl('p', 'gp-hint', 'toca el sobre para abrirlo');
+        const hint = mkEl('p', 'gp-hint', 'rompe el lacre para abrirlo');
         ov.append(rays, head, packWrap, hint);
         // Nada de cerrar por fuera ni con Escape: solo el sobre y luego «Seguir abriendo»
         ov.addEventListener('click', e => e.stopPropagation());
@@ -7874,8 +7879,18 @@ function godPackMoment({ items, label, setName, setId, logo, art, cost }) {
         requestAnimationFrame(() => ov.classList.add('is-in'));
         sfx.play('epic');
         let opened = false;
+        let sealBroken = false;
+        seal.onclick = () => pack.onclick();
         pack.onclick = () => {
             if (opened) return;
+            if (!sealBroken) {
+                sealBroken = true;
+                seal.classList.add('is-broken');
+                hint.textContent = '';
+                sfx.play('rare');
+                setTimeout(() => { seal.remove(); pack.onclick(); }, 520);
+                return;
+            }
             opened = true;
             pack.classList.add('is-opening');
             hint.textContent = '';
@@ -8879,6 +8894,20 @@ homeBtn.type = 'button';
 homeBtn.textContent = 'Tu tienda';
 homeBtn.addEventListener('click', () => showHome());
 document.querySelector('.hdr-nav')?.prepend(homeBtn);
+// 2.0 · Sin barra de carteles: la tienda es el menú. Arriba queda una franja fina con «← Tu tienda» y el reloj.
+document.body.classList.add('pv-slim');
+const hdrHome = document.createElement('button');
+hdrHome.type = 'button';
+hdrHome.id = 'hdr-home';
+hdrHome.className = 'hdr-home';
+hdrHome.innerHTML = '← <span>Tu tienda</span>';
+hdrHome.addEventListener('click', () => showHome());
+const hdrClock = document.createElement('span');
+hdrClock.id = 'hdr-clock';
+hdrClock.className = 'hdr-clock';
+document.querySelector('.hdr-top .brand')?.insertAdjacentElement('afterend', hdrHome);
+hdrHome.insertAdjacentElement('afterend', hdrClock);
+function updateHdrClock() { try { const s = scGet(); hdrClock.textContent = `Día ${s.day} · ${scHHMM(s.min)}${scOpen(s) ? '' : ' · cerrado'}`; } catch (_) {} }
 
 // ── Reloj de la tienda (Fase 0) ──
 // Mientras juegas: 1 minuto real = 10 minutos de tienda (abre a las 8:00, cierra a las 21:00).
@@ -8902,7 +8931,8 @@ function scTick() {
 function scNextDay() { const s = scGet(); s.day += 1; s.min = SC_OPEN; s.seen = Date.now(); scPut(s); return s; }
 function scHHMM(min) { const m = Math.floor(min); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
 function scOpen(s) { return s.min < SC_CLOSE; }
-setInterval(() => { scTick(); if (homeVisible()) updateHomeClock(); }, 6000);
+setInterval(() => { scTick(); updateHdrClock(); if (homeVisible()) updateHomeClock(); }, 6000);
+setTimeout(updateHdrClock, 0);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { scTick(); if (homeVisible()) renderHome(); } });
 
 function homeScreenEl() {
@@ -9004,6 +9034,7 @@ function renderHome() {
             ${first ? `<span class="hm-bubble">«${first.kind === 'compra' ? `¿Tienes ${escapeHtml(first.card.name)}?` : `Te vendo ${escapeHtml(first.card.name)}.`}»</span>` : ''}
           </button>
           <span class="hm-hang">La puerta<small>${clients.length ? `${clients.length} ${clients.length === 1 ? 'cliente' : 'clientes'}` : 'sin clientes'}</small></span>
+          <button type="button" class="hm-backdoor" title="Puerta trasera: el Callejón">🚪 puerta trasera · Callejón</button>
           <button type="button" class="hm-nextday">🌙 ${scOpen(s) ? 'cerrar y pasar' : 'pasar'} al día ${s.day + 1}</button>
         </section>
       </div>
@@ -9045,6 +9076,7 @@ function renderHome() {
     el.querySelector('.hm-book').onclick = () => { activeAlbum = 'normal'; viewAlbumBtn.click(); };
     el.querySelector('.hm-vg').onclick = () => { activeAlbum = 'psa'; viewAlbumBtn.click(); };
     el.querySelector('.hm-frame').onclick = () => openLogros();
+    el.querySelector('.hm-backdoor').onclick = () => showAlley('alley');
     el.querySelector('.hm-ledger').onclick = () => document.getElementById('settings-btn')?.click();
     el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => showStore(null));
     el.querySelectorAll('.hm-open [data-n]').forEach(b => b.onclick = () => doOpenPacks(+b.dataset.n));
@@ -9053,6 +9085,7 @@ function renderHome() {
         const open = scOpen(scGet());
         if (open && !(await pvAsk({ k: 'Tu tienda', title: '¿Cerrar por hoy?', text: 'Bajas la persiana y empiezas el día siguiente a las 8:00.', ok: `Cerrar · pasar al día ${scGet().day + 1}`, cancel: 'Seguir abierto' }))) return;
         scNextDay();
+        updateHdrClock();
         sfx.play('flip');
         showToast(`☀️ Día ${scGet().day} · la tienda abre a las 8:00`, 'gold', 2500);
         renderHome();

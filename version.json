@@ -1,7 +1,13 @@
 {
-  "version": "1.81",
+  "version": "1.82",
   "date": "2026-12-17",
   "notes": [
+    "2.0 · fase 2 (resto): adiós a la barra de carteles de arriba. Tu tienda es el menú: cada objeto lleva a su pantalla. Arriba queda una franja fina con «← Tu tienda» (cuando estás en otra pantalla), el día y la hora, la caja y los ajustes",
+    "En la tienda, junto a la puerta, hay una puerta trasera discreta que lleva al Callejón",
+    "×5 y ×10 en papel: la cabecera es una tira escrita a máquina, «La cuenta» es una hoja del libro de cuentas, las joyas salen en terciopelo, las buenas en el tapete y las comunes en una caja de cartón. El resumen es el mismo ticket de caja con su sello, y los botones son de papel",
+    "God Pack: ahora llega cerrado con un lacre dorado «GP». Primero rompes el lacre y luego se abre el sobre; las cartas salen igual que antes, sobre el tapete y con rayos dorados",
+    "VaultGrade: tu carta vuelve por correo. La inspección y la cinta de gradeo pasan dentro de una caja de cartón con cinta de embalar; la hoja de inspección y el resumen son un certificado con doble borde dorado",
+    "La guía del primer día sigue enseñando los carteles del menú mientras dura",
     "2.0 · fase 2 (1ª parte): el Mostrador ya es el tapete. El sobre se abre sobre un tapete de corte verde encima del mostrador de madera; la cabecera es una tira de papel, el nombre y precio de cada carta van en una etiqueta de papel escrita a mano y a máquina, y los precios de la bandeja son etiquetas colgadas",
     "El resumen al terminar un sobre es ahora un ticket de caja: las cartas de más valor con su precio, «+ N cartas más», VALOR, PAGADO y GANANCIA (o PÉRDIDA), cuántas son nuevas para tu álbum y un sello: «¡GRAN TIRADA!», «GANANCIA», «OTRA VEZ SERÁ» o «✦ GOD PACK ✦». Los botones son de papel: etiquetas de cartón y el sello rojo para abrir otro",
     "La pantalla de espera del mostrador también es de papel de verdad, con los mismos botones",
