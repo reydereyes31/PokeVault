@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.73';
+var APP_VERSION = '1.73.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8898,6 +8898,7 @@ function showAlley(view = 'alley') {
 function alleyBack(to = 'alley', label = '← Callejón') { return `<button type="button" class="alley-back" data-back="${to}">${label}</button>`; }
 function bindAlleyBack(root) { root.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => showAlley(b.dataset.back); }); }
 function renderAlley() {
+    pawnPrefetch();
     const shop = getOrGenerateShop();
     const offers = [shop?.oferta, ...(shop?.items || [])].filter(x => x && (x.stock ?? 1) > 0).length;
     const doors = [
@@ -9233,7 +9234,8 @@ function renderHilo() {
             <div class="hl-q">¿La siguiente vale…</div>
             <button type="button" class="hl-pick" data-up="1" ${odds.up ? '' : 'disabled'}><span>▲ Más</span><b>${odds.up ? '×' + odds.up.toFixed(2).replace('.', ',') : '—'}</b></button>
             <button type="button" class="hl-pick" data-up="0" ${odds.down ? '' : 'disabled'}><span>▼ Menos</span><b>${odds.down ? '×' + odds.down.toFixed(2).replace('.', ',') : '—'}</b></button>
-            <small>el multiplicador depende de lo difícil que sea acertar</small>
+            <button type="button" class="hl-swap">🔄 Cambiar carta</button>
+            <small>${!odds.up || !odds.down ? 'esta carta casi no da juego: cámbiala si quieres' : 'el multiplicador depende de lo difícil que sea acertar'}</small>
           </div>
           <div class="hl-side"><div class="hl-card is-back"><span class="hl-img"></span></div></div>
         </div>
@@ -9252,7 +9254,7 @@ function renderHilo() {
         const m = up ? odds.up : odds.down;
         if (!m || hiloGame !== g || g.busy) return;
         g.busy = true;
-        shopScreen.querySelectorAll('.hl-pick, .hl-out').forEach(x => x.disabled = true);
+        shopScreen.querySelectorAll('.hl-pick, .hl-out, .hl-swap').forEach(x => x.disabled = true);
         const nx = hiloDraw(pool, g.cur.p);              // la siguiente se saca ahora, no antes
         const ok = up ? nx.p > g.cur.p : nx.p < g.cur.p;
         const back = shopScreen.querySelector('.hl-card.is-back');
@@ -9275,6 +9277,13 @@ function renderHilo() {
             }
         }, 900);
     });
+    // Cambiar la carta de la mesa por otra al azar: no cobra ni pierde nada (cada elección ya se paga según su dificultad)
+    shopScreen.querySelector('.hl-swap').onclick = () => {
+        if (hiloGame !== g || g.busy) return;
+        g.cur = hiloDraw(pool, g.cur.p);
+        sfx.play('flip');
+        renderHilo();
+    };
     shopScreen.querySelector('.hl-out').onclick = () => {
         if (hiloGame !== g || !g.hist.length) return;
         casinoAdd(cash);
@@ -9443,12 +9452,22 @@ function pawnSetIds() { return [...setSelector.options].map(o => o.value).filter
 function pawnWeekSet() { const ids = pawnSetIds(); return ids.length ? ids[weekIndex() % ids.length] : null; }
 function cleanSetName(t) { return String(t || '').replace(/\s+[-–—·]\s*\$.*$/, '').trim(); }
 function setNameOf(id) { const o = [...setSelector.options].find(x => x.value === id); return o ? cleanSetName(o.textContent) : id; }
-async function pawnSetCards(id) {
-    const d = await fetchSetData(id);
-    const cards = Array.isArray(d) ? d : (d?.data || d?.cards || []);
-    await ensurePrices(cards, { maxMs: 12000 }).catch(() => {});
-    return cards;
+var _pawnCache = new Map();   // id → Promise<cartas con precio>
+function pawnSetCards(id) {
+    if (!_pawnCache.has(id)) {
+        const job = (async () => {
+            const d = await fetchSetData(id);
+            const cards = Array.isArray(d) ? d : (d?.data || d?.cards || []);
+            await ensurePrices(cards, { maxMs: 10000 }).catch(() => {});
+            return cards;
+        })();
+        job.catch(() => _pawnCache.delete(id));
+        _pawnCache.set(id, job);
+    }
+    return _pawnCache.get(id);
 }
+// Al entrar al Callejón se empieza a preparar el escaparate de la semana, para que al abrir la puerta ya esté
+function pawnPrefetch() { const id = pawnWeekSet(); if (id) pawnSetCards(id).catch(() => {}); }
 function casinoItems() { const c = getInventoryData().casino || {}; return { tickets: c.tickets || 0, lupas: c.lupas || 0, lupa: c.lupa || {} }; }
 async function renderPawn() {
     const st = casinoState();
@@ -9456,7 +9475,7 @@ async function renderPawn() {
         <div class="cs-top">${alleyBack()}${chipsTag(st.chips)}</div>
         <div class="cs-head"><span class="alley-kick">El Callejón</span><h2>Casa de empeños</h2></div>
         <div class="pw-tabs">${[['god', '✦ God Pack de la semana'], ['cards', 'Cartas que te faltan'], ['items', 'Objetos']].map(([k, t]) => `<button type="button" class="pw-tab${pawnTab === k ? ' is-on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
-        <div class="pw-body"><p class="pw-loading">Cargando el escaparate…</p></div></div>`;
+        <div class="pw-body"><p class="pw-loading">${pawnTab === 'items' ? '' : 'Preparando el escaparate… <small>(la primera vez tarda unos segundos: se están mirando los precios de la colección)</small>'}</p></div></div>`;
     bindAlleyBack(shopScreen);
     shopScreen.querySelectorAll('.pw-tab').forEach(b => b.onclick = () => { pawnTab = b.dataset.tab; renderPawn(); });
     const body = shopScreen.querySelector('.pw-body');

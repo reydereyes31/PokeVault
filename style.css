@@ -6197,3 +6197,6 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
     .pw-grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
     .pw-buy { text-align: left; }
 }
+.hl-swap { padding: 8px 12px; border: 1.5px solid #E8C76699; border-radius: 4px; background: none; color: #E8C766; font: 700 13px Archivo, sans-serif; cursor: pointer; text-transform: none; }
+.hl-swap:disabled { opacity: .35; cursor: default; }
+.pw-loading small { display: block; font-size: 15px; opacity: .8; }

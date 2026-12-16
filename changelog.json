@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.73.1",
+    "date": "2026-12-16",
+    "notes": [
+      "¿Más o menos?: nuevo botón «🔄 Cambiar carta». Si sale una carta con la que casi no hay juego (por ejemplo, de las más baratas, donde «menos» se desactiva), puedes cambiarla por otra sin perder lo que llevas",
+      "Casa de empeños: el God Pack de la semana se empieza a preparar en cuanto entras al Callejón, así al abrir la puerta ya está o tarda mucho menos. La primera vez avisa de que está mirando los precios"
+    ]
+  },
+  {
     "version": "1.73",
     "date": "2026-12-16",
     "notes": [
