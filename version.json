@@ -1,33 +1,7 @@
 {
-  "version": "1.69",
+  "version": "1.69.1",
   "date": "2026-12-16",
   "notes": [
-    "Al abrir 5 o 10 sobres y en la caja, las cartas nuevas para tu colección llevan la etiqueta «Nueva» siempre que se vea su imagen: mientras se abren, en el resumen, en el calendario de «Abrir todos» y en el ticket de la caja",
-    "«Regradear varias» pide como mínimo 2 slabs: para uno solo se usa su ficha, con la animación del laboratorio",
-    "Buscar el Black Label solo se puede hacer de uno en uno, desde la ficha de cada VG 10 (ya no entra en «Regradear varias»)",
-    "Al terminar una cinta de gradeo o de regradeo, si quedan 2 o más slabs de esa tanda que se pueden regradear (no 10 y con intentos), aparece «Regradear otra vez». Abre el albarán con todos marcados para quitar los que no quieras",
-    "Proteger colección: un interruptor en el álbum de cada colección bloquea una copia de cada carta que tengas, y mientras esté encendido cada carta nueva de esa colección se bloquea sola al salir. Las que solo tienes en VaultGrade no se tocan",
-    "Venta rápida en el resumen de 1, 5 y 10 sobres y en el ticket de la caja: vende al precio de mercado las cartas que sigan siendo tuyas (no cuenta las ya vendidas, las gradeadas ni las bloqueadas). Por defecto te quedas con las que no tenías",
-    "Vender repetidas de todo el álbum: te quedas siempre con 1 de cada carta, las bloqueadas no se venden y solo entran las que valgan menos del tope que elijas (por defecto $5)",
-    "Búsqueda mundial: nuevo orden «Por colección», con un rótulo por colección que dice cuántas cartas hay y cuántas tienes",
-    "Seleccionar cartas: las que solo tienes en VaultGrade se apagan y no se pueden elegir",
-    "Ventanilla más realista: el que viene a venderte pide el precio de mercado o algo más (fácil 100–105 %, normal 103–110 %, duro 108–118 %) y el que viene a comprarte ofrece algo menos (fácil 95–100 %, normal 90–97 %, duro 85–92 %). La ganancia sale de regatear bien",
-    "Regatear depende del carácter: los fáciles aceptan 3 de cada 4 veces y mueven el precio un 15 %; los normales, la mitad de las veces y un 12 %; los duros, 3 de cada 10 y un 10 %",
-    "Las cartas caras son raras en la ventanilla: de $20 a $100 salen la mitad de veces, de $100 a $500 una de cada 7 y las de más de $500 una de cada 30",
-    "Álbum: al abrir una colección, si sus precios tienen más de 7 días se actualizan todos, también los de las cartas que no tienes (en negro), para que sepas cuánto valen de verdad",
-    "Las cartas de un resumen (1 sobre, 5, 10, caja sobre a sobre o «Abrir todos») tienen su propia vida: si desde su ficha la vendes o la mandas a VaultGrade, en el resumen se apaga con un sello atravesado «Vendida» o «Gradeada»",
-    "Una carta ya vendida o gradeada del resumen solo deja ver la foto: no se puede volver a vender ni gradear desde ahí (aunque tengas más copias en el álbum)",
-    "El sobre del momento God Pack ahora es el sobre de verdad: la foto del sobre de esa colección si la tienes, o el sobre de siempre con su logo (adiós al círculo amarillo)",
-    "Momento God Pack: al abrir 10 sobres o «Abrir todos» en una caja, cuando sale un God Pack se para todo. Hay un destello dorado, tocas el sobre y sus cartas salen una a una con su precio y el total del sobre. No se puede saltar ni cerrar pulsando fuera",
-    "Si pulsas «Saltar al resumen» o «Saltar al final», los God Packs que faltaban se enseñan igualmente antes",
-    "En el ticket final, cada God Pack tiene un botón dorado «ver cartas» para volver a ver lo que traía",
-    "Nueva empresa de gradeo propia: VaultGrade. Las notas pasan a llamarse «VG 10», «VG 9»… y la Cámara PSA ahora es la Cámara de gradeos (el Black Label se queda, ahora es de VaultGrade)",
-    "La tarifa de gradeo depende del valor de la carta: menos de $100 cuesta $15; hasta $500, $30; hasta $1.500, $60; hasta $5.000, $150; y más de $5.000, $300",
-    "Regradear cuesta lo mismo que gradear esa carta, y buscar el Black Label de un VG 10 cuesta el doble",
-    "Arreglado: la carta de cada cliente de la ventanilla ahora consulta su precio de mercado actualizado, igual que al abrir un sobre. Antes algunas salían con un precio viejo (cartas de céntimos a $1.50 o cartas de miles de dólares a $200). Mientras se comprueba, el botón pone «Consultando precio…»",
-    "Nuevo logo de PokeVault: en la cabecera, en la pantalla de inicio de sesión, en la pestaña del navegador y como icono de la app instalada",
-    "Arreglado: el precio de los sobres se calculó sin esperar a que cargaran todos los precios de mercado, y en muchas colecciones (sobre todo las antiguas) abrir sobres o cajas daba muchísima ganancia. Ahora se han recalculado las 139 colecciones abriendo 4.000 sobres de cada una con los precios reales, así que de media recuperas el 75 % de lo que pagas",
-    "Algunos precios nuevos: Skyridge $815, Aquapolis $330, Expedition $300, Gym Challenge $285, Gym Heroes $210, POP Series 5 $1250, Base Set $59, Celebrations $25, 30th Celebration $19.50, Hidden Fates $26 y Crown Zenith $13. Otras colecciones bajan porque estaban por encima de lo que valían",
-    "El precio de las cajas se ajusta solo al nuevo precio de sobre"
+    "Nuevo botón «Proteger todas las colecciones» en las herramientas del álbum: enciende «Proteger colección» en todas a la vez (bloquea una copia de cada carta que tengas y las nuevas que te toquen). Luego puedes apagarlo en cada colección desde su álbum"
   ]
 }

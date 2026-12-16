@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.69.1",
+    "date": "2026-12-16",
+    "notes": [
+      "Nuevo botón «Proteger todas las colecciones» en las herramientas del álbum: enciende «Proteger colección» en todas a la vez (bloquea una copia de cada carta que tengas y las nuevas que te toquen). Luego puedes apagarlo en cada colección desde su álbum"
+    ]
+  },
+  {
     "version": "1.69",
     "date": "2026-12-16",
     "notes": [

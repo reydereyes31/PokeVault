@@ -50,7 +50,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.69';
+var APP_VERSION = '1.69.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4883,6 +4883,23 @@ async function toggleProtectSet() {
     renderAlbum();
 }
 document.getElementById('alb-protect-btn')?.addEventListener('click', toggleProtectSet);
+// Botón global: enciende «Proteger colección» en todas las colecciones (luego se puede apagar en cada una)
+async function protectAllSets() {
+    const ids = [...new Set([...setSelector.options].map(o => o.value).filter(Boolean).concat(Object.keys(getInventoryData().owned_cards || {}).map(setOfCardId)))];
+    const d0 = getInventoryData();
+    const off = ids.filter(id => !d0.protected_sets?.[id]);
+    if (!off.length) { showToast('🔒 Ya están protegidas todas las colecciones. Puedes apagar cada una desde su álbum.', 'info', 3500); return; }
+    if (!(await pvAsk({ k: 'Proteger', title: 'Proteger todas las colecciones', text: 'Se bloquea una copia de cada carta que tengas, en todas las colecciones, y las cartas nuevas que te toquen se bloquearán solas. Luego puedes apagarlo en cada colección desde su álbum.', ok: 'Proteger todas', cancel: 'No' }))) return;
+    const d = getInventoryData();
+    d.protected_sets = d.protected_sets || {};
+    ids.forEach(id => { d.protected_sets[id] = true; });
+    let n = 0;
+    Object.values(d.owned_cards || {}).forEach(it => { if (it && (it.quantity || 0) > 0 && !it.locked) { it.locked = true; n++; } });
+    saveInventoryData(d);
+    showToast(`🔒 Todas las colecciones protegidas · ${n === 1 ? '1 carta bloqueada' : `${n} cartas bloqueadas`}`, 'success', 4000);
+    renderAlbum();
+}
+document.getElementById('alb-protect-all-btn')?.addEventListener('click', protectAllSets);
 
 // ── Vender repetidas de todo el álbum (te quedas con 1 de cada; las bloqueadas no se tocan) ──
 function openGlobalDupes() {
