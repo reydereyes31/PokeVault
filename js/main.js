@@ -5,12 +5,13 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
     return false;
 };
 
-import { packSizeOf, setOfCardId, getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
+import { setGodPriceFn, packSizeOf, setOfCardId, getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
 import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
 import { updateWallet, addCardToInventory as invAddCard, getInventoryData, sellCard as invSellCard, saveInventoryData, gradeCard } from './inventory.js';
 import { initLogros, achEvent, achPack, achCheck, openLogros } from './logros.js';
+setGodPriceFn(c => getBestPrice(c));   // 1.72.2 · el God Pack son las cartas más caras de la colección
 // Todo lo que entra y sale del álbum pasa por aquí para que cuente en el Libro de logros
 function addCardToInventory(cardId, price) {
     invAddCard(cardId, price);
@@ -50,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.72.1';
+var APP_VERSION = '1.72.2';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4697,7 +4698,7 @@ function buildOddsBox() {
         list.appendChild(r);
     };
     odds.rows.slice().sort((a, b) => a.p - b.p).forEach(r => row(r.label, `${r.count} carta${r.count === 1 ? '' : 's'}`, fmtP(r.p)));
-    if (odds.godPack) row(`✦ God pack (${packN()} hits)`, null, fmtP(odds.godPack), 'is-god');
+    if (odds.godPack) row(`✦ God pack (las ${packN()} más caras)`, null, fmtP(odds.godPack), 'is-god');
     const note = document.createElement('p');
     note.className = 'idle-odds-note';
     note.textContent = `Probabilidad por sobre del hueco de rara. Las otras ${Math.max(0, packN() - 1)} cartas son comunes, poco comunes y reverse.`;

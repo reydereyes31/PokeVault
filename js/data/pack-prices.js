@@ -13,7 +13,7 @@ const PACK_MIN = 1;
 export const PACK_EV = {
     // Mega Evolution
     "me6": 3.53,            // Delta Reign (2026) · 10 cartas
-    "me55": 10.00,           // 30th Celebration (2026) · 10 cartas
+    "me55": 14.59,           // 30th Celebration (2026) · 10 cartas
     "me5": 3.15,            // Pitch Black (2026) · 10 cartas
     "me4": 2.69,            // Chaos Rising (2026) · 10 cartas
     "me3": 2.78,             // Perfect Order (2026) · 10 cartas
@@ -270,8 +270,22 @@ function nicePrice(p) {
 
 // --- LÓGICA DE GENERACIÓN (tamaño real según la época) ---
 
-// Probabilidad de que un sobre sea un GOD PACK (todas las cartas son "hits")
-export const GOD_PACK_CHANCE = 1 / 1000;
+// Probabilidad de que un sobre sea un GOD PACK: igual en todas las colecciones (1.72.2).
+// Un God Pack trae las N cartas MÁS CARAS de la colección (N = cartas del sobre), con los
+// precios actualizados en ese momento. Los precios de los sobres no cambian por esto.
+export const GOD_PACK_CHANCE = 1 / 2000;
+// main.js le pasa su función de precio (aquí no se puede importar api.js: se importan entre sí)
+let godPriceFn = c => 0;
+export function setGodPriceFn(fn) { if (typeof fn === 'function') godPriceFn = fn; }
+function godPackOf(allCards, size) {
+    const seen = new Set();
+    const uniq = (allCards || []).filter(c => c && c.id && !seen.has(c.id) && seen.add(c.id));
+    const top = uniq.map(c => ({ c, p: Number(godPriceFn(c)) || 0 })).sort((a, b) => b.p - a.p).slice(0, size).map(x => x.c);
+    if (!top.length) return null;
+    const god = top.sort(() => 0.5 - Math.random());
+    god.isGodPack = true;
+    return god;
+}
 // Cartas especiales (Mew R/G/B de 30th Celebration…) en el hueco de rara
 export const SPECIAL_CHANCE = 1 / 300;
 
@@ -370,7 +384,8 @@ export function getPackOdds(allCards, currentSetId) {
     const rows = tierWeights(byTier).map(t => ({ label: t.label, key: t.key, count: byTier[t.key].length, p: t.p * (specials.length ? 1 - SPECIAL_CHANCE : 1) }));
     if (specials.length) rows.unshift({ label: 'Carta especial', key: 'special', count: specials.length, p: SPECIAL_CHANCE });
     const hits = HIT_TIERS.reduce((a, k) => a + (byTier[k]?.length || 0), 0);
-    const godPack = commons.length && rares.length && hits >= 4 ? GOD_PACK_CHANCE : 0;
+    void hits;
+    const godPack = (allCards || []).length ? GOD_PACK_CHANCE : 0;
     return { rows, godPack };
 }
 
@@ -387,6 +402,12 @@ export function generatePack(allCards, currentSetId) {
         return pool.length ? pickOne(pool) : null;
     };
 
+    // ── GOD PACK: las N cartas más caras de la colección ──
+    if (Math.random() < GOD_PACK_CHANCE) {
+        const god = godPackOf(allCards, size);
+        if (god) return god;
+    }
+
     // Sobres especiales pequeños (Celebrations, Detective Pikachu, POP…) o colecciones sin
     // comunes/raras: N cartas distintas de la colección
     if (SMALL_PACKS[currentSetId] || commons.length < 1 || rares.length < 1) {
@@ -396,22 +417,6 @@ export function generatePack(allCards, currentSetId) {
         return out.sort(() => 0.5 - Math.random());
     }
     const L = ERA_LAYOUT[eraOf(currentSetId)];
-
-    // ── GOD PACK: las 11 cartas son hits (IR, SIR, ex, Ultra…) ──
-    const hitPool = HIT_TIERS.flatMap(k => byTier[k] || []);
-    if (hitPool.length >= 4 && Math.random() < GOD_PACK_CHANCE) {
-        const topPool = TOP_TIERS.flatMap(k => byTier[k] || []);
-        const midPool = hitPool.filter(c => !topPool.includes(c));
-        const fill = midPool.length ? midPool : hitPool;
-        for (let i = 0; i < size - 2; i++) pack.push(pickOne(fill));
-        for (let i = 0; i < 2; i++) {
-            if (specials.length && Math.random() < 0.1) pack.push(pickOne(specials));
-            else pack.push(pickOne(topPool.length ? topPool : hitPool));
-        }
-        const god = pack.sort(() => 0.5 - Math.random());
-        god.isGodPack = true;
-        return god;
-    }
 
     // Rellenamos el sobre con la composición real de su época (comunes, poco comunes, reverse)
     for (let i = 0; i < L.c; i++) pack.push(pickOne(commons));
