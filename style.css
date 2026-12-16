@@ -6407,3 +6407,72 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
     .dn-q { min-width: 0; width: 100%; }
     .dn-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
 }
+
+/* ══════════ 1.77 · 21 en la mesa ══════════ */
+.bj-table { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 14px; min-height: 420px; margin-top: 18px; text-align: center; }
+.bj-table.is-idle { justify-content: center; min-height: 260px; }
+.bj-table.is-won { box-shadow: 0 0 0 8px #4A2F1C, 0 0 0 11px #E8C766, 0 0 50px rgba(232,199,102,.45), inset 0 0 50px rgba(0,0,0,.4); }
+.bj-wait { font: 700 26px Caveat, cursive; color: #F3E3B5; }
+.bj-hand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.bj-k { font: 700 11px 'Archivo Narrow', sans-serif; letter-spacing: 2.5px; text-transform: uppercase; color: #E8C766; }
+.bj-cards { display: flex; padding-left: 24px; min-height: 134px; }
+.bj-card { position: relative; flex: none; width: 96px; height: 134px; margin-left: -24px; border-radius: 8px; background: #FBF4E2; box-shadow: 0 6px 14px rgba(0,0,0,.5), inset 0 0 0 4px #fff; color: var(--c); }
+.bj-card:nth-child(odd) { transform: rotate(-3deg); } .bj-card:nth-child(even) { transform: rotate(3deg); }
+.bj-card b { position: absolute; left: 9px; top: 5px; font: 900 25px Archivo, sans-serif; }
+.bj-card i { position: absolute; left: 10px; top: 35px; font-size: 15px; font-style: normal; }
+.bj-card em { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); font-size: 40px; font-style: normal; }
+.bj-card.is-back { background: url('assets/img/card-back.webp') center / cover no-repeat, #1E4FA0; box-shadow: 0 6px 14px rgba(0,0,0,.5); }
+.bj-card.is-new { animation: bjIn .35s ease-out both; }
+.bj-card.is-new:nth-child(3) { animation-delay: .15s; } .bj-card.is-new:nth-child(4) { animation-delay: .5s; } .bj-card.is-new:nth-child(5) { animation-delay: .85s; } .bj-card.is-new:nth-child(n+6) { animation-delay: 1.2s; }
+@keyframes bjIn { from { opacity: 0; translate: 40px -30px; } }
+.bj-tot { padding: 4px 14px; border-radius: 14px; background: rgba(0,0,0,.4); font: 900 17px Archivo, sans-serif; color: #F3E3B5; }
+.bj-tot.is-bust { background: #B3322A; color: #fff; }
+.bj-tot.is-21 { background: #E8C766; color: #241811; }
+.bj-rules { margin: 0; font: 700 18px Caveat, cursive; color: #CDBB9C; }
+.bj-res { font: 900 28px 'Playfair Display', serif; color: #F3E3B5; animation: rlPop .4s ease-out .6s both; }
+.bj-res.is-win { color: #E8C766; text-shadow: 0 0 16px rgba(232,199,102,.5); }
+.bj-res.is-lose { color: #E0574C; }
+.bj-out { margin-top: 16px; text-align: center; animation: rlPop .4s ease-out .6s both; }
+.bj-out b { display: block; font: 900 26px 'Playfair Display', serif; color: #E8C766; }
+.bj-out b.is-lose { color: #CDBB9C; font-size: 21px; }
+.bj-out small { font: 700 16px Caveat, cursive; color: #CDBB9C; }
+.bj-actions { justify-content: center; }
+/* ══════════ 1.77 · Duelo de sobres ══════════ */
+.du-table { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: start; min-height: 300px; margin-top: 18px; }
+.du-side { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.du-k { font: 700 11px 'Archivo Narrow', sans-serif; letter-spacing: 2.5px; text-transform: uppercase; color: #E8C766; }
+.du-total { font: 900 30px Archivo, sans-serif; color: #F3E3B5; }
+.du-table.is-win .du-side:first-child .du-total, .du-table.is-lose .du-side:last-child .du-total { color: #E8C766; text-shadow: 0 0 14px rgba(232,199,102,.5); }
+.du-vs { align-self: center; font: 900 28px 'Playfair Display', serif; color: #F3E3B5; }
+.du-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.du-card { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 54px; }
+.cs-duel > .cs-hint, .cs-bj > .cs-hint { margin-top: 16px; }
+.du-card .hl-img { border-radius: 5px; box-shadow: 0 4px 8px rgba(0,0,0,.45); }
+.du-card small { font: 800 11px Archivo, sans-serif; color: #F3E3B5; }
+.du-card.is-new { animation: hl-flip .4s ease-out both; }
+.du-pack { display: block; width: 120px; aspect-ratio: 5 / 7; border-radius: 8px; background: url('assets/img/card-back.webp') center / cover no-repeat, #1E4FA0; box-shadow: 0 10px 22px rgba(0,0,0,.5); }
+.du-ctrl { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; margin-top: 18px; }
+.du-set { display: flex; flex-direction: column; }
+.du-set .cs-sub { margin-top: 0; }
+.du-ctrl .cs-sub { margin-top: 0; }
+.du-sel { padding: 10px 12px; max-width: 320px; border: 2px solid #E8C76666; border-radius: 4px; background: #1a120c; color: #F3E3B5; font: 700 14px Archivo, sans-serif; }
+@media (max-width: 760px) {
+    .bj-table { min-height: 0; padding: 14px 8px; gap: 8px; }
+    .bj-cards { padding-left: 16px; min-height: 92px; }
+    .bj-card { width: 66px; height: 92px; margin-left: -16px; }
+    .bj-card b { font-size: 18px; left: 6px; top: 3px; }
+    .bj-card i { top: 25px; left: 7px; font-size: 11px; }
+    .bj-card em { font-size: 28px; }
+    .bj-rules { font-size: 15px; }
+    .bj-res { font-size: 22px; }
+    .bj-actions .cs-btn { flex: 1; padding: 12px 8px; }
+    .du-table { gap: 6px; padding: 12px 6px; min-height: 0; }
+    .du-total { font-size: 18px; }
+    .du-vs { font-size: 16px; }
+    .du-card { width: 44px; }
+    .du-card small { font-size: 9px; }
+    .du-pack { width: 80px; }
+    .du-ctrl { gap: 12px; }
+    .du-sel { max-width: 100%; width: 100%; }
+    .du-set { width: 100%; }
+}

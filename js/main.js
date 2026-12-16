@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.76.1';
+var APP_VERSION = '1.77';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8894,6 +8894,8 @@ function showAlley(view = 'alley') {
     else if (view === 'roulette') renderRoulette();
     else if (view === 'slots') renderSlots();
     else if (view === 'double') renderDouble();
+    else if (view === 'bj') renderBJ();
+    else if (view === 'duel') renderDuel();
     else renderAlley();
     window.scrollTo({ top: 0 });
 }
@@ -8942,9 +8944,9 @@ var CASINO_TABLES = [
     { id: 'scratch', name: 'Rasca y gana', col: '#9AA3AE', on: true },
     { id: 'roulette', name: 'Ruleta de energías', col: '#E5533D', on: true },
     { id: 'slots', name: 'Tragaperras', col: '#F2C33A', on: true },
-    { id: 'bj', name: '21 en la mesa', col: '#3F8FD9', tag: 'pronto' },
+    { id: 'bj', name: '21 en la mesa', col: '#3F8FD9', on: true },
     { id: 'double', name: 'Doble o nada', col: '#9B5BC4', on: true },
-    { id: 'duel', name: 'Duelo de sobres', col: '#B8703A', tag: 'pronto' },
+    { id: 'duel', name: 'Duelo de sobres', col: '#B8703A', on: true },
 ];
 function renderCasino() {
     const st = casinoState();
@@ -8958,7 +8960,7 @@ function renderCasino() {
             <button type="button" class="cs-table${t.on ? '' : ' is-off'}" data-table="${t.id}" ${t.on ? '' : 'aria-disabled="true"'}>
               <i class="cs-chip" style="--c:${t.col}"></i>
               <b>${t.name}</b>
-              ${t.id === 'wheel' ? `<em class="cs-flag${ready ? '' : ' is-done'}">${ready ? '¡GRATIS!' : 'mañana'}</em>` : t.id === 'scratch' && getInventoryData().casino?.ticket ? '<em class="cs-flag">boleto sin rascar</em>' : t.tag ? `<small>${t.tag}</small>` : ''}
+              ${t.id === 'wheel' ? `<em class="cs-flag${ready ? '' : ' is-done'}">${ready ? '¡GRATIS!' : 'mañana'}</em>` : t.id === 'scratch' && getInventoryData().casino?.ticket ? '<em class="cs-flag">boleto sin rascar</em>' : t.id === 'bj' && getInventoryData().casino?.bj && !getInventoryData().casino.bj.done ? '<em class="cs-flag">mano a medias</em>' : t.tag ? `<small>${t.tag}</small>` : ''}
             </button>`).join('')}
         </div>
         <p class="cs-foot">Consigue fichas en el álbum: «Seleccionar cartas» → «Cambiar por fichas». Gástalas en la Casa de empeños.</p>
@@ -8972,6 +8974,8 @@ function renderCasino() {
             else if (b.dataset.table === 'roulette') showAlley('roulette');
             else if (b.dataset.table === 'slots') showAlley('slots');
             else if (b.dataset.table === 'double') showAlley('double');
+            else if (b.dataset.table === 'bj') showAlley('bj');
+            else if (b.dataset.table === 'duel') showAlley('duel');
             else showToast(`🎲 ${CASINO_TABLES.find(t => t.id === b.dataset.table)?.name} llegará pronto`, 'info', 2200);
         };
     });
@@ -9762,6 +9766,213 @@ function renderDoublePick() {
         sfx.play('flip');
         dnSetBet(x.c);
     });
+}
+
+// ── 1.77 · 21 en la mesa ──
+// Baraja infinita (cada carta sale al azar, se mezcla en cada mano: no se pueden contar cartas).
+// El crupier se planta en 17 (también en 17 blando). Blackjack paga 3 a 2. Doblar con 2 cartas. Sin dividir.
+// Con estrategia perfecta devuelve un 98,9 %.
+var BJ_SUITS = [{ i: '🔥', c: '#E5533D' }, { i: '💧', c: '#3F8FD9' }, { i: '🍃', c: '#4FAE5A' }, { i: '⚡', c: '#E0AE1F' }];
+var BJ_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+var bjBet = 25;
+var bjBusy = false;
+function bjRand(n) { try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; } catch { return Math.floor(Math.random() * n); } }
+function bjDraw() { return { r: bjRand(13), s: bjRand(4) }; }
+function bjVal(cards) {
+    let t = 0, aces = 0;
+    cards.forEach(c => { const v = c.r === 0 ? 11 : Math.min(10, c.r + 1); t += v; if (c.r === 0) aces++; });
+    while (t > 21 && aces) { t -= 10; aces--; }
+    return { t, soft: aces > 0 };
+}
+function bjIsBJ(cards) { return cards.length === 2 && bjVal(cards).t === 21; }
+function bjCardHtml(c, cls = '') {
+    if (!c) return `<span class="bj-card is-back ${cls}"></span>`;
+    const s = BJ_SUITS[c.s];
+    return `<span class="bj-card ${cls}" style="--c:${s.c}"><b>${BJ_RANKS[c.r]}</b><i>${s.i}</i><em>${s.i}</em></span>`;
+}
+function bjGame() { return getInventoryData().casino?.bj || null; }
+function bjSave(g) { casinoSave({ bj: g }); }
+// Termina la mano: el crupier saca hasta 17 y se paga. Todo se guarda ANTES de enseñarlo.
+function bjSettle(g, dealerPlays = true) {
+    if (dealerPlays && bjVal(g.p).t <= 21) while (bjVal(g.d).t < 17) g.d.push(bjDraw());
+    const p = bjVal(g.p).t, dv = bjVal(g.d).t;
+    const pbj = bjIsBJ(g.p) && !g.dbl, dbj = bjIsBJ(g.d);
+    let res, pay = 0;
+    if (p > 21) res = 'bust';
+    else if (pbj && dbj) { res = 'push'; pay = g.stake; }
+    else if (pbj) { res = 'bj'; pay = Math.floor(g.stake * 2.5); }
+    else if (dbj) res = 'dbj';
+    else if (dv > 21) { res = 'dbust'; pay = g.stake * 2; }
+    else if (p > dv) { res = 'win'; pay = g.stake * 2; }
+    else if (p === dv) { res = 'push'; pay = g.stake; }
+    else res = 'lose';
+    g.done = true; g.res = res; g.pay = pay;
+    const s = casinoState();
+    casinoSave({ chips: s.chips + pay, bj: g, bjLast: g.bet });
+    return g;
+}
+function renderBJ(anim = 0) {
+    const g = bjGame();
+    const st = casinoState();
+    if (!g) {
+        shopScreen.innerHTML = `<div class="casino cs-bj">${csHeader('casino', 'Casino', '21 en la mesa')}
+            <div class="cs-felt bj-table is-idle"><p class="bj-rules">El blackjack paga 3 a 2 · el crupier se planta en 17</p><b class="bj-wait">Haz tu apuesta</b></div>
+            <div class="cs-sub">Tu apuesta</div><div class="bj-betbox"></div>
+            <div class="cs-bar"><button type="button" class="cs-btn bj-deal">Repartir · ${fichas(bjBet)}</button></div>
+            <p class="cs-hint bj-help">Pides cartas hasta plantarte o pasarte de 21. Con dos cartas puedes doblar: apuestas otro tanto y recibes una sola carta más. Empate: recuperas la apuesta. La baraja se mezcla en cada mano.</p></div>`;
+        bindAlleyBack(shopScreen);
+        const deal = shopScreen.querySelector('.bj-deal');
+        const upd = b => { bjBet = b; deal.textContent = `Repartir · ${fichas(b)}`; deal.disabled = b < 10 || b > casinoChips(); };
+        csBetPicker(shopScreen.querySelector('.bj-betbox'), bjBet, upd);
+        upd(bjBet);
+        deal.onclick = () => bjDeal(bjBet);
+        return;
+    }
+    const pv = bjVal(g.p), dv = bjVal(g.d);
+    const hide = !g.done;
+    const lbl = { bj: '¡Blackjack!', win: '¡Ganas!', dbust: 'El crupier se pasa · ¡ganas!', push: 'Empate', lose: 'Gana la casa', bust: 'Te pasas', dbj: 'Blackjack del crupier' };
+    const won = g.done && g.pay > g.stake, push = g.done && g.pay === g.stake && g.pay > 0;
+    shopScreen.innerHTML = `<div class="casino cs-bj">${csHeader('casino', 'Casino', '21 en la mesa')}
+        <div class="cs-felt bj-table${g.done ? ' is-done' : ''}${won ? ' is-won' : ''}">
+          <div class="bj-hand bj-dealer"><span class="bj-k">Crupier · se planta en 17</span>
+            <div class="bj-cards">${g.d.map((c, i) => bjCardHtml(hide && i === 1 ? null : c, anim && g.done && i >= 1 ? 'is-new' : '')).join('')}</div>
+            <span class="bj-tot">${hide ? bjVal([g.d[0]]).t : dv.t > 21 ? `${dv.t} · se pasa` : dv.t}</span></div>
+          <p class="bj-rules">${g.done ? `<b class="bj-res${won ? ' is-win' : push ? '' : ' is-lose'}">${lbl[g.res]}</b>` : 'El blackjack paga 3 a 2 · el crupier se planta en 17'}</p>
+          <div class="bj-hand bj-player">
+            <div class="bj-cards">${g.p.map((c, i) => bjCardHtml(c, anim && i === g.p.length - 1 && !g.done ? 'is-new' : '')).join('')}</div>
+            <span class="bj-tot${pv.t > 21 ? ' is-bust' : pv.t === 21 ? ' is-21' : ''}">${pv.soft && pv.t < 21 && !g.done ? `${pv.t - 10} / ${pv.t}` : pv.t}</span>
+            <span class="bj-k">Tu mano · apuesta ${fichas(g.stake)}${g.dbl ? ' (doblada)' : ''}</span></div>
+        </div>
+        ${g.done ? `<div class="bj-out">${g.pay ? `<b>${won ? '+' : ''}${fichas(won ? g.pay - g.stake : g.pay)} fichas</b><small>${won ? (g.res === 'bj' ? 'blackjack paga 3 a 2' : 'cobras el doble de tu apuesta') : 'recuperas la apuesta'}</small>` : `<b class="is-lose">Pierdes ${fichas(g.stake)} fichas</b>`}</div>` : ''}
+        <div class="cs-bar bj-actions">${g.done
+            ? `<button type="button" class="cs-btn bj-again" ${g.bet <= st.chips ? '' : 'disabled'}>Repetir · ${fichas(g.bet)}</button><button type="button" class="cs-btn is-ghost bj-change">Cambiar apuesta</button>`
+            : `<button type="button" class="cs-btn bj-hit">Pedir</button><button type="button" class="cs-btn is-ghost bj-stand">Plantarse</button><button type="button" class="cs-btn is-ghost bj-dbl" ${g.p.length === 2 && g.bet <= st.chips ? '' : 'disabled'}>Doblar · ${fichas(g.bet)}</button>`}</div></div>`;
+    bindAlleyBack(shopScreen);
+    // Si sales a mitad de mano, la mano te espera tal cual (está guardada)
+    shopScreen.querySelector('[data-back]').onclick = () => { if (bjBusy) return; if (g.done) casinoSave({ bj: null }); showAlley('casino'); };
+    const q = s => shopScreen.querySelector(s);
+    q('.bj-hit')?.addEventListener('click', () => bjAct('hit'));
+    q('.bj-stand')?.addEventListener('click', () => bjAct('stand'));
+    q('.bj-dbl')?.addEventListener('click', () => bjAct('dbl'));
+    q('.bj-again')?.addEventListener('click', () => { if (bjBusy) return; bjDeal(g.bet); });
+    q('.bj-change')?.addEventListener('click', () => { if (bjBusy) return; bjBet = g.bet; casinoSave({ bj: null }); renderBJ(); });
+    if (anim && g.done) { sfx.play(won ? (g.res === 'bj' ? 'epic' : 'rare') : 'flip'); }
+}
+function bjDeal(bet) {
+    const cur = bjGame();
+    if (bjBusy || (cur && !cur.done)) return;
+    if (bet < 10 || bet > casinoChips()) { showToast('🪙 No tienes fichas para esa apuesta', 'info', 1800); return; }
+    const s = casinoState();
+    const g = { bet, stake: bet, p: [bjDraw(), bjDraw()], d: [bjDraw(), bjDraw()], dbl: false, done: false };
+    casinoSave({ chips: s.chips - bet, bj: g });
+    // Blackjack de alguno de los dos: la mano se acaba al momento (el crupier mira si tiene blackjack)
+    if (bjIsBJ(g.p) || bjIsBJ(g.d)) bjSettle(g, false);
+    sfx.play('flip');
+    renderBJ(1);
+}
+function bjAct(a) {
+    const g = bjGame();
+    if (bjBusy || !g || g.done) return;
+    if (a === 'hit') {
+        g.p.push(bjDraw());
+        const t = bjVal(g.p).t;
+        if (t > 21) bjSettle(g, false);
+        else if (t === 21) bjSettle(g);
+        else bjSave(g);
+    } else if (a === 'stand') {
+        bjSettle(g);
+    } else if (a === 'dbl') {
+        if (g.p.length !== 2 || g.bet > casinoChips()) return;
+        const s = casinoState();
+        casinoSave({ chips: s.chips - g.bet });
+        g.stake = g.bet * 2; g.dbl = true;
+        g.p.push(bjDraw());
+        bjSettle(g, true);
+    }
+    sfx.play('flip');
+    renderBJ(1);
+}
+
+// ── 1.77 · Duelo de sobres ──
+// Tú y la casa abrís un sobre de la misma colección. Gana el que más vale: cobras ×1,9. Empate: recuperas.
+// Las dos partes tienen las mismas probabilidades: devuelve un 95 % (algo más con empates, nunca el 100 %).
+var DU_PAY = 1.9;
+var duBet = 25, duSet = null, duBusy = false, duLast = null;
+async function duCards(setId) {
+    const d = await fetchSetData(setId);
+    return Array.isArray(d) ? d : (d?.data || []);
+}
+function duSetOptions() { return [...setSelector.options].filter(o => o.value && !o.disabled).map(o => ({ id: o.value, name: cleanSetName(o.textContent) })); }
+function renderDuel() {
+    const opts = duSetOptions();
+    if (!duSet || !opts.some(o => o.id === duSet)) duSet = setSelector.value || opts[0]?.id;
+    const L = duLast;
+    const side = (who, cards, total, shown) => `<div class="du-side"><span class="du-k">${who}</span><b class="du-total">${shown ? money2(total) : '—'}</b>
+        <div class="du-cards">${(cards || []).map(x => `<span class="du-card"><span class="hl-img" style="background-image:url('${x.img}')"></span><small>${money2(x.p)}</small></span>`).join('')}</div></div>`;
+    shopScreen.innerHTML = `<div class="casino cs-duel">${csHeader('casino', 'Casino', 'Duelo de sobres')}
+        <div class="cs-felt du-table${L ? ' is-' + L.res : ''}">
+          ${L ? side('Tu sobre', L.me, L.mt, true) + '<span class="du-vs">VS</span>' + side('La casa', L.house, L.ht, true)
+              : `<div class="du-side"><span class="du-k">Tu sobre</span><span class="du-pack"></span></div><span class="du-vs">VS</span><div class="du-side"><span class="du-k">La casa</span><span class="du-pack"></span></div>`}
+        </div>
+        ${L ? `<div class="bj-out du-out">${L.res === 'win' ? `<b>¡Ganas el duelo! +${fichas(L.pay - L.bet)} fichas</b>` : L.res === 'push' ? '<b>Empate exacto: recuperas la apuesta</b>' : `<b class="is-lose">Gana la casa · pierdes ${fichas(L.bet)} fichas</b>`}<small>${money2(L.mt)} contra ${money2(L.ht)} · ${escapeHtml(L.setName)}</small></div>` : ''}
+        <div class="du-ctrl">
+          <label class="du-set"><span class="cs-sub">Colección</span><select class="du-sel">${opts.map(o => `<option value="${escapeHtml(o.id)}" ${o.id === duSet ? 'selected' : ''}>${escapeHtml(o.name)}</option>`).join('')}</select></label>
+          <div><span class="cs-sub">Apuesta</span><div class="du-betbox"></div></div>
+        </div>
+        <div class="cs-bar"><button type="button" class="cs-btn du-go">¡Duelo! · ${fichas(duBet)}</button></div>
+        <p class="cs-hint">Si tu sobre vale más, cobras ×1,9 (100 → 190). Empate exacto: recuperas la apuesta. Las cartas del duelo no entran en tu colección.</p></div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelector('[data-back]').onclick = () => { if (duBusy) return; duLast = null; showAlley('casino'); };
+    const go = shopScreen.querySelector('.du-go');
+    const upd = b => { duBet = b; go.textContent = `¡Duelo! · ${fichas(b)}`; go.disabled = duBusy || b < 10 || b > casinoChips(); };
+    csBetPicker(shopScreen.querySelector('.du-betbox'), duBet, upd);
+    upd(duBet);
+    shopScreen.querySelector('.du-sel').onchange = e => { duSet = e.target.value; };
+    go.onclick = duPlay;
+}
+async function duPlay() {
+    const bet = duBet, setId = duSet;
+    if (duBusy || bet < 10 || bet > casinoChips() || !setId) return;
+    duBusy = true;
+    const go = shopScreen.querySelector('.du-go');
+    if (go) { go.disabled = true; go.textContent = 'Preparando sobres…'; }
+    let cards = [];
+    try { cards = await duCards(setId); } catch (_) {}
+    if (!cards.length) { duBusy = false; showToast('No se pudo cargar esa colección. Prueba otra vez.', 'warning', 3000); return renderDuel(); }
+    if (bet > casinoChips()) { duBusy = false; return renderDuel(); }
+    const mk = () => generatePack(cards, setId).map(c => ({ img: c.images?.small || '', p: Math.round((getBestPrice(c) || 0) * 100) / 100 }));
+    const me = mk(), house = mk();
+    const sum = a => Math.round(a.reduce((t, x) => t + x.p, 0) * 100) / 100;
+    const mt = sum(me), ht = sum(house);
+    const res = mt > ht ? 'win' : mt < ht ? 'lose' : 'push';
+    const pay = res === 'win' ? Math.floor(bet * DU_PAY) : res === 'push' ? bet : 0;
+    // Se guarda antes de destapar: recargar no cambia el resultado
+    const s = casinoState();
+    casinoSave({ chips: s.chips - bet + pay });
+    duLast = null;
+    if (alleyView !== 'duel') { duBusy = false; showToast(res === 'win' ? `⚔️ Duelo: ¡ganas! +${fichas(pay - bet)} fichas` : res === 'push' ? '⚔️ Duelo: empate' : '⚔️ Duelo: gana la casa', res === 'win' ? 'gold' : 'info', 3000); return; }
+    // Destape carta a carta, a la vez
+    const tbl = shopScreen.querySelector('.du-table');
+    tbl.innerHTML = `<div class="du-side"><span class="du-k">Tu sobre</span><b class="du-total du-t-me">$0.00</b><div class="du-cards du-c-me"></div></div><span class="du-vs">VS</span><div class="du-side"><span class="du-k">La casa</span><b class="du-total du-t-h">$0.00</b><div class="du-cards du-c-h"></div></div>`;
+    const n = Math.max(me.length, house.length);
+    let a = 0, b = 0;
+    for (let i = 0; i < n; i++) {
+        await new Promise(r => setTimeout(r, 380));
+        if (alleyView !== 'duel' || !shopScreen.querySelector('.du-c-me')) break;
+        [[me, '.du-c-me', '.du-t-me'], [house, '.du-c-h', '.du-t-h']].forEach(([arr, c, t], k) => {
+            const x = arr[i]; if (!x) return;
+            shopScreen.querySelector(c).insertAdjacentHTML('beforeend', `<span class="du-card is-new"><span class="hl-img" style="background-image:url('${x.img}')"></span><small>${money2(x.p)}</small></span>`);
+            if (k === 0) a += x.p; else b += x.p;
+            shopScreen.querySelector(t).textContent = money2(k === 0 ? a : b);
+        });
+        sfx.play('flip');
+    }
+    await new Promise(r => setTimeout(r, 500));
+    duBusy = false;
+    duLast = { me, house, mt, ht, res, pay, bet, setName: setNameOf(setId) };
+    if (alleyView !== 'duel') return;
+    renderDuel();
+    if (res === 'win') sfx.play(pay >= 500 ? 'epic' : 'rare');
 }
 
 // ── Rasca y gana ──

@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.77",
+    "date": "2026-12-16",
+    "notes": [
+      "Nueva mesa en el Casino: 21 en la mesa. El crupier se planta en 17, el blackjack paga 3 a 2 y con tus dos primeras cartas puedes doblar. Empate: recuperas la apuesta. Los palos son energías (🔥 💧 🍃 ⚡) y la baraja se mezcla en cada mano",
+      "21 en la mesa: cada carta se saca y se guarda al momento. Si sales o recargas a mitad de mano, la mano te espera tal cual (en el vestíbulo sale «mano a medias»)",
+      "Nueva mesa en el Casino: Duelo de sobres. Eliges colección y apuesta, y tú y la casa abrís un sobre a la vez, destapándose carta a carta. Si el tuyo vale más, cobras ×1,9; empate exacto, recuperas la apuesta. Las cartas del duelo no entran en tu colección",
+      "Con estas dos mesas ya están abiertos todos los juegos del Casino"
+    ]
+  },
+  {
     "version": "1.76.1",
     "date": "2026-12-16",
     "notes": [
