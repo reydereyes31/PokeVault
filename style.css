@@ -5955,3 +5955,114 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .vg-cent[style*="--side:right"] { inset: 0 0 0 auto !important; background: linear-gradient(270deg, rgba(250,235,170,.85), rgba(250,235,170,.55)); }
 .vg-wear.is-gem { background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.3) 45%, transparent 60%); mix-blend-mode: screen; }
 .vg-wear.is-black { background: linear-gradient(115deg, transparent 25%, rgba(255,220,120,.4) 45%, transparent 65%); mix-blend-mode: screen; }
+
+/* ══════════ 1.71 · El Callejón y el Casino ══════════ */
+.alley-dot { position: absolute; top: 4px; right: -6px; width: 10px; height: 10px; border-radius: 50%; background: #4FD68A; box-shadow: 0 0 0 2px #221811, 0 0 8px #4FD68A; }
+.alley-dot[hidden] { display: none; }
+#view-shop-btn { position: relative; }
+.alley { position: relative; min-height: 640px; margin: -8px -4px 0; padding: 28px 24px 40px; border-radius: 10px; overflow: hidden; background: linear-gradient(180deg, #0E1424 0%, #1A1420 45%, #1B120C 78%, #120C08); }
+.alley-sky { position: absolute; inset: 0 0 auto; height: 220px; background: radial-gradient(1px 1px at 12% 20%, #fff8, transparent), radial-gradient(1px 1px at 34% 12%, #fff6, transparent), radial-gradient(1.5px 1.5px at 58% 26%, #fff7, transparent), radial-gradient(1px 1px at 80% 14%, #fff5, transparent), radial-gradient(1px 1px at 92% 30%, #fff6, transparent); pointer-events: none; }
+.alley-head, .cs-head { position: relative; margin-bottom: 18px; }
+.alley-kick { display: block; font: 700 12px 'Archivo Narrow', sans-serif; letter-spacing: 2.5px; text-transform: uppercase; color: #E8C766; }
+.alley-head h2, .cs-head h2 { margin: 4px 0 0; font: 800 clamp(28px, 4vw, 36px) 'Playfair Display', serif; color: #F3E3B5; }
+.alley-street { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; align-items: end; }
+.alley-door { --c: #E5533D; position: relative; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 16px 0 0; border: 0; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, #3A2A20, #2A1E17); box-shadow: inset 0 0 0 2px #4A3527; cursor: pointer; color: inherit; font: inherit; min-height: 400px; transition: transform .2s; }
+.alley-door.is-green { --c: #4FD68A; } .alley-door.is-yellow { --c: #F2C33A; } .alley-door.is-purple { --c: #B57BE0; }
+.alley-door:not(.is-closed):hover { transform: translateY(-4px); }
+.alley-sign { padding: 7px 14px; font: 900 clamp(14px, 1.6vw, 20px) 'Playfair Display', serif; color: var(--c); border: 2px solid var(--c); border-radius: 6px; box-shadow: 0 0 18px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 12px color-mix(in srgb, var(--c) 35%, transparent); text-shadow: 0 0 10px var(--c); animation: alley-neon 5s infinite; }
+@keyframes alley-neon { 0%, 92%, 100% { opacity: 1; } 93% { opacity: .55; } 95% { opacity: 1; } 96% { opacity: .7; } }
+.alley-arch { position: relative; display: block; width: 64%; flex: 1; min-height: 220px; margin-top: 26px; border-radius: 999px 999px 0 0; background: linear-gradient(180deg, #5A3A20, #3A2414); box-shadow: inset 0 0 0 5px #5A3A20; }
+.alley-door.is-green .alley-arch { background: linear-gradient(180deg, #1E5A3A, #0a2416); box-shadow: inset 0 0 0 5px #5A3A20, 0 0 40px rgba(80,214,138,.45); }
+.alley-door.is-yellow .alley-arch { background: repeating-linear-gradient(90deg, #4A3527 0 18px, #3A2A20 18px 22px); }
+.alley-door.is-purple .alley-arch { background: linear-gradient(180deg, #2A1E2E, #1A121E); }
+.alley-lock { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); font-size: 30px; font-style: normal; }
+.alley-name { position: absolute; left: 0; right: 0; bottom: -64px; text-align: center; }
+.alley-name b { display: block; font: 800 18px 'Playfair Display', serif; color: #F3E3B5; }
+.alley-name small { font: 700 16px Caveat, cursive; color: #E8C766; }
+.alley-door.is-closed { cursor: default; }
+.alley-door.is-closed .alley-sign, .alley-door.is-closed .alley-arch { opacity: .45; animation: none; }
+.alley-door.is-closed .alley-name small { color: #9C8A70; }
+.alley-street { margin-bottom: 70px; }
+.alley-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: linear-gradient(180deg, #2A1E17, #120C08); }
+.alley-back { display: inline-block; margin: 0 0 10px; padding: 6px 2px; border: 0; background: none; color: #E8C766; font: 700 14px Archivo, sans-serif; cursor: pointer; }
+.alley-back:hover { text-decoration: underline; }
+/* Casino */
+.casino { position: relative; min-height: 600px; margin: -8px -4px 0; padding: 20px 24px 40px; border-radius: 10px; background: radial-gradient(ellipse at 50% -10%, rgba(80,200,120,.16), transparent 55%), radial-gradient(ellipse at 50% 35%, #2B1E14, #17100B 75%); }
+.cs-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cs-top .alley-back { margin: 0; }
+.cs-chips { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px 7px 20px; background: #E8C766; color: #241811; clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%); }
+.cs-chips i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle, #B3322A 0 45%, #fff 47% 55%, #B3322A 57%); }
+.cs-chips b { font: 900 18px Archivo, sans-serif; }
+.cs-chips small { font: 700 10px 'Archivo Narrow', sans-serif; letter-spacing: 1.5px; text-transform: uppercase; }
+.cs-tables { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.cs-table { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 150px; padding: 14px 8px; border: 0; border-radius: 16px; cursor: pointer; color: #F3E3B5; font: inherit; background: radial-gradient(ellipse at 50% 35%, #27764B, #1E5A3A 60%, #123B26); box-shadow: 0 0 0 6px #4A2F1C, 0 14px 26px rgba(0,0,0,.5); transition: transform .2s; }
+.cs-table:not(.is-off):hover { transform: translateY(-3px); }
+.cs-table b { font: 800 16px 'Playfair Display', serif; text-align: center; }
+.cs-table small { position: absolute; right: 10px; top: 8px; font: 700 11px Archivo, sans-serif; color: #CDBB9C; }
+.cs-table.is-off { opacity: .45; filter: grayscale(.6); cursor: default; }
+.cs-chip { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle, var(--c) 0 52%, #fff 53% 58%, var(--c) 59%); box-shadow: 0 3px 0 rgba(0,0,0,.45), inset 0 0 0 3px rgba(255,255,255,.35); }
+.cs-flag { position: absolute; right: 8px; top: 8px; padding: 2px 7px; background: #E8C766; color: #241811; font: 800 10px Archivo, sans-serif; font-style: normal; border-radius: 3px; }
+.cs-flag.is-done { background: transparent; color: #CDBB9C; padding: 0; }
+.cs-bar { display: flex; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
+.cs-btn { padding: 12px 22px; border: 0; border-radius: 4px; background: #E8C766; color: #241811; font: 800 14px Archivo, sans-serif; cursor: pointer; box-shadow: 0 5px 12px rgba(0,0,0,.4); }
+.cs-btn:disabled { opacity: .45; cursor: default; }
+.cs-btn.is-ghost { background: transparent; border: 2px solid #E8C76699; color: #E8C766aa; }
+.cs-foot { margin: 14px 0 0; font: 700 16px Caveat, cursive; color: #CDBB9C; }
+/* Rueda */
+.cs-wheel-wrap { position: relative; width: min(380px, 82vw); aspect-ratio: 1; margin: 24px auto 0; }
+.cs-wheel-wrap.is-spent { opacity: .38; filter: grayscale(.4); }
+.cs-pointer { position: absolute; left: 50%; top: -18px; z-index: 2; margin-left: -12px; border: 12px solid transparent; border-top: 26px solid #F3E3B5; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+.cs-wheel { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 12px #5A3A20, 0 0 0 16px #E8C766, 0 24px 50px rgba(0,0,0,.6); }
+.cs-wheel span { position: absolute; left: 50%; top: 50%; transform: rotate(var(--a)) translateY(-38%) ; transform-origin: 0 0; font: 900 clamp(14px, 2.4vw, 20px) Archivo, sans-serif; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.55); }
+.cs-wheel span { transform: rotate(var(--a)) translate(-50%, calc(-1 * min(150px, 32vw))); }
+.cs-hub { position: absolute; left: 50%; top: 50%; width: 22%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #E8C766, #9A6B12); box-shadow: 0 0 0 4px #5A3A20; }
+.cs-wheel-ui { margin-top: 30px; text-align: center; }
+.cs-streak, .cs-wait { margin: 12px 0 0; font: 700 18px/1.35 Caveat, cursive; color: #CDBB9C; }
+.cs-wait b { font: 900 26px Archivo, sans-serif; color: #F3E3B5; }
+.cs-win { display: flex; flex-direction: column; align-items: center; gap: 6px; animation: gp-pop .5s ease-out both; }
+.cs-win-chip { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle, #E8C766 0 52%, #fff 53% 58%, #E8C766 59%); box-shadow: 0 0 40px rgba(232,199,102,.6); font: 900 26px Archivo, sans-serif; color: #241811; }
+.cs-win b { font: 900 34px 'Playfair Display', serif; color: #E8C766; text-shadow: 0 0 18px rgba(232,199,102,.6); }
+.cs-win small { font: 700 17px Caveat, cursive; color: #F3E3B5; }
+.cs-win .cs-btn { margin-top: 10px; }
+/* Caja */
+.cs-hint { margin: -6px 0 12px; font: 700 17px Caveat, cursive; color: #CDBB9C; }
+.cs-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.cs-filters select, .cs-filters input { padding: 8px 10px; border: 1px solid #E8C76666; border-radius: 4px; background: #241811; color: #F3E3B5; font: 600 13px Archivo, sans-serif; }
+.cs-filters input { flex: 1; min-width: 140px; }
+.cs-clear { padding: 8px 12px; border: 1px solid #E8C76666; border-radius: 4px; background: none; color: #E8C766; font: 700 12px Archivo, sans-serif; cursor: pointer; }
+.cs-clear:disabled { opacity: .35; cursor: default; }
+.cs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 12px; padding-bottom: 90px; }
+.cs-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; color: #F3E3B5; font: inherit; }
+.cs-card-img { display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 7; border-radius: 6px; background: #2A3A55 center / cover no-repeat; box-shadow: 0 6px 14px rgba(0,0,0,.45); transition: box-shadow .15s, transform .15s; }
+.cs-card-img em { padding: 6px; font: 700 11px Archivo, sans-serif; font-style: normal; text-align: center; }
+.cs-card small { font: 700 11px Archivo, sans-serif; color: #CDBB9C; }
+.cs-card.is-sel .cs-card-img { box-shadow: 0 0 0 3px #E8C766, 0 0 18px rgba(232,199,102,.5); transform: translateY(-2px); }
+.cs-card-n { position: absolute; right: -4px; top: -6px; min-width: 22px; padding: 2px 5px; border-radius: 11px; background: #E8C766; color: #241811; font: 900 12px Archivo, sans-serif; box-sizing: border-box; }
+.cs-card-n:empty { display: none; }
+.cs-card.is-locked { opacity: .35; cursor: not-allowed; }
+.cs-empty { grid-column: 1 / -1; font: 700 18px Caveat, cursive; color: #CDBB9C; }
+.cs-more { display: block; margin: -70px auto 90px; padding: 9px 16px; border: 1px solid #E8C76666; border-radius: 4px; background: none; color: #E8C766; font: 700 13px Archivo, sans-serif; cursor: pointer; }
+.cs-cajabar { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 16px; background: #FBF4E2; color: #241811; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.55); font: 600 14px Archivo, sans-serif; }
+.cs-cajabar .cs-eq { flex: 1; font: 900 20px Archivo, sans-serif; }
+/* Móvil */
+@media (max-width: 760px) {
+    .alley, .casino { padding: 16px 14px 30px; margin: -4px -6px 0; }
+    .alley-street { grid-template-columns: 1fr; gap: 12px; margin-bottom: 20px; }
+    .alley-door { flex-direction: row; align-items: flex-start; min-height: 112px; padding: 12px; }
+    .alley-door.is-closed { min-height: 84px; }
+    .alley-sign { font-size: 14px; padding: 4px 9px; }
+    .alley-arch { position: absolute; right: 14px; bottom: 0; width: 64px; height: 82px; min-height: 0; flex: none; margin: 0; }
+    .alley-door.is-closed .alley-arch { height: 62px; width: 50px; }
+    .alley-lock { font-size: 18px; }
+    .alley-name { left: 12px; right: 90px; bottom: 10px; text-align: left; }
+    .alley-name b { font-size: 16px; }
+    .alley-ground { display: none; }
+    .cs-tables { grid-template-columns: 1fr 1fr; gap: 14px; }
+    .cs-table { min-height: 112px; }
+    .cs-table b { font-size: 13px; }
+    .cs-chip { width: 38px; height: 38px; }
+    .cs-grid { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 12px 8px; }
+    .cs-cajabar { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+    body.has-signs .cs-cajabar { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+}
+.alley-door, .cs-table, .cs-card, .alley-back, .cs-clear, .cs-more { text-transform: none; letter-spacing: normal; }

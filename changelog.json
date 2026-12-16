@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.71",
+    "date": "2026-12-16",
+    "notes": [
+      "Nuevo: El Callejón. La Trastienda pasa a ser una calle de noche con puertas: la Trastienda de siempre, el Casino, el Mercadillo (próximamente) y el Club de coleccionistas (cerrado de momento)",
+      "Abre el Casino, en el sótano del Callejón. De momento con la Rueda diaria: un giro gratis al día con premios en fichas, y si giras 7 días seguidos el premio es doble. Cuando la tienes disponible, el cartel del Callejón lleva un puntito verde",
+      "Caja del casino: cambia cartas de tu álbum por fichas, 1 ficha por cada $1 que valen (se suma todo y se quitan los céntimos al final). Las bloqueadas no se pueden cambiar y las fichas no vuelven a ser dinero",
+      "Los demás juegos del casino y su tienda irán llegando en las próximas versiones"
+    ]
+  },
+  {
     "version": "1.70",
     "date": "2026-12-16",
     "notes": [

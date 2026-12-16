@@ -50,7 +50,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.70';
+var APP_VERSION = '1.71';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -560,17 +560,11 @@ backToGameBtn.addEventListener('click', showCounter);
 // Botón Mercado Negro — inyectado junto a "Ver Álbum"
 const shopBtn = document.createElement('button');
 shopBtn.id = 'view-shop-btn';
-shopBtn.innerText = 'Trastienda';
-shopBtn.title = 'Mercado negro';
+shopBtn.innerText = 'Callejón';
+shopBtn.title = 'El Callejón: Trastienda, Casino…';
 shopBtn.className = 'nav-link';
 shopBtn.type = 'button';
-shopBtn.addEventListener('click', () => {
-    setActiveNav('view-shop-btn');
-    packContainer.style.display = 'none';
-    albumScreen.style.display   = 'none';
-    shopScreen.style.display    = 'block';
-    renderShop();
-});
+shopBtn.addEventListener('click', () => showAlley('alley'));
 viewAlbumBtn.insertAdjacentElement('afterend', shopBtn);
 
 if (viewValuableBtn) {
@@ -4720,8 +4714,8 @@ const TOUR_STEPS = [
       text: 'Aquí están todas las colecciones de Pokémon TCG. Búscalas por nombre o por era y compra sobres sueltos o una booster box de 36 sobres.' },
     { sel: ['#wallet-display'], title: 'Tu caja',
       text: 'Es el dinero que tienes. Cada sobre lo resta; lo que valen tus cartas lo ves al abrirlas y puedes venderlas desde el álbum.' },
-    { sel: ['#nav-counter', '#view-album-btn', '#view-shop-btn'], title: 'Mostrador, Álbum y Trastienda',
-      text: 'El Mostrador es la mesa donde se abren los sobres. En el Álbum guardas tus cartas y la Trastienda es el mercado negro.' },
+    { sel: ['#nav-counter', '#view-album-btn', '#view-shop-btn'], title: 'Mostrador, Álbum y Callejón',
+      text: 'El Mostrador es la mesa donde se abren los sobres. En el Álbum guardas tus cartas y en el Callejón están la Trastienda (el mercado negro) y el Casino.' },
     { sel: ['#settings-btn'], title: 'Ajustes',
       text: 'En el engranaje tienes tu partida (el puntito verde indica que está sincronizada), el sonido, el balance de la sesión, esta guía y la opción de instalar la app.' },
 ];
@@ -8829,7 +8823,7 @@ const NAV_SIGNS = {
     'nav-counter':    { t: 'Mostrador',    i: '<rect x="3" y="11" width="18" height="4" rx="1"/><path d="M5 15v5M19 15v5"/><rect x="8" y="4" width="5" height="7" rx="1"/><path d="M14 6l3 1-1.5 4"/>' },
     'nav-clients':    { t: 'Ventanilla',   i: '<path d="M4 20V8a8 8 0 0 1 16 0v12"/><path d="M2 20h20"/><path d="M12 3v5"/><circle cx="12" cy="13" r="2.5"/>' },
     'view-album-btn': { t: 'Mi colección', i: '<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><rect x="8" y="6" width="3.5" height="5" rx=".5"/><rect x="13" y="6" width="3.5" height="5" rx=".5"/>' },
-    'view-shop-btn':  { t: 'Trastienda',   i: '<path d="M3 4h18"/><path d="M5 4c0 6 2 10 7 16"/><path d="M19 4c0 6-2 10-7 16"/><path d="M9 9c1 1 2 1.5 3 1.5S14 10 15 9"/>' },
+    'view-shop-btn':  { t: 'Callejón',   i: '<path d="M3 4h18"/><path d="M5 4c0 6 2 10 7 16"/><path d="M19 4c0 6-2 10-7 16"/><path d="M9 9c1 1 2 1.5 3 1.5S14 10 15 9"/>' },
 };
 function decorateNav() {
     const tilts = [-1.5, 1, -0.6, 1.3, -1, 1.5];
@@ -8844,6 +8838,313 @@ function decorateNav() {
     document.body.classList.add('has-signs');
 }
 decorateNav();
+
+// ══════════ 1.71 · El Callejón (antes «Trastienda»): una calle con puertas ══════════
+// Trastienda (mercado negro) · Casino (sótano) · Mercadillo (próximamente) · Club (cerrado)
+var alleyView = 'alley';
+function casinoState() { const c = getInventoryData().casino || {}; return { chips: Math.max(0, Math.floor(c.chips || 0)), spin: c.spin || null, streak: c.streak || 0, spun: c.spun || 0 }; }
+function casinoSave(c) { const d = getInventoryData(); d.casino = c; saveInventoryData(d); updateAlleyDot(); }
+function dayKey(t = Date.now()) { const x = new Date(t); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; }
+function wheelReady() { return casinoState().spin !== dayKey(); }
+function updateAlleyDot() {
+    const b = document.getElementById('view-shop-btn');
+    if (!b) return;
+    let dot = b.querySelector('.alley-dot');
+    if (!dot) { dot = document.createElement('i'); dot.className = 'alley-dot'; dot.setAttribute('aria-hidden', 'true'); b.appendChild(dot); }
+    dot.hidden = !wheelReady();
+}
+function fichas(n) { return `${(Number(n) || 0).toLocaleString('es-ES')}`; }
+function chipsTag(n) { return `<span class="cs-chips" title="Fichas del casino"><i aria-hidden="true"></i><b>${fichas(n)}</b><small>fichas</small></span>`; }
+function showAlley(view = 'alley') {
+    setActiveNav('view-shop-btn');
+    packContainer.style.display = 'none';
+    albumScreen.style.display = 'none';
+    shopScreen.style.display = 'block';
+    alleyView = view;
+    if (view === 'shop') renderShop();
+    else if (view === 'casino') renderCasino();
+    else if (view === 'wheel') renderWheel();
+    else if (view === 'caja') renderCaja();
+    else renderAlley();
+    window.scrollTo({ top: 0 });
+}
+function alleyBack(to = 'alley', label = '← Callejón') { return `<button type="button" class="alley-back" data-back="${to}">${label}</button>`; }
+function bindAlleyBack(root) { root.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => showAlley(b.dataset.back); }); }
+function renderAlley() {
+    const shop = getOrGenerateShop();
+    const offers = [shop?.oferta, ...(shop?.items || [])].filter(x => x && (x.stock ?? 1) > 0).length;
+    const doors = [
+        { id: 'shop', name: 'Trastienda', sub: offers ? `género del día · ${offers} ofertas` : 'género del día', sign: 'TRASTIENDA', c: 'red', open: true },
+        { id: 'casino', name: 'Casino', sub: wheelReady() ? 'baja por la escalera · rueda gratis' : 'baja por la escalera', sign: '♠ CASINO ♥', c: 'green', open: true },
+        { id: 'market', name: 'Mercadillo', sub: 'próximamente', sign: 'MERCADILLO', c: 'yellow', open: false },
+        { id: 'club', name: 'Club de coleccionistas', sub: 'solo socios', sign: 'CLUB', c: 'purple', open: false, lock: true },
+    ];
+    shopScreen.innerHTML = `
+      <div class="alley">
+        <div class="alley-sky" aria-hidden="true"></div>
+        <div class="alley-head"><span class="alley-kick">De noche, en el barrio</span><h2>El Callejón</h2></div>
+        <div class="alley-street">
+          ${doors.map(d => `
+            <button type="button" class="alley-door is-${d.c}${d.open ? '' : ' is-closed'}" data-door="${d.id}" ${d.open ? '' : 'aria-disabled="true"'}>
+              <span class="alley-sign">${d.sign}</span>
+              <span class="alley-arch">${d.lock ? '<i class="alley-lock" aria-hidden="true">🔒</i>' : ''}</span>
+              <span class="alley-name"><b>${d.name}</b><small>${d.sub}</small></span>
+            </button>`).join('')}
+        </div>
+        <div class="alley-ground" aria-hidden="true"></div>
+      </div>`;
+    shopScreen.querySelectorAll('.alley-door').forEach(b => {
+        b.onclick = () => {
+            const id = b.dataset.door;
+            if (id === 'shop') showAlley('shop');
+            else if (id === 'casino') showAlley('casino');
+            else showToast(id === 'club' ? '🔒 El Club de coleccionistas está cerrado… de momento.' : '🏷️ El Mercadillo abrirá pronto.', 'info', 2500);
+        };
+    });
+}
+
+// ── Casino: vestíbulo ──
+var CASINO_TABLES = [
+    { id: 'wheel', name: 'Rueda diaria', col: '#E8C766', on: true },
+    { id: 'hilo', name: '¿Más o menos?', col: '#4FAE5A', tag: '1.72' },
+    { id: 'scratch', name: 'Rasca y gana', col: '#9AA3AE', tag: '1.72' },
+    { id: 'roulette', name: 'Ruleta de energías', col: '#E5533D', tag: 'pronto' },
+    { id: 'slots', name: 'Tragaperras', col: '#F2C33A', tag: 'pronto' },
+    { id: 'bj', name: '21 en la mesa', col: '#3F8FD9', tag: 'pronto' },
+    { id: 'double', name: 'Doble o nada', col: '#9B5BC4', tag: 'pronto' },
+    { id: 'duel', name: 'Duelo de sobres', col: '#B8703A', tag: 'pronto' },
+];
+function renderCasino() {
+    const st = casinoState();
+    const ready = wheelReady();
+    shopScreen.innerHTML = `
+      <div class="casino">
+        <div class="cs-top">${alleyBack()}${chipsTag(st.chips)}</div>
+        <div class="cs-head"><span class="alley-kick">El sótano del Callejón</span><h2>Casino</h2></div>
+        <div class="cs-tables">
+          ${CASINO_TABLES.map(t => `
+            <button type="button" class="cs-table${t.on ? '' : ' is-off'}" data-table="${t.id}" ${t.on ? '' : 'aria-disabled="true"'}>
+              <i class="cs-chip" style="--c:${t.col}"></i>
+              <b>${t.name}</b>
+              ${t.id === 'wheel' ? `<em class="cs-flag${ready ? '' : ' is-done'}">${ready ? '¡GRATIS!' : 'mañana'}</em>` : `<small>${t.tag}</small>`}
+            </button>`).join('')}
+        </div>
+        <div class="cs-bar">
+          <button type="button" class="cs-btn" data-go="caja">🪙 Caja · cambiar cartas</button>
+          <button type="button" class="cs-btn is-ghost" data-go="store" aria-disabled="true">Tienda · 1.73</button>
+        </div>
+        <p class="cs-foot">1 ficha por cada $1 que valen tus cartas · las fichas no vuelven a ser dinero</p>
+      </div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelectorAll('.cs-table').forEach(b => {
+        b.onclick = () => {
+            if (b.dataset.table === 'wheel') showAlley('wheel');
+            else showToast(`🎲 ${CASINO_TABLES.find(t => t.id === b.dataset.table)?.name} llegará pronto`, 'info', 2200);
+        };
+    });
+    shopScreen.querySelector('[data-go="caja"]').onclick = () => showAlley('caja');
+    shopScreen.querySelector('[data-go="store"]').onclick = () => showToast('🛍️ La tienda del casino abrirá en la 1.73', 'info', 2200);
+}
+
+// ── Rueda diaria gratis (1 giro al día · a los 7 días seguidos, premio doble) ──
+var WHEEL_PRIZES = [10, 50, 25, 100, 75, 250, 150, 500];
+var WHEEL_WEIGHTS = { 10: 20, 25: 22, 50: 20, 75: 14, 100: 12, 150: 7, 250: 4, 500: 1 };
+var WHEEL_COLS = ['#E5533D', '#3F8FD9', '#4FAE5A', '#F2C33A', '#9B5BC4', '#B8703A', '#3A8C8C', '#E8C766'];
+function wheelPick() {
+    const tot = WHEEL_PRIZES.reduce((a, p) => a + WHEEL_WEIGHTS[p], 0);
+    let r = Math.random() * tot;
+    for (let i = 0; i < WHEEL_PRIZES.length; i++) { r -= WHEEL_WEIGHTS[WHEEL_PRIZES[i]]; if (r <= 0) return i; }
+    return 0;
+}
+function msToMidnight() { const n = new Date(); const m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); return m - n; }
+function hms(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(v => String(v).padStart(2, '0')).join(':'); }
+var wheelTimer = null;
+function renderWheel() {
+    clearInterval(wheelTimer);
+    const st = casinoState();
+    const ready = wheelReady();
+    const yest = dayKey(Date.now() - 864e5);
+    const streakNow = st.spin === yest || st.spin === dayKey() ? st.streak : 0;   // si fallaste un día, la racha vuelve a 0
+    const nextStreak = ready ? streakNow + 1 : streakNow;
+    const seg = WHEEL_COLS.map((c, k) => `${c} ${k * 45}deg ${(k + 1) * 45}deg`).join(',');
+    shopScreen.innerHTML = `
+      <div class="casino cs-wheel-room">
+        <div class="cs-top">${alleyBack('casino', '← Casino')}${chipsTag(st.chips)}</div>
+        <div class="cs-head"><span class="alley-kick">Gratis · una vez al día</span><h2>Rueda diaria</h2></div>
+        <div class="cs-wheel-wrap${ready ? '' : ' is-spent'}">
+          <i class="cs-pointer" aria-hidden="true"></i>
+          <div class="cs-wheel" style="background:conic-gradient(${seg})">
+            ${WHEEL_PRIZES.map((p, k) => `<span style="--a:${k * 45 + 22.5}deg">${p}</span>`).join('')}
+            <i class="cs-hub"></i>
+          </div>
+        </div>
+        <div class="cs-wheel-ui">
+          ${ready
+            ? `<button type="button" class="cs-btn cs-spin">Girar gratis</button>
+               <p class="cs-streak">${nextStreak >= 2 ? `racha: ${nextStreak} días seguidos 🔥` : 'vuelve cada día para hacer racha'}<br>${nextStreak % 7 === 0 ? '<b>¡hoy el premio es doble!</b>' : `a los 7 días seguidos, premio doble (${7 - (nextStreak % 7)} más)`}</p>`
+            : `<p class="cs-wait"><b>⏳ <span id="cs-wait">${hms(msToMidnight())}</span></b><br>para el siguiente giro gratis</p><p class="cs-streak">racha: ${streakNow} ${streakNow === 1 ? 'día' : 'días'} 🔥</p>`}
+        </div>
+      </div>`;
+    bindAlleyBack(shopScreen);
+    if (!ready) {
+        wheelTimer = setInterval(() => {
+            const el = document.getElementById('cs-wait');
+            if (!el || alleyView !== 'wheel') { clearInterval(wheelTimer); return; }
+            if (wheelReady()) { clearInterval(wheelTimer); renderWheel(); return; }
+            el.textContent = hms(msToMidnight());
+        }, 1000);
+        return;
+    }
+    const btn = shopScreen.querySelector('.cs-spin');
+    btn.onclick = () => {
+        if (!wheelReady()) return;
+        btn.disabled = true;
+        const idx = wheelPick();
+        const double = nextStreak % 7 === 0;
+        const won = WHEEL_PRIZES[idx] * (double ? 2 : 1);
+        // Se apunta antes de la animación: si recargas a mitad, el giro ya cuenta
+        const s2 = casinoState();
+        s2.spin = dayKey(); s2.streak = nextStreak; s2.chips += won; s2.spun = (s2.spun || 0) + 1;
+        casinoSave(s2);
+        const wheel = shopScreen.querySelector('.cs-wheel');
+        const end = 360 * 6 + (360 - (idx * 45 + 22.5)) + (Math.random() * 20 - 10);
+        sfx.play('flip');
+        wheel.style.transition = 'transform 4.2s cubic-bezier(.12,.6,.12,1)';
+        requestAnimationFrame(() => { wheel.style.transform = `rotate(${end}deg)`; });
+        setTimeout(() => {
+            sfx.play(won >= 250 ? 'epic' : 'rare');
+            const ui = shopScreen.querySelector('.cs-wheel-ui');
+            if (!ui) return;
+            ui.innerHTML = `<div class="cs-win"><span class="cs-win-chip">${won}</span><b>+${won} fichas</b>${double ? '<small>¡premio doble por tu racha de 7 días!</small>' : ''}<small>vuelve mañana · racha de ${nextStreak} ${nextStreak === 1 ? 'día' : 'días'}</small><button type="button" class="cs-btn" data-back="casino">Ir al vestíbulo</button></div>`;
+            const tag = shopScreen.querySelector('.cs-chips b');
+            if (tag) tag.textContent = fichas(casinoState().chips);
+            bindAlleyBack(shopScreen);
+        }, 4400);
+    };
+}
+
+// ── Caja: cambiar cartas por fichas (se suma el valor y se quitan los céntimos al final) ──
+var cajaSel = new Map();   // id → copias elegidas
+var cajaFilter = { set: '', q: '', limit: 120 };
+function renderCaja() {
+    const st = casinoState();
+    const d = getInventoryData();
+    const known = slabCardIndex();
+    const names = {};
+    [...setSelector.options].forEach(o => { if (o.value) names[o.value] = o.textContent.trim(); });
+    const free = id => { const it = d.owned_cards[id]; return Math.max(0, (it?.quantity || 0) - (it?.locked ? 1 : 0)); };
+    let list = Object.keys(d.owned_cards || {}).map(id => ({ id, it: d.owned_cards[id], card: known.get(id), set: setOfCardId(id) }))
+        .filter(x => (x.it?.quantity || 0) > 0);
+    const sets = [...new Set(list.map(x => x.set))].sort((a, b) => (names[a] || a).localeCompare(names[b] || b));
+    if (cajaFilter.set) list = list.filter(x => x.set === cajaFilter.set);
+    if (cajaFilter.q) { const q = cajaFilter.q.toLowerCase(); list = list.filter(x => (x.card?.name || x.id).toLowerCase().includes(q)); }
+    list.sort((a, b) => (b.it.lastPrice || 0) - (a.it.lastPrice || 0));
+    [...cajaSel.keys()].forEach(id => { if (!free(id)) cajaSel.delete(id); else cajaSel.set(id, Math.min(cajaSel.get(id), free(id))); });
+    const shown = list.slice(0, cajaFilter.limit);
+    shopScreen.innerHTML = `
+      <div class="casino cs-caja">
+        <div class="cs-top">${alleyBack('casino', '← Casino')}${chipsTag(st.chips)}</div>
+        <div class="cs-head"><span class="alley-kick">Caja del casino</span><h2>Cambiar cartas por fichas</h2></div>
+        <p class="cs-hint">Toca una carta para elegir una copia (vuelve a tocar para elegir más). Las bloqueadas no se pueden cambiar.</p>
+        <div class="cs-filters">
+          <select class="cs-set" aria-label="Colección"><option value="">Todas las colecciones</option>${sets.map(s => `<option value="${s}" ${s === cajaFilter.set ? 'selected' : ''}>${escapeHtml(names[s] || s)}</option>`).join('')}</select>
+          <input class="cs-q" type="search" placeholder="Buscar carta…" value="${escapeHtml(cajaFilter.q)}" aria-label="Buscar carta">
+          <button type="button" class="cs-clear" ${cajaSel.size ? '' : 'disabled'}>Quitar selección</button>
+        </div>
+        <div class="cs-grid">
+          ${shown.length ? '' : '<p class="cs-empty">No hay cartas que cambiar aquí.</p>'}
+        </div>
+        ${list.length > shown.length ? `<button type="button" class="cs-more">Ver más (${list.length - shown.length})</button>` : ''}
+        <div class="cs-cajabar"></div>
+      </div>`;
+    bindAlleyBack(shopScreen);
+    const grid = shopScreen.querySelector('.cs-grid');
+    shown.forEach(x => {
+        const f = free(x.id);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `cs-card${f ? '' : ' is-locked'}`;
+        b.dataset.id = x.id;
+        const img = x.card?.images?.small;
+        b.innerHTML = `<span class="cs-card-img"${img ? ` style="background-image:url('${img}')"` : ''}>${img ? '' : `<em>${escapeHtml(x.card?.name || x.id)}</em>`}</span><span class="cs-card-n"></span><small>${money2(x.it.lastPrice || 0)} · ×${x.it.quantity}${x.it.locked ? ' 🔒' : ''}</small>`;
+        if (!f) b.title = 'Bloqueada: no se puede cambiar';
+        const paint = () => { const n = cajaSel.get(x.id) || 0; b.classList.toggle('is-sel', n > 0); b.querySelector('.cs-card-n').textContent = n ? `×${n}` : ''; };
+        paint();
+        b.onclick = () => {
+            if (!f) return;
+            const n = (cajaSel.get(x.id) || 0) + 1;
+            if (n > f) cajaSel.delete(x.id); else cajaSel.set(x.id, n);
+            paint(); bar();
+        };
+        grid.appendChild(b);
+    });
+    const value = () => [...cajaSel].reduce((a, [id, n]) => a + n * (d.owned_cards[id]?.lastPrice || 0), 0);
+    const bar = () => {
+        const n = [...cajaSel.values()].reduce((a, v) => a + v, 0), v = value(), ch = Math.floor(v);
+        shopScreen.querySelector('.cs-cajabar').innerHTML = `<span><b>${n} ${n === 1 ? 'carta' : 'cartas'}</b> · ${money2(v)}</span><span class="cs-eq">= ${fichas(ch)} fichas</span><button type="button" class="cs-btn cs-go" ${ch > 0 ? '' : 'disabled'}>Cambiar</button>`;
+        shopScreen.querySelector('.cs-clear').disabled = !cajaSel.size;
+        shopScreen.querySelector('.cs-go').onclick = confirm;
+    };
+    const confirm = () => {
+        const n = [...cajaSel.values()].reduce((a, v) => a + v, 0), v = value(), ch = Math.floor(v);
+        if (ch <= 0) return;
+        document.querySelector('.ship-overlay')?.remove();
+        const ov = document.createElement('div');
+        ov.className = 'ship-overlay';
+        ov.innerHTML = `<div class="ship-form" role="dialog" aria-label="Cambiar cartas por fichas">
+            <div class="ship-head"><span>ALBARÁN DE CAMBIO</span><i>🪙</i></div>
+            <div class="ship-block"><div class="ship-row"><span>Cartas</span><b>${n}</b></div><div class="ship-row"><span>Valor</span><b>${money2(v)}</b></div><div class="ship-row big"><span>Recibes</span><b>${fichas(ch)} fichas</b></div></div>
+            <p class="gd-note" style="color:#B3322A">Las cartas salen del álbum y las fichas no vuelven a ser dinero.</p>
+            <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Cambiar</button></div></div>`;
+        document.body.appendChild(ov);
+        const close = () => ov.remove();
+        ov.addEventListener('click', e => { if (e.target === ov) close(); });
+        ov.querySelector('.ship-cancel').onclick = close;
+        ov.querySelector('.ship-send').onclick = () => {
+            const dd = getInventoryData();
+            let val = 0, cnt = 0;
+            cajaSel.forEach((k, id) => {
+                const it = dd.owned_cards[id];
+                if (!it) return;
+                const take = Math.min(k, Math.max(0, it.quantity - (it.locked ? 1 : 0)));
+                if (take <= 0) return;
+                it.quantity -= take; val += take * (it.lastPrice || 0); cnt += take;
+                if (it.quantity <= 0) delete dd.owned_cards[id];
+            });
+            const got = Math.floor(val);
+            dd.casino = dd.casino || {};
+            dd.casino.chips = Math.max(0, Math.floor(dd.casino.chips || 0)) + got;
+            saveInventoryData(dd);
+            cajaSel.clear();
+            close();
+            refreshUI();
+            sfx.play('rare');
+            showToast(`🪙 Has cambiado ${cnt} ${cnt === 1 ? 'carta' : 'cartas'} por ${fichas(got)} fichas`, 'gold', 3500);
+            renderCaja();
+        };
+    };
+    bar();
+    const sel = shopScreen.querySelector('.cs-set');
+    sel.onchange = () => { cajaFilter.set = sel.value; cajaFilter.limit = 120; renderCaja(); };
+    const q = shopScreen.querySelector('.cs-q');
+    let qt = null;
+    q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { cajaFilter.q = q.value.trim(); cajaFilter.limit = 120; renderCaja(); const nq = shopScreen.querySelector('.cs-q'); nq?.focus(); nq?.setSelectionRange?.(nq.value.length, nq.value.length); }, 300); };
+    shopScreen.querySelector('.cs-clear').onclick = () => { cajaSel.clear(); renderCaja(); };
+    shopScreen.querySelector('.cs-more')?.addEventListener('click', () => { cajaFilter.limit += 120; renderCaja(); });
+}
+// La Trastienda de siempre, ahora con «← Callejón»; si estás en otra puerta del Callejón no se repinta encima
+var _renderShopReal = renderShop;
+renderShop = function () {
+    if (alleyView !== 'shop') return;
+    _renderShopReal();
+    const head = shopScreen.querySelector('.tr-head');
+    if (head && !shopScreen.querySelector('.alley-back')) {
+        head.insertAdjacentHTML('beforebegin', alleyBack());
+        bindAlleyBack(shopScreen);
+    }
+};
+updateAlleyDot();
+setInterval(updateAlleyDot, 60000);
 
 function showClients(mode = 'tablon', id = null) {
     setActiveNav('nav-clients');
