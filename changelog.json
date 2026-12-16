@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.74",
+    "date": "2026-12-16",
+    "notes": [
+      "Nueva mesa en el Casino: la Ruleta de energías. 37 casillas: el 0 verde (de la casa) y del 1 al 36, repartidos en 9 energías (Fuego, Agua, Planta, Rayo, Psíquico, Lucha, Oscuro, Metal y Hada) de 4 números cada una",
+      "Apuestas: número exacto ×36, energía ×9, docena ×3, par o impar ×2. Puedes poner varias fichas en varios sitios antes de girar; «Borrar» quita todo y «Repetir apuesta» pone la misma que la última tirada",
+      "El número sale al pulsar «Girar» y se guarda al momento: recargar a mitad del giro no cambia nada. Se ven los últimos 12 números que han salido",
+      "En móvil, la rueda va arriba y el tapete por pestañas (Números · Energías · Más). Un punto rojo marca las pestañas donde tienes fichas puestas"
+    ]
+  },
+  {
     "version": "1.73.3",
     "date": "2026-12-16",
     "notes": [

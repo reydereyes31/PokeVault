@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.73.3';
+var APP_VERSION = '1.74';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8891,6 +8891,7 @@ function showAlley(view = 'alley') {
     else if (view === 'hilo') renderHilo();
     else if (view === 'pawn') renderPawn();
     else if (view === 'scratch') renderScratch();
+    else if (view === 'roulette') renderRoulette();
     else renderAlley();
     window.scrollTo({ top: 0 });
 }
@@ -8937,7 +8938,7 @@ var CASINO_TABLES = [
     { id: 'wheel', name: 'Rueda diaria', col: '#E8C766', on: true },
     { id: 'hilo', name: '¿Más o menos?', col: '#4FAE5A', on: true },
     { id: 'scratch', name: 'Rasca y gana', col: '#9AA3AE', on: true },
-    { id: 'roulette', name: 'Ruleta de energías', col: '#E5533D', tag: 'pronto' },
+    { id: 'roulette', name: 'Ruleta de energías', col: '#E5533D', on: true },
     { id: 'slots', name: 'Tragaperras', col: '#F2C33A', tag: 'pronto' },
     { id: 'bj', name: '21 en la mesa', col: '#3F8FD9', tag: 'pronto' },
     { id: 'double', name: 'Doble o nada', col: '#9B5BC4', tag: 'pronto' },
@@ -8966,6 +8967,7 @@ function renderCasino() {
             if (b.dataset.table === 'wheel') showAlley('wheel');
             else if (b.dataset.table === 'hilo') showAlley('hilo');
             else if (b.dataset.table === 'scratch') showAlley('scratch');
+            else if (b.dataset.table === 'roulette') showAlley('roulette');
             else showToast(`🎲 ${CASINO_TABLES.find(t => t.id === b.dataset.table)?.name} llegará pronto`, 'info', 2200);
         };
     });
@@ -9286,6 +9288,182 @@ function renderHilo() {
         showToast(`🪙 ¡Te retiras con ${fichas(cash)} fichas!`, 'gold', 3000);
         renderHilo();
     };
+}
+
+// ── 1.74 · Ruleta de energías ──
+// 37 casillas: el 0 (verde, de la casa) y del 1 al 36, repartidos en 9 energías de 4 números.
+// Todas las apuestas pagan como la ruleta europea: la casa se queda un 2,7 % de media.
+var RL_EN = [
+    { n: 'Fuego', i: '🔥', c: '#E5533D' }, { n: 'Agua', i: '💧', c: '#3F8FD9' }, { n: 'Planta', i: '🍃', c: '#4FAE5A' },
+    { n: 'Rayo', i: '⚡', c: '#E0AE1F' }, { n: 'Psíquico', i: '🔮', c: '#9B5BC4' }, { n: 'Lucha', i: '✊', c: '#B8703A' },
+    { n: 'Oscuro', i: '🌙', c: '#3A3A44' }, { n: 'Metal', i: '⚙️', c: '#8A939E' }, { n: 'Hada', i: '✨', c: '#E07AB0' },
+];
+var RL_ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+var RL_CHIPS = [10, 50, 100, 500];
+var rlChip = 10;
+var rlBets = {};          // { 'n17': 50, 'e3': 10, 'd1': 10, 'par': 10, 'impar': 10 }
+var rlLast = null;        // última apuesta jugada, para «Repetir»
+var rlTab = 'num';
+var rlBusy = false;
+var rlRot = 0, rlBallRot = 0;
+function rlEnergy(n) { return n ? (n - 1) % 9 : -1; }
+function rlCol(n) { return n ? RL_EN[rlEnergy(n)].c : '#1E7A3E'; }
+function rlPays(key, n) {
+    // devuelve lo que cobra 1 ficha apostada (incluida la propia ficha) si sale n
+    if (!n) return 0;
+    if (key[0] === 'n') return +key.slice(1) === n ? 36 : 0;
+    if (key[0] === 'e') return +key.slice(1) === rlEnergy(n) ? 9 : 0;
+    if (key[0] === 'd') return Math.ceil(n / 12) === +key.slice(1) ? 3 : 0;
+    if (key === 'par') return n % 2 === 0 ? 2 : 0;
+    if (key === 'impar') return n % 2 === 1 ? 2 : 0;
+    return 0;
+}
+function rlKeyName(k) {
+    if (k[0] === 'n') return `al ${k.slice(1)}`;
+    if (k[0] === 'e') return `a ${RL_EN[+k.slice(1)].n}`;
+    if (k[0] === 'd') return `a la ${k.slice(1)}ª docena`;
+    return k === 'par' ? 'a par' : 'a impar';
+}
+function rlTotal(b = rlBets) { return Object.values(b).reduce((a, v) => a + v, 0); }
+function rlRandom() { try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % 37; } catch { return Math.floor(Math.random() * 37); } }
+function rlChipTag(v) { return v ? `<i class="rl-onchip">${v >= 1000 ? (Math.round(v / 100) / 10).toString().replace('.', ',') + 'k' : v}</i>` : ''; }
+function rlWheelHtml() {
+    const step = 360 / 37;
+    const seg = RL_ORDER.map((n, k) => `${rlCol(n)} ${(k * step).toFixed(3)}deg ${((k + 1) * step).toFixed(3)}deg`).join(',');
+    return `<div class="rl-wheel-wrap"><i class="rl-pointer" aria-hidden="true"></i>
+        <div class="rl-wheel" style="background:conic-gradient(${seg});transform:rotate(${rlRot}deg)">
+          ${RL_ORDER.map((n, k) => `<span style="--a:${((k + .5) * step).toFixed(3)}deg">${n}</span>`).join('')}
+          <i class="rl-hub" aria-hidden="true"></i>
+        </div>
+        <div class="rl-ballring" style="transform:rotate(${rlBallRot}deg)"><i class="rl-ball"></i></div>
+      </div>`;
+}
+function renderRoulette() {
+    const st = casinoState();
+    const hist = getInventoryData().casino?.rlHist || [];
+    const tot = rlTotal();
+    const nums = [];
+    for (let n = 1; n <= 36; n++) nums.push(`<button type="button" class="rl-spot rl-num" data-k="n${n}" style="--c:${rlCol(n)}">${n}${rlChipTag(rlBets['n' + n])}</button>`);
+    shopScreen.innerHTML = `<div class="casino cs-roulette">${csHeader('casino', 'Casino', 'Ruleta de energías')}
+        <div class="rl-layout">
+          <div class="rl-left">${rlWheelHtml()}<div class="rl-result" aria-live="polite"></div></div>
+          <div class="rl-right">
+            <div class="rl-hist"><span class="cs-sub">Últimos números</span><span class="rl-hist-list">${hist.length ? hist.map(n => `<b style="--c:${rlCol(n)}">${n}</b>`).join('') : '<small>aún no ha salido ninguno</small>'}</span></div>
+            <div class="rl-tabs" role="tablist">${[['num', 'Números'], ['en', 'Energías'], ['more', 'Más']].map(([k, t]) => `<button type="button" class="rl-tab${rlTab === k ? ' is-on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
+            <div class="rl-board">
+              <div class="rl-panel rl-p-num${rlTab === 'num' ? ' is-on' : ''}">
+                <button type="button" class="rl-spot rl-zero" disabled title="El 0 es de la casa">0<small>casa</small></button>
+                <div class="rl-nums">${nums.join('')}</div>
+              </div>
+              <div class="rl-panel rl-p-more${rlTab === 'more' ? ' is-on' : ''}">
+                ${[1, 2, 3].map(d => `<button type="button" class="rl-spot rl-out" data-k="d${d}">${d}ª docena<small>${(d - 1) * 12 + 1}–${d * 12} · ×3</small>${rlChipTag(rlBets['d' + d])}</button>`).join('')}
+                <button type="button" class="rl-spot rl-out" data-k="par">Par<small>×2</small>${rlChipTag(rlBets.par)}</button>
+                <button type="button" class="rl-spot rl-out" data-k="impar">Impar<small>×2</small>${rlChipTag(rlBets.impar)}</button>
+              </div>
+              <div class="rl-panel rl-p-en${rlTab === 'en' ? ' is-on' : ''}">
+                ${RL_EN.map((e, k) => `<button type="button" class="rl-spot rl-en" data-k="e${k}" style="--c:${e.c}" title="${e.n}: ${[1, 2, 3, 4].map(j => k + 1 + (j - 1) * 9).join(', ')}"><span>${e.i} ${e.n}</span><small>${[1, 2, 3, 4].map(j => k + 1 + (j - 1) * 9).join(' · ')}</small><b>×9</b>${rlChipTag(rlBets['e' + k])}</button>`).join('')}
+              </div>
+            </div>
+            <div class="rl-dock"><div class="rl-bar">
+              <div class="rl-chips">${RL_CHIPS.map(v => `<button type="button" class="rl-chip${v === rlChip ? ' is-on' : ''}" data-v="${v}" ${v > st.chips ? 'disabled' : ''}>${v}</button>`).join('')}</div>
+              <span class="rl-total">en la mesa: <b>${fichas(tot)}</b> fichas</span>
+            </div>
+            <div class="cs-bar rl-actions">
+              <button type="button" class="cs-btn is-ghost rl-clear" ${tot ? '' : 'disabled'}>Borrar</button>
+              <button type="button" class="cs-btn is-ghost rl-repeat" ${rlLast && rlTotal(rlLast) <= st.chips ? '' : 'disabled'}>Repetir apuesta${rlLast ? ` · ${fichas(rlTotal(rlLast))}` : ''}</button>
+              <button type="button" class="cs-btn rl-spin" ${tot && tot <= st.chips ? '' : 'disabled'}>${tot ? `Girar · ${fichas(tot)} fichas` : 'Pon fichas en la mesa'}</button>
+            </div></div>
+            <p class="cs-hint rl-help">Elige ficha y toca donde apostar: cada toque suma esa ficha. Puedes apostar a varias cosas a la vez. El 0 es de la casa.</p>
+          </div>
+        </div></div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelector('[data-back]').onclick = () => { if (rlBusy) return; showAlley('casino'); };
+    shopScreen.querySelectorAll('.rl-tab').forEach(b => b.onclick = () => {
+        rlTab = b.dataset.tab;
+        shopScreen.querySelectorAll('.rl-tab').forEach(x => x.classList.toggle('is-on', x === b));
+        shopScreen.querySelectorAll('.rl-panel').forEach(p => p.classList.toggle('is-on', p.classList.contains('rl-p-' + rlTab)));
+    });
+    shopScreen.querySelectorAll('.rl-chip').forEach(b => b.onclick = () => { rlChip = +b.dataset.v; shopScreen.querySelectorAll('.rl-chip').forEach(x => x.classList.toggle('is-on', x === b)); });
+    shopScreen.querySelectorAll('.rl-spot[data-k]').forEach(b => b.onclick = () => {
+        if (rlBusy) return;
+        if (rlTotal() + rlChip > casinoChips()) { showToast('🪙 No tienes fichas para tanto', 'info', 1800); return; }
+        rlBets[b.dataset.k] = (rlBets[b.dataset.k] || 0) + rlChip;
+        sfx.play('flip');
+        rlRefreshBoard();
+    });
+    shopScreen.querySelector('.rl-clear').onclick = () => { if (rlBusy) return; rlBets = {}; rlRefreshBoard(); };
+    shopScreen.querySelector('.rl-repeat').onclick = () => {
+        if (rlBusy || !rlLast || rlTotal(rlLast) > casinoChips()) return;
+        rlBets = { ...rlLast }; rlRefreshBoard();
+    };
+    shopScreen.querySelector('.rl-spin').onclick = rlSpin;
+    rlTabDots();
+}
+function rlRefreshBoard() {
+    const tot = rlTotal(), mine = casinoChips();
+    shopScreen.querySelectorAll('.rl-spot[data-k]').forEach(b => {
+        b.querySelector('.rl-onchip')?.remove();
+        const v = rlBets[b.dataset.k];
+        if (v) b.insertAdjacentHTML('beforeend', rlChipTag(v));
+    });
+    const t = shopScreen.querySelector('.rl-total b'); if (t) t.textContent = fichas(tot);
+    rlTabDots();
+    const sp = shopScreen.querySelector('.rl-spin');
+    if (sp) { sp.disabled = rlBusy || !tot || tot > mine; sp.textContent = tot ? `Girar · ${fichas(tot)} fichas` : 'Pon fichas en la mesa'; }
+    const cl = shopScreen.querySelector('.rl-clear'); if (cl) cl.disabled = rlBusy || !tot;
+    const rp = shopScreen.querySelector('.rl-repeat'); if (rp) rp.disabled = rlBusy || !rlLast || rlTotal(rlLast) > mine;
+    shopScreen.querySelectorAll('.rl-chip').forEach(b => { b.disabled = +b.dataset.v > mine; });
+}
+function rlTabDots() {
+    const has = { num: k => k[0] === 'n', en: k => k[0] === 'e', more: k => k[0] === 'd' || k === 'par' || k === 'impar' };
+    shopScreen.querySelectorAll('.rl-tab').forEach(t => t.classList.toggle('has-bet', Object.keys(rlBets).some(has[t.dataset.tab])));
+}
+function rlSpin() {
+    const tot = rlTotal();
+    if (rlBusy || !tot || tot > casinoChips()) return;
+    rlBusy = true;
+    const bets = { ...rlBets };
+    const n = rlRandom();                                   // se decide al pulsar, nunca antes
+    const win = Object.entries(bets).reduce((a, [k, v]) => a + v * rlPays(k, n), 0);
+    // Se guarda todo antes de la animación: recargar a mitad no cambia el resultado
+    const d = getInventoryData();
+    const hist = [n, ...(d.casino?.rlHist || [])].slice(0, 12);
+    const s = casinoState();
+    casinoSave({ chips: Math.max(0, s.chips - tot + win), rlHist: hist });
+    rlLast = bets;
+    rlBets = {};
+    shopScreen.querySelectorAll('.rl-spot, .rl-chip, .rl-actions .cs-btn').forEach(b => { b.disabled = true; });
+    const sp = shopScreen.querySelector('.rl-spin'); if (sp) sp.textContent = 'Girando…';
+    shopScreen.querySelector('.rl-result').innerHTML = '';
+    // La rueda gira a la derecha y la bola al revés; al final la casilla ganadora queda bajo la flecha
+    const step = 360 / 37, idx = RL_ORDER.indexOf(n);
+    const target = -((idx + .5) * step);
+    const base = rlRot - (((rlRot % 360) + 360) % 360);
+    rlRot = base + 360 * 5 + (((target % 360) + 360) % 360);
+    rlBallRot = rlBallRot - (((rlBallRot % 360) + 360) % 360) - 360 * 7;
+    const wh = shopScreen.querySelector('.rl-wheel'), ball = shopScreen.querySelector('.rl-ballring');
+    wh.classList.add('is-spinning'); ball.classList.add('is-spinning');
+    requestAnimationFrame(() => { wh.style.transform = `rotate(${rlRot}deg)`; ball.style.transform = `rotate(${rlBallRot}deg)`; });
+    sfx.play('flip');
+    if (window.innerWidth <= 760) shopScreen.querySelector('.rl-wheel-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const done = () => {
+        rlBusy = false;
+        if (alleyView !== 'roulette' || !shopScreen.querySelector('.cs-roulette')) {
+            showToast(win ? `🎡 Ruleta: salió el ${n} · +${fichas(win)} fichas` : `🎡 Ruleta: salió el ${n} · sin premio`, win ? 'gold' : 'info', 3000);
+            return;
+        }
+        renderRoulette();
+        const e = n ? RL_EN[rlEnergy(n)] : null;
+        const lines = Object.entries(bets).map(([k, v]) => { const p = rlPays(k, n); return p ? `${fichas(v)} ${rlKeyName(k)} (×${p})` : null; }).filter(Boolean);
+        const r = shopScreen.querySelector('.rl-result');
+        r.innerHTML = `<div class="rl-res${win ? ' is-win' : ''}"><span class="rl-res-n" style="--c:${rlCol(n)}">${n}</span>
+            <div><b>${n ? `${e.i} ${e.n}` : '0 · gana la casa'}</b>
+            <strong>${win ? `+${fichas(win)} fichas` : `Pierdes ${fichas(tot)} fichas`}</strong>
+            <small>${lines.length ? lines.join(' · ') : 'ninguna apuesta acertó'}</small></div></div>`;
+        if (win) { sfx.play(win >= tot * 9 ? 'epic' : 'rare'); }
+        if (window.innerWidth <= 760) r.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    setTimeout(done, 5200);
 }
 
 // ── Rasca y gana ──
