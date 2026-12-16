@@ -50,7 +50,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.69.1';
+var APP_VERSION = '1.70';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1205,7 +1205,7 @@ function createPSASlot(card, slab, index) {
         <div class="psa-card-header">
             <span>${isGrade10 && slab.black ? 'VG · BLACK' : 'VG'}</span><span class="psa-grade-value">${slab.grade}</span>
         </div>
-        <div class="album-card-img" style="background-image: url('${card.images.small}'); position: relative;">${slab.locked ? `<i class="alb-lock" title="Slab bloqueado: no se puede subastar">${LOCK_SVG}</i>` : ''}</div>
+        <div class="album-card-img" style="background-image: url('${card.images.small}'); position: relative;">${vgWearHtml(slab)}${slab.locked ? `<i class="alb-lock" title="Slab bloqueado: no se puede subastar">${LOCK_SVG}</i>` : ''}</div>
         <div class="album-card-info">
             <p style="font-size: 11px; color: ${nameColor}; font-weight: ${nameWeight}; text-shadow: ${nameShadow}; margin: 5px 0 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
                 ${card.name}
@@ -6664,6 +6664,58 @@ function slabMult(s) { return s && s.black && s.grade >= 10 ? BLACK_MULT : psaMu
 var gradeLabel = g => (g >= 10 ? 'GEM MT' : g === 9 ? 'MINT' : g === 8 ? 'NM-MT' : g === 7 ? 'NM' : g === 6 ? 'EX-MT' : g === 5 ? 'EX' : g === 4 ? 'VG-EX' : 'GOOD');
 var gradeTier = g => (g >= 10 ? 'g10' : g === 9 ? 'g9' : g >= 7 ? 'g8' : 'glow');
 var SUB_LABELS = ['Centrado', 'Esquinas', 'Bordes', 'Superficie'];
+// ── VaultGrade: los slabs con nota baja se ven gastados (rayones, tierra, esquinas, doblez…) ──
+// Las marcas salen del nº de certificado (siempre las mismas para cada slab) y la subnota más baja
+// decide qué se nota más. Solo en los slabs: la carta del álbum sigue limpia.
+function vgRng(seed) { let x = (Number(seed) || 1) % 2147483647; if (x <= 0) x += 2147483646; return () => (x = x * 16807 % 2147483647) / 2147483647; }
+function vgSlabFor(r) {
+    if (!r) return null;
+    if (r.subs || r.certNumber) return r;
+    const cert = r.cert ?? r.slab?.certNumber;
+    return (cert && (getInventoryData().psa_cards || []).find(s => s.certNumber === cert)) || r.slab || r;
+}
+function vgWearHtml(src) {
+    const s = vgSlabFor(src);
+    if (!s) return '';
+    const g = Number(s.grade) || 0;
+    if (g >= 10) return `<i class="vg-wear ${s.black ? 'is-black' : 'is-gem'}"></i>`;
+    if (g >= 7) return '';
+    const t = (7 - g) / 6;                       // 6 → .17 … 1 → 1
+    const rnd = vgRng((s.certNumber || 7) * 31 + g);
+    const low = (Array.isArray(s.subs) && s.subs.length) ? [...s.subs].sort((a, b) => a.value - b.value)[0].label : 'Superficie';
+    const surf = low === 'Superficie', corn = low === 'Esquinas', edge = low === 'Bordes', cent = low === 'Centrado';
+    let L = '';
+    // Rayones
+    const nScr = Math.round((4 + 26 * t) * (surf ? 1.6 : 0.8));
+    let paths = '';
+    for (let k = 0; k < nScr; k++) {
+        const x = rnd() * 100, y = rnd() * 140, ln = 10 + rnd() * 45, a = (rnd() - 0.5) * 2.6;
+        const x2 = x + ln * Math.cos(a), y2 = y + ln * Math.sin(a), cx = (x + x2) / 2 + (rnd() - 0.5) * 8, cy = (y + y2) / 2 + (rnd() - 0.5) * 8;
+        paths += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}Q${cx.toFixed(0)} ${cy.toFixed(0)} ${x2.toFixed(0)} ${y2.toFixed(0)}" stroke="rgba(255,255,255,${((0.35 + 0.45 * t) * (0.5 + rnd() / 2)).toFixed(2)})" stroke-width="${(0.5 + rnd() * 0.9).toFixed(1)}" vector-effect="non-scaling-stroke" fill="none"/>`;
+    }
+    L += `<svg class="vg-scr" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
+    // Tierra y manchas
+    const nDirt = Math.max(0, Math.round((10 * t - 1) * (surf ? 1.4 : 0.8)));
+    if (nDirt) {
+        const gs = [];
+        for (let k = 0; k < nDirt; k++) gs.push(`radial-gradient(ellipse ${(5 + rnd() * 14).toFixed(0)}% ${(4 + rnd() * 10).toFixed(0)}% at ${(5 + rnd() * 90).toFixed(0)}% ${(5 + rnd() * 90).toFixed(0)}%, rgba(92,64,32,${(0.45 + 0.35 * rnd()).toFixed(2)}), transparent 70%)`);
+        L += `<i class="vg-dirt" style="background:${gs.join(',')}"></i>`;
+    }
+    // Doblez
+    if (g <= 2 || (surf && g <= 4)) {
+        const ang = 90 + (rnd() - 0.5) * 80, p = 30 + rnd() * 40, o = g <= 1 ? 1 : 0.7;
+        L += `<i class="vg-crease" style="background:linear-gradient(${ang.toFixed(0)}deg,transparent calc(${p.toFixed(0)}% - 1.5px),rgba(0,0,0,${(0.5 * o).toFixed(2)}) calc(${p.toFixed(0)}% - 1.5px),rgba(0,0,0,${(0.5 * o).toFixed(2)}) ${p.toFixed(0)}%,rgba(255,255,255,${(0.65 * o).toFixed(2)}) ${p.toFixed(0)}%,rgba(255,255,255,${(0.65 * o).toFixed(2)}) calc(${p.toFixed(0)}% + 1.5px),transparent calc(${p.toFixed(0)}% + 1.5px))"></i>`;
+    }
+    // Amarillenta y apagada
+    L += `<i class="vg-yel" style="opacity:${(0.5 * t).toFixed(2)}"></i><i class="vg-desat" style="opacity:${(0.6 * t).toFixed(2)}"></i>`;
+    // Esquinas y bordes blanqueados
+    const co = corn ? 0.95 : Math.min(0.9, 0.25 + 0.6 * t), eo = edge ? 0.9 : Math.min(0.75, 0.15 + 0.5 * t);
+    L += `<i class="vg-corners${corn ? ' is-big' : ''}" style="--o:${co.toFixed(2)}"></i><i class="vg-edges" style="--o:${eo.toFixed(2)}"></i>`;
+    // Centrado: un borde mucho más ancho que el otro
+    if (cent) L += `<i class="vg-cent" style="--w:${(6 + 8 * t).toFixed(0)}%;--side:${rnd() < 0.5 ? 'left' : 'right'}"></i>`;
+    return `<i class="vg-wear">${L}</i>`;
+}
+
 
 // Subnotas coherentes con la nota final (la más baja manda)
 function makeSubs(g, opts = {}) {
@@ -6885,6 +6937,7 @@ function runGradeLab(card, opts = {}) {
         q('.lab-label-grade strong').textContent = g;
         q('.lab-label-grade small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
         q('.lab-stamp b').textContent = `VG ${g}`;
+        { const lc = q('.lab-card'); if (lc && !lc.querySelector('.vg-wear')) lc.insertAdjacentHTML('beforeend', vgWearHtml({ grade: g, subs: result.subs, certNumber: cert, black })); }
         q('.lab-stamp small').textContent = black ? 'BLACK LABEL' : gradeLabel(g);
         headline(regrade ? (black && regrade.improved ? '¡Black Label!' : regrade.improved ? '¡Ha subido de nota!' : 'Se queda igual') : black ? '¡Black Label!' : g >= 10 ? '¡Gem Mint!' : '¡Ya tiene nota!');
         q('.lab-skip').hidden = true;
@@ -6994,7 +7047,7 @@ function showConveyor(results, opts = {}) {
         const el = document.createElement('div');
         el.className = `belt-slab ${hidden ? '' : gradeTier(r.grade)}${!hidden && r.black ? ' is-black' : ''}${!hidden && regrade ? (r.improved ? ' is-up' : ' is-same') : ''}`;
         const shown = hidden ? (regrade ? r.oldGrade : '?') : r.grade;
-        el.innerHTML = `<div class="belt-label"><span></span><b>${shown}</b></div><div class="belt-img" style="background-image:url('${r.card.images?.small || ''}')"></div>${regrade && !hidden ? `<i class="belt-delta${r.improved && r.oldGrade >= 10 ? ' is-black' : ''}">${r.improved ? (r.oldGrade >= 10 ? '★ Black Label' : `▲ ${r.oldGrade} → ${r.grade}`) : `= ${r.grade}`}</i>` : ''}${hidden || regrade ? '' : beltTag(r)}`;
+        el.innerHTML = `<div class="belt-label"><span></span><b>${shown}</b></div><div class="belt-img" style="background-image:url('${r.card.images?.small || ''}')">${hidden ? '' : vgWearHtml(r)}</div>${regrade && !hidden ? `<i class="belt-delta${r.improved && r.oldGrade >= 10 ? ' is-black' : ''}">${r.improved ? (r.oldGrade >= 10 ? '★ Black Label' : `▲ ${r.oldGrade} → ${r.grade}`) : `= ${r.grade}`}</i>` : ''}${hidden || regrade ? '' : beltTag(r)}`;
         el.querySelector('.belt-label span').textContent = r.card.name.toUpperCase();
         return el;
     };
@@ -7233,7 +7286,7 @@ function openSlabSheet(index) {
                     <div class="slab-label-grade"><small>${slab.black ? 'BLACK LABEL' : gradeLabel(g)}</small><strong>${g}</strong></div>
                 </div>
                 <div class="slab-window">
-                    <div class="slab-card" style="background-image:url('${c.images?.large || c.images?.small || ''}')"></div>
+                    <div class="slab-card" style="background-image:url('${c.images?.large || c.images?.small || ''}')">${vgWearHtml(slab)}</div>
                     <div class="slab-holo"></div>
                     <div class="slab-sparkle"></div>
                 </div>

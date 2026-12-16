@@ -5935,3 +5935,23 @@ body.has-signs header.shop-header .nav-link .cl-badge { top: 4px; right: -8px; }
 .rg-pick-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rg-pick-row em { font-style: normal; font-size: 11.5px; color: #8A6D2E; white-space: nowrap; }
 .belt-again { background: #E8C766 !important; color: #241811 !important; }
+
+/* ══ 1.70 · VaultGrade: los slabs con nota baja se ven gastados ══ */
+.lab-card, .belt-img { position: relative; }
+.vg-wear { position: absolute; inset: 0; z-index: 1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.vg-wear > * { position: absolute; inset: 0; }
+.vg-scr { width: 100%; height: 100%; }
+.vg-dirt { mix-blend-mode: multiply; }
+.vg-yel { background: rgb(176,132,58); mix-blend-mode: multiply; }
+.vg-desat { background: #8a8a8a; mix-blend-mode: saturation; }
+.vg-corners { --c: rgba(245,240,230,var(--o)); background:
+    radial-gradient(circle at 100% 100%, transparent 5.5%, var(--c) 6.5%) top left / 9% 6.5% no-repeat,
+    radial-gradient(circle at 0 100%, transparent 5.5%, var(--c) 6.5%) top right / 9% 6.5% no-repeat,
+    radial-gradient(circle at 100% 0, transparent 5.5%, var(--c) 6.5%) bottom left / 9% 6.5% no-repeat,
+    radial-gradient(circle at 0 0, transparent 5.5%, var(--c) 6.5%) bottom right / 9% 6.5% no-repeat; }
+.vg-corners.is-big { background-size: 15% 11%; }
+.vg-edges { box-shadow: inset 0 0 0 2px rgba(245,240,230,var(--o)), inset 0 0 6px 2px rgba(245,240,230,calc(var(--o) * .6)); border-radius: inherit; }
+.vg-cent { inset: 0 auto 0 0 !important; width: var(--w); background: linear-gradient(90deg, rgba(250,235,170,.85), rgba(250,235,170,.55)); }
+.vg-cent[style*="--side:right"] { inset: 0 0 0 auto !important; background: linear-gradient(270deg, rgba(250,235,170,.85), rgba(250,235,170,.55)); }
+.vg-wear.is-gem { background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.3) 45%, transparent 60%); mix-blend-mode: screen; }
+.vg-wear.is-black { background: linear-gradient(115deg, transparent 25%, rgba(255,220,120,.4) 45%, transparent 65%); mix-blend-mode: screen; }

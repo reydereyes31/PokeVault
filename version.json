@@ -1,7 +1,9 @@
 {
-  "version": "1.69.1",
+  "version": "1.70",
   "date": "2026-12-16",
   "notes": [
-    "Nuevo botón «Proteger todas las colecciones» en las herramientas del álbum: enciende «Proteger colección» en todas a la vez (bloquea una copia de cada carta que tengas y las nuevas que te toquen). Luego puedes apagarlo en cada colección desde su álbum"
+    "Los slabs de VaultGrade con nota baja se ven gastados: desde VG 6 para abajo salen rayones, manchas de tierra, esquinas y bordes blancos, colores apagados y amarillentos, y en VG 1–2 hasta un doblez. Cuanto peor la nota, peor se ve",
+    "El desgaste depende de la subnota más baja: si es la superficie, más rayones y manchas; si son las esquinas, esquinas peladas; si son los bordes, bordes blancos; y si es el centrado, la carta se ve descentrada. Cada slab tiene siempre las mismas marcas",
+    "Los VG 10 llevan un brillo limpio y los Black Label, un brillo dorado. Se ve en la Cámara de gradeos, en la ficha del slab, en el laboratorio y en la cinta; la carta del álbum sigue limpia"
   ]
 }
