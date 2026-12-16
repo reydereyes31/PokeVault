@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.75';
+var APP_VERSION = '1.76';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8893,6 +8893,7 @@ function showAlley(view = 'alley') {
     else if (view === 'scratch') renderScratch();
     else if (view === 'roulette') renderRoulette();
     else if (view === 'slots') renderSlots();
+    else if (view === 'double') renderDouble();
     else renderAlley();
     window.scrollTo({ top: 0 });
 }
@@ -8942,7 +8943,7 @@ var CASINO_TABLES = [
     { id: 'roulette', name: 'Ruleta de energías', col: '#E5533D', on: true },
     { id: 'slots', name: 'Tragaperras', col: '#F2C33A', on: true },
     { id: 'bj', name: '21 en la mesa', col: '#3F8FD9', tag: 'pronto' },
-    { id: 'double', name: 'Doble o nada', col: '#9B5BC4', tag: 'pronto' },
+    { id: 'double', name: 'Doble o nada', col: '#9B5BC4', on: true },
     { id: 'duel', name: 'Duelo de sobres', col: '#B8703A', tag: 'pronto' },
 ];
 function renderCasino() {
@@ -8970,6 +8971,7 @@ function renderCasino() {
             else if (b.dataset.table === 'scratch') showAlley('scratch');
             else if (b.dataset.table === 'roulette') showAlley('roulette');
             else if (b.dataset.table === 'slots') showAlley('slots');
+            else if (b.dataset.table === 'double') showAlley('double');
             else showToast(`🎲 ${CASINO_TABLES.find(t => t.id === b.dataset.table)?.name} llegará pronto`, 'info', 2200);
         };
     });
@@ -9588,6 +9590,167 @@ function slSpin() {
             sfx.play(res.m >= 20 ? 'epic' : 'rare');
         } else { m.textContent = 'Sin premio'; m.className = 'sl-msg is-lose'; }
     }, 1900);
+}
+
+// ── 1.76 · Doble o nada ──
+// Se apuesta una carta del álbum. El premio (una carta que vale entre 1,8× y 2,2×) se ve antes de jugar
+// y la probabilidad se ajusta a su precio exacto: siempre devuelve un 94 % de media.
+var DN_RTP = 0.94, DN_LO = 1.8, DN_HI = 2.2, DN_MIN = 1, DN_PMAX = 0.52;
+var dnState = null;        // { bet: card, prize: card, betP, prizeP, res: null | 'win' | 'lose' }
+var dnBusy = false;
+var dnQuery = '';
+function dnPrice(c) { return Math.round((getBestPrice(c) || 0) * 100) / 100; }
+function dnProb(v, pz) { return Math.min(DN_PMAX, DN_RTP * v / pz); }
+function dnEligible() {
+    const d = getInventoryData(), idx = slabCardIndex(), out = [];
+    Object.entries(d.owned_cards || {}).forEach(([id, it]) => {
+        const c = idx.get(id);
+        if (!c?.images?.small || !(it?.quantity > 0)) return;
+        const p = dnPrice(c);
+        if (p < DN_MIN) return;
+        out.push({ c, p, free: freeCopies(id) > 0 });
+    });
+    return out.sort((a, b) => b.p - a.p);
+}
+function dnPrizes(bet, v) {
+    // Primero de su misma colección; si no hay ninguna que valga cerca del doble, de cualquier otra
+    const idx = [...slabCardIndex().values()], set = setOfCardId(bet.id);
+    const ok = c => c.id !== bet.id && c.images?.small && (() => { const p = dnPrice(c); return p >= v * DN_LO && p <= v * DN_HI; })();
+    const same = idx.filter(c => setOfCardId(c.id) === set && ok(c));
+    return same.length ? same : idx.filter(ok);
+}
+function dnPickPrize(bet, v, notId) {
+    const list = dnPrizes(bet, v);
+    if (!list.length) return null;
+    const pool = list.length > 1 ? list.filter(c => c.id !== notId) : list;
+    return pool[Math.floor(Math.random() * pool.length)];
+}
+function dnSetBet(c) {
+    const v = dnPrice(c);
+    const prize = dnPickPrize(c, v);
+    dnState = { bet: c, betP: v, prize, prizeP: prize ? dnPrice(prize) : 0, res: null };
+}
+function dnCardHtml(c, p, cls = '', label = '') {
+    return `<div class="hl-card dn-card ${cls}">${label ? `<span class="dn-k">${label}</span>` : ''}<span class="hl-img" style="background-image:url('${c.images.small}')"></span><span class="hl-tag">${money2(p)}</span><small>${escapeHtml(c.name)} · ${escapeHtml(c.set?.name || '')}</small></div>`;
+}
+function renderDouble() {
+    if (!dnState) return renderDoublePick();
+    const s = dnState;
+    const prob = s.prize ? dnProb(s.betP, s.prizeP) : 0;
+    const pct = (prob * 100).toFixed(1).replace('.', ',');
+    const done = s.res;
+    shopScreen.innerHTML = `<div class="casino cs-double">${csHeader('casino', 'Casino', 'Doble o nada')}
+        <div class="cs-felt dn-table${done ? ' is-' + done : ''}">
+          <div class="dn-side dn-bet">${dnCardHtml(s.bet, s.betP, done ? 'is-gone' : '', 'tu carta')}${done ? '<span class="dn-stamp">PARA LA CASA</span>' : ''}</div>
+          <div class="dn-mid">
+            ${done === 'win' ? '<b class="dn-big">¡Ganaste!</b>' : done === 'lose' ? '<b class="dn-big is-lose">¡Nada!</b>' : '<b class="dn-x2">×2</b><span class="dn-o">o nada</span>'}
+            ${s.prize && !done ? `<div class="dn-prob"><small>Probabilidad de ganar</small><b>${pct} %</b><small>la casa se queda un 6 % de media</small></div>` : ''}
+            ${!s.prize ? '<div class="dn-prob"><small>No hay ninguna carta que valga cerca del doble que esta. Prueba con otra.</small></div>' : ''}
+          </div>
+          <div class="dn-side dn-prize">${s.prize ? dnCardHtml(s.prize, s.prizeP, done === 'win' ? 'is-won' : done === 'lose' ? 'is-lost' : '', done === 'win' ? 'ahora es tuya' : 'si ganas, te llevas') : ''}
+            ${s.prize && !done ? '<button type="button" class="dn-reroll">↻ otro premio</button>' : ''}</div>
+        </div>
+        <div class="cs-bar dn-actions">
+          ${done === 'win' ? `<button type="button" class="cs-btn is-ghost dn-other">Jugar otra carta</button><button type="button" class="cs-btn dn-again">¡Otra vez con esta!</button>`
+            : done === 'lose' ? `<button type="button" class="cs-btn dn-other">Jugar otra carta</button>`
+            : `<button type="button" class="cs-btn is-ghost dn-other">Elegir otra carta</button><button type="button" class="cs-btn dn-go" ${s.prize ? '' : 'disabled'}>¡Doble o nada!</button>`}
+        </div>
+        <p class="cs-hint">No se juega con fichas: pones una carta tuya. Si ganas, te llevas el premio; si pierdes, tu carta se la queda la casa.</p></div>`;
+    bindAlleyBack(shopScreen);
+    shopScreen.querySelector('[data-back]').onclick = () => { if (dnBusy) return; showAlley('casino'); };
+    shopScreen.querySelector('.dn-other')?.addEventListener('click', () => { if (dnBusy) return; dnState = null; renderDouble(); });
+    shopScreen.querySelector('.dn-reroll')?.addEventListener('click', () => {
+        if (dnBusy) return;
+        const nx = dnPickPrize(s.bet, s.betP, s.prize?.id);
+        if (nx) { s.prize = nx; s.prizeP = dnPrice(nx); }
+        sfx.play('flip');
+        renderDouble();
+    });
+    shopScreen.querySelector('.dn-again')?.addEventListener('click', () => {
+        if (dnBusy) return;
+        if (freeCopies(s.prize.id) <= 0) { showToast('🔒 Esa carta ha quedado protegida (Proteger colección): desbloquéala para apostarla', 'warning', 3500); return; }
+        dnSetBet(s.prize); renderDouble();
+    });
+    shopScreen.querySelector('.dn-go')?.addEventListener('click', dnPlay);
+}
+async function dnPlay() {
+    const s = dnState;
+    if (dnBusy || !s?.prize || s.res) return;
+    dnBusy = true;
+    const go = shopScreen.querySelector('.dn-go');
+    if (go) { go.disabled = true; go.textContent = 'Consultando precios…'; }
+    shopScreen.querySelectorAll('.dn-other, .dn-reroll').forEach(b => { b.disabled = true; });
+    try {
+        // Precios al día de las dos cartas antes de jugar (como en la Ventanilla)
+        await Promise.all([refreshCardPrices([s.bet, s.prize], { timeoutMs: 6000 }), ensurePrices([s.bet, s.prize], { maxMs: 6000 })]).catch(() => {});
+        const v = dnPrice(s.bet), pz = dnPrice(s.prize);
+        if (v < DN_MIN || !(pz >= v * DN_LO && pz <= v * DN_HI)) {
+            dnBusy = false;
+            const old = s.prizeP;
+            s.betP = v;
+            const nx = v >= DN_MIN ? dnPickPrize(s.bet, v) : null;
+            s.prize = nx; s.prizeP = nx ? dnPrice(nx) : 0;
+            showToast(`💱 Los precios han cambiado (tu carta vale ${money2(v)}${old ? `, el premio ${money2(pz)}` : ''}). Revisa la mesa antes de jugar.`, 'info', 4000);
+            return renderDouble();
+        }
+        s.betP = v; s.prizeP = pz;
+        if (freeCopies(s.bet.id) <= 0) { dnBusy = false; showToast('🔒 Ya no tienes una copia libre de esa carta', 'warning', 3000); dnState = null; return renderDouble(); }
+        const p = dnProb(v, pz);
+        const r = (() => { try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; } catch { return Math.random(); } })();
+        const win = r < p;
+        // Se guarda antes de la animación: la carta apostada sale ya del álbum
+        const d = getInventoryData();
+        const it = d.owned_cards?.[s.bet.id];
+        it.quantity -= 1;
+        if (it.quantity <= 0) delete d.owned_cards[s.bet.id];
+        d.casino = d.casino || {};
+        d.casino.dnPlays = (d.casino.dnPlays || 0) + 1;
+        if (win) d.casino.dnWins = (d.casino.dnWins || 0) + 1;
+        saveInventoryData(d);
+        if (win) addCardToInventory(s.prize.id, pz);
+        try { refreshUI(); } catch (_) {}
+        if (go) go.textContent = '…';
+        shopScreen.querySelector('.dn-table')?.classList.add('is-rolling');
+        sfx.play('flip');
+        setTimeout(() => {
+            dnBusy = false;
+            s.res = win ? 'win' : 'lose';
+            if (alleyView !== 'double' || !shopScreen.querySelector('.cs-double')) {
+                showToast(win ? `🎴 Doble o nada: ¡ganaste ${s.prize.name}!` : `🎴 Doble o nada: ${s.bet.name} se la queda la casa`, win ? 'gold' : 'info', 3500);
+                return;
+            }
+            renderDouble();
+            sfx.play(win ? (pz >= 100 ? 'epic' : 'rare') : 'flip');
+        }, 1600);
+    } catch (e) {
+        dnBusy = false;
+        console.error(e);
+        renderDouble();
+    }
+}
+function renderDoublePick() {
+    const all = dnEligible();
+    const q = dnQuery.trim().toLowerCase();
+    const list = (q ? all.filter(x => `${x.c.name} ${x.c.set?.name || ''}`.toLowerCase().includes(q)) : all).slice(0, 120);
+    shopScreen.innerHTML = `<div class="casino cs-double">${csHeader('casino', 'Casino', 'Doble o nada')}
+        <div class="dn-pick">
+          <div class="dn-pick-h"><span class="cs-sub">Elige la carta que apuestas</span><input type="search" class="dn-q" placeholder="🔍 Buscar carta…" value="${escapeHtml(dnQuery)}"></div>
+          <p class="cs-hint">Ordenadas por valor (desde $${DN_MIN}). Las protegidas salen con candado; las gradeadas no salen.</p>
+          <div class="dn-grid">${list.length ? list.map(x => `<button type="button" class="dn-opt${x.free ? '' : ' is-locked'}" data-id="${escapeHtml(x.c.id)}" title="${escapeHtml(x.c.name)} · ${escapeHtml(x.c.set?.name || '')}"><span class="hl-img" style="background-image:url('${x.c.images.small}')"></span>${x.free ? '' : `<i class="dn-lock">${LOCK_SVG}</i>`}<b>${money2(x.p)}</b></button>`).join('')
+            : `<p class="cs-foot">${all.length ? 'Ninguna carta coincide con la búsqueda.' : `No tienes cartas de $${DN_MIN} o más para apostar. Abre sobres en la Tienda.`}</p>`}</div>
+          ${all.length > list.length && !q ? `<p class="cs-foot">Se ven las ${list.length} que más valen: busca por nombre para encontrar otras.</p>` : ''}
+        </div></div>`;
+    bindAlleyBack(shopScreen);
+    const inp = shopScreen.querySelector('.dn-q');
+    inp.oninput = () => { dnQuery = inp.value; const pos = inp.selectionStart; renderDoublePick(); const n = shopScreen.querySelector('.dn-q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} };
+    shopScreen.querySelectorAll('.dn-opt').forEach(b => b.onclick = () => {
+        if (b.classList.contains('is-locked')) { showToast('🔒 Carta protegida: desbloquéala en el álbum para apostarla', 'warning', 3000); return; }
+        const x = all.find(y => y.c.id === b.dataset.id);
+        if (!x) return;
+        dnSetBet(x.c);
+        sfx.play('flip');
+        renderDouble();
+    });
 }
 
 // ── Rasca y gana ──

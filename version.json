@@ -1,7 +1,11 @@
 {
-  "version": "1.75",
+  "version": "1.76",
   "date": "2026-12-16",
   "notes": [
+    "Nueva mesa en el Casino: Doble o nada. No se juega con fichas: apuestas una carta de tu álbum (de $1 o más). Antes de jugar ves el premio: una carta de la misma colección que vale entre 1,8 y 2,2 veces la tuya (si no hay ninguna, de otra colección)",
+    "La probabilidad de ganar se ajusta al precio exacto del premio (ronda el 47 %): el juego devuelve siempre un 94 % de media. Con «↻ otro premio» puedes ver otra carta parecida",
+    "Antes de jugar se actualizan los precios de las dos cartas; si han cambiado y el premio ya no encaja, la mesa te lo avisa y busca otro",
+    "Si ganas, la carta nueva entra en tu colección y puedes darle a «¡Otra vez con esta!». Si pierdes, tu carta sale con el sello «PARA LA CASA». Las cartas protegidas salen con candado y no se pueden apostar; las gradeadas no salen",
     "Nueva mesa en el Casino: la Tragaperras de sobres. Tres rodillos y una línea de premio (la del centro): ★★★ bote, ▣▣▣ ×50, ♛♛♛ ×20, ⬤⬤⬤ ×8, ◆◆◆ ×4, dos ★ ×3 y ◆◆ en los dos primeros rodillos te devuelve la apuesta",
     "El bote es tuyo: cada tirada mete el 2 % de tu apuesta. Apostando 100 o más te llevas el bote entero; con menos, la parte que toca (con 10, el 10 %) y el resto se queda en el bote. Cuando se vacía vuelve a empezar en 500",
     "La tirada se decide al tirar y se guarda al momento: recargar a mitad del giro no cambia nada. Se ven las últimas 8 tiradas y, en PC, también se puede tirar de la palanca",
