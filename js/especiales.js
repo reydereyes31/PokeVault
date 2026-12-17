@@ -50,7 +50,7 @@ export const ESPECIALES = [
             ],
             caja: [
                 'Un paciente me pagó la sesión con una caja de {coleccion} precintada. Yo prefiero el dinero, te la dejo baratita.',
-                'Tengo una caja de {coleccion} muerta de risa en la consulta. ¿La quieres? Precio de amigo.',
+                'Tengo una caja de {coleccion} muerta de risa en la consulta. ¿La quieres?',
             ],
             carta: [
                 'Entre sesión y sesión me ha llegado un {carta}. Ya lo tengo repetido, te lo dejo por debajo de mercado.',
