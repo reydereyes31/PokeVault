@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.87.1';
+var APP_VERSION = '1.88.0';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -9077,6 +9077,7 @@ async function clVerify() {
         });
         clSave(st);
         if (clientsScreen && clientsScreen.style.display === 'block' && !clientsScreen.querySelector('.cl-busy')) renderClients();
+        if (document.querySelector('.at-ov') && !document.querySelector('.at-ov.at-busy')) renderAttend();
     } finally { clVerifying = false; }
     if (clLoad().list.some(c => !c.verified)) setTimeout(clVerify, 500);
 }
@@ -9364,7 +9365,7 @@ function renderHome() {
     if (ready) addPackArt(pk, setSelector.value);
     // Acciones
     el.querySelectorAll('.hm-note').forEach(b => b.onclick = () => openOrder(b.dataset.order));
-    el.querySelector('.hm-door').onclick = () => showClients();
+    el.querySelector('.hm-door').onclick = () => openAttend();
     el.querySelector('.hm-case').onclick = () => openVitrina();
     el.querySelector('.hm-book').onclick = () => { activeAlbum = 'normal'; viewAlbumBtn.click(); };
     el.querySelector('.hm-vg').onclick = () => { activeAlbum = 'psa'; viewAlbumBtn.click(); };
@@ -11511,6 +11512,184 @@ function renderVentanilla(st) {
     $('.cl-haggle').onclick = () => clHaggle(c.id);
 }
 
+// ══════════ 2.0 · Q · Atender en el mostrador ══════════
+// Los clientes esperan en cola en la puerta. Al atender a uno se planta delante del mostrador y lo que trae
+// va al tapete. Se regatea con un papelito (tu oferta) que le deslizas: 3 intentos y una vela de paciencia.
+var atState = { id: null, offer: null, timer: null };
+var AT_FLEX = { facil: [0.12, 0.22], normal: [0.06, 0.14], duro: [0.02, 0.08] };   // cuánto está dispuesto a ceder
+function atStep(p) { return p < 5 ? 0.25 : p < 20 ? 1 : p < 100 ? 5 : p < 500 ? 10 : 50; }
+function atRound(v) { return Math.max(0.01, Math.round(v * 100) / 100); }
+function atQueue(st) { return [...st.list].sort((a, b) => a.expiresAt - b.expiresAt); }
+// Vela: lo que le queda de paciencia (0–1)
+function atPatience(c) { const tot = Math.max(1, c.expiresAt - c.arrivedAt); return Math.max(0, Math.min(1, (c.expiresAt - Date.now()) / tot)); }
+function openAttend(id = null) {
+    if (!homeVisible()) showHome();
+    clProbeSprites();
+    document.querySelector('.at-ov')?.remove();
+    const ov = mkEl('div', 'at-ov');
+    document.body.appendChild(ov);
+    atState.id = id; atState.offer = null;
+    const onKey = e => { if (e.key === 'Escape') closeAttend(); };
+    document.addEventListener('keydown', onKey);
+    ov._onKey = onKey;
+    try { ov.animate([{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'ease-out' }); } catch (_) {}
+    if (clLoad().list.some(c => !c.verified)) setTimeout(clVerify, 0);
+    renderAttend();
+    clearInterval(atState.timer);
+    atState.timer = setInterval(() => {
+        const o = document.querySelector('.at-ov');
+        if (!o) { clearInterval(atState.timer); atState.timer = null; return; }
+        if (o.classList.contains('at-busy')) return;
+        const st = clLoad(), c = st.list.find(x => x.id === atState.id);
+        if (atState.id && !c) { renderAttend(); return; }   // se fue por impaciencia
+        if (c) { const f = atPatience(c); const v = o.querySelector('.at-candle'); if (v) v.style.setProperty('--h', f.toFixed(3)); if (c.expiresAt <= Date.now()) { clTick(true); renderAttend(); } }
+        const nx = o.querySelector('[data-next]'); if (nx) { const left = +nx.dataset.next - Date.now(); nx.textContent = clFmt(left); if (left <= 0) { clTick(false); renderAttend(); } }
+    }, 1000);
+}
+function closeAttend() {
+    const ov = document.querySelector('.at-ov');
+    if (!ov) return;
+    document.removeEventListener('keydown', ov._onKey);
+    clearInterval(atState.timer); atState.timer = null;
+    ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 }).onfinish = () => ov.remove();
+    try { if (homeVisible()) renderHome(); } catch (_) {}
+}
+function renderAttend() {
+    const ov = document.querySelector('.at-ov');
+    if (!ov) return;
+    const st = clTick(true);
+    const q = atQueue(st);
+    let c = q.find(x => x.id === atState.id);
+    if (!c) { c = q[0] || null; atState.id = c?.id || null; atState.offer = null; }
+    const close = '<button type="button" class="at-close">← Tu tienda</button>';
+    if (!c) {
+        const pool = getShopCardPool();
+        ov.innerHTML = `<div class="at-room">${close}
+          <div class="at-wall"><div class="at-empty"><b>No hay nadie en la puerta</b>
+            <span>${pool.length < 10 ? 'Abre algunos sobres primero: los clientes preguntan por cartas de las colecciones que conoces.' : `Próximo cliente en <b data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</b>`}</span>
+            ${pool.length >= 10 ? clRenewHtml(st, true) : ''}</div>
+            ${atDoorHtml([], st)}</div>
+          <div class="at-bench"></div></div>`;
+        ov.querySelector('.at-close').onclick = closeAttend;
+        ov.querySelector('button.cl-renew')?.addEventListener('click', async () => { await clRenew(); renderAttend(); });
+        return;
+    }
+    const isBuy = c.kind === 'compra';              // compra = el cliente te compra a ti
+    const theirs = atRound(clPrice(c));
+    if (atState.offer == null) atState.offer = atRound(isBuy ? theirs + atStep(theirs) : Math.max(0.01, theirs - atStep(theirs)));
+    const offer = atState.offer;
+    const tries = c.tries || 0, left = 3 - tries;
+    const own = clOwned(c.card.id), free = clSellable(c.card.id);
+    const wallet = getInventoryData().wallet;
+    const checking = !c.verified;
+    const canTheirs = !checking && (isBuy ? free > 0 : wallet >= theirs);
+    const canOffer = !checking && left > 0 && (isBuy ? free > 0 : wallet >= offer);
+    const say = c.say || clLine(c);
+    const after = isBuy ? wallet + theirs : wallet - theirs;
+    const noTxt = isBuy && free <= 0 ? (own > 0 ? 'la tengo bloqueada' : 'no la tengo') : 'no me interesa';
+    const hurry = ((c.life0 || (c.expiresAt - c.arrivedAt))) < 35 * 60000;
+    const others = q.filter(x => x.id !== c.id);
+    ov.innerHTML = `<div class="at-room">${close}
+      <div class="at-wall">
+        <div class="at-say"><span class="at-say-t">${say}</span><small>— ${shopEsc(c.name)}${c.job ? ', ' + shopEsc(c.job) : ''}</small></div>
+        <div class="at-person ${c.mood ? 'is-' + c.mood : ''}">${clFace(c, 'at-face')}</div>
+        <div class="at-candle-w" title="Paciencia: se gasta con el tiempo y con cada oferta que rechaza">
+          <span class="at-candle" style="--h:${atPatience(c).toFixed(3)}"><i></i></span><b>paciencia</b>
+          <small>${left} ${left === 1 ? 'intento' : 'intentos'} de regateo${hurry ? ' · tiene prisa ⏳' : ''}</small>
+        </div>
+        ${atDoorHtml(others, st)}
+      </div>
+      <div class="at-bench">
+        <div class="at-cash"><span>Cuentas</span><b>${money2(wallet)}</b><small>si aceptas: ${money2(after)}</small></div>
+        <div class="at-mat">
+          <button type="button" class="at-card" aria-label="Ver ${shopEsc(c.card.name)} en grande"><img src="${escapeHtml(c.card.images?.small || '')}" alt=""></button>
+          <div class="at-label"><b>${shopEsc(c.card.name)}</b><small>${shopEsc([c.card.set?.name, c.card.rarity].filter(Boolean).join(' · '))}</small>
+            <span>mercado ${checking ? '…' : money2(c.market)}</span>
+            <span class="at-want">${isBuy ? 'te paga' : 'te pide'} <b>${money2(theirs)}</b></span>
+            ${isBuy ? `<em class="${free > 0 ? '' : 'is-bad'}">${own > 0 ? `tienes ${own}${free < own ? ` · ${free} libre${free === 1 ? '' : 's'}` : ''}` : 'no la tienes'}</em>` : ''}</div>
+          <div class="at-slip">
+            <span class="at-slip-k">tu ${isBuy ? 'precio' : 'oferta'}</span>
+            <label class="at-slip-v">$<input type="number" inputmode="decimal" min="0.01" step="0.01" value="${offer.toFixed(2)}" aria-label="Tu oferta en dólares" ${canOffer || !checking ? '' : 'disabled'}></label>
+            <span class="at-slip-b"><button type="button" data-d="-1">−${atStep(theirs)}</button><button type="button" data-d="1">+${atStep(theirs)}</button></span>
+            <small>${isBuy ? 'pídele más' : 'ofrécele menos'} y deslízale el papel</small>
+          </div>
+        </div>
+        <div class="at-acts">
+          <button type="button" class="at-offer" ${canOffer ? '' : 'disabled'}>${checking ? 'consultando precio…' : left <= 0 ? 'sin intentos' : `${isBuy ? 'Pedir' : 'Ofrecer'} ${money2(offer)}`}</button>
+          <button type="button" class="at-take" ${canTheirs ? '' : 'disabled'}>${isBuy ? `vender por sus ${money2(theirs)}` : wallet >= theirs ? `aceptar sus ${money2(theirs)}` : 'no te llega la caja'}</button>
+          <button type="button" class="at-no">${noTxt}</button>
+          <p class="at-help">${isBuy ? 'Si aceptas, la carta sale de tu álbum.' : 'Si cerráis trato, la carta va a tu álbum.'} Cada oferta rechazada gasta paciencia; al tercer «no» se va enfadado.</p>
+        </div>
+      </div></div>`;
+    const $ = sel => ov.querySelector(sel);
+    $('.at-close').onclick = closeAttend;
+    $('.at-card').onclick = () => openZoom(c.card, c.market, false);
+    const inp = $('.at-slip input');
+    const setOffer = v => { atState.offer = atRound(v); inp.value = atState.offer.toFixed(2); const b = $('.at-offer'); if (b && left > 0 && !checking) { b.textContent = `${isBuy ? 'Pedir' : 'Ofrecer'} ${money2(atState.offer)}`; b.disabled = !(isBuy ? free > 0 : wallet >= atState.offer); } };
+    ov.querySelectorAll('.at-slip-b button').forEach(b => b.onclick = () => setOffer((+inp.value || 0) + (+b.dataset.d) * atStep(theirs)));
+    inp.addEventListener('input', () => setOffer(+inp.value || 0.01));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('.at-offer').click(); });
+    $('.at-offer').onclick = () => atTry(c.id, atState.offer);
+    $('.at-take').onclick = () => atClose(c.id, theirs, false);
+    $('.at-no').onclick = () => clFinish(c.id, { xp: 0, text: isBuy && free <= 0 ? 'Vaya… pues lo buscaré en otro sitio.' : '¡Otra vez será!', mood: 'meh' });
+    ov.querySelectorAll('.at-q').forEach(b => b.onclick = () => { atState.id = b.dataset.id; atState.offer = null; renderAttend(); });
+    ov.querySelector('button.cl-renew')?.addEventListener('click', async () => { await clRenew(); renderAttend(); });
+}
+// La puerta con la cola
+function atDoorHtml(others, st) {
+    const n = others.length, hurry = others[0] && (others[0].expiresAt - Date.now()) < 10 * 60000;
+    return `<div class="at-door"><div class="at-glass">${others.slice(0, 3).map(o => `<button type="button" class="at-q" data-id="${o.id}" title="${shopEsc(o.name)} · ${o.kind === 'compra' ? 'quiere comprar' : 'viene a vender'} ${shopEsc(o.card.name)}">${clFace(o, 'at-face-sm')}</button>`).join('') || '<span class="at-nobody">fuera no hay nadie</span>'}</div>
+      <b>en la cola: ${n}</b>${n ? `<small>${hurry ? 'el siguiente tiene prisa ⏳' : 'toca uno para atenderle antes'}</small>` : st.nextAt ? `<small>próximo en <span data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</span></small>` : ''}</div>`;
+}
+// Le deslizas el papel: ¿acepta, contraoferta o se va?
+function atTry(id, offer) {
+    const st = clLoad(), c = st.list.find(x => x.id === id);
+    if (!c) return renderAttend();
+    const isBuy = c.kind === 'compra';
+    const theirs = clPrice(c);
+    // Ofrecer lo mismo o mejor que lo que pide es aceptar su precio
+    if (isBuy ? offer <= theirs : offer >= theirs) return atClose(id, atRound(theirs), false);
+    if (c.flex == null) c.flex = clRand(...(AT_FLEX[c.pers] || AT_FLEX.normal));
+    if (c.base0 == null) c.base0 = theirs;          // su tope sale del primer precio, no se mueve
+    const limit = isBuy ? c.base0 * (1 + c.flex) : c.base0 * (1 - c.flex);
+    const ok = isBuy ? offer <= limit : offer >= limit;
+    if (ok) { clSave(st); try { achEvent('haggleWon'); } catch (_) {} return atClose(id, offer, true); }
+    c.tries = (c.tries || 0) + 1;
+    const gap = Math.abs(offer - limit) / Math.max(0.01, theirs);
+    if (c.tries >= 3 || gap > 0.6) {
+        clSave(st);
+        try { achEvent('angry'); } catch (_) {}
+        clFinish(id, { xp: -3, text: clPick(['¡Pues me voy a otra tienda!', '¿Tú estás de broma? Adiós.', 'Así no hay manera…']), mood: 'angry', lost: true });
+        return;
+    }
+    // Contraoferta: se acerca un poco a tu número y pierde paciencia
+    let meet = theirs + (offer - theirs) * clRand(0.25, 0.45);
+    meet = isBuy ? Math.min(meet, limit * 0.985) : Math.max(meet, limit * 1.015);
+    if (isBuy) c.pct = Math.max(c.pct, meet / c.market - 1); else c.multi = Math.min(c.multi, meet / c.market);
+    if (!c.life0) c.life0 = c.expiresAt - c.arrivedAt;
+    c.expiresAt = Date.now() + (c.expiresAt - Date.now()) * 0.7;
+    const np = money2(clPrice(c));
+    c.say = clPick(isBuy ? [`Uf, tanto no. Te doy ${np} y es mi última palabra… casi.`, `¿${money2(offer)}? Ni de broma. ${np}.`, `Mmm… ${np}, ¿hace?`] : [`¿${money2(offer)}? No, no. Te lo dejo en ${np}.`, `Venga, ${np} y es tuyo.`, `Eso es muy poco… ${np}.`]);
+    c.mood = 'meh';
+    clSave(st);
+    atState.offer = null;
+    sfx.play('flip');
+    renderAttend();
+    const sl = document.querySelector('.at-slip'); if (sl) sl.animate([{ transform: 'translateX(-40px) rotate(-6deg)', opacity: .4 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
+}
+// Trato hecho al precio acordado
+function atClose(id, price, haggled) {
+    const st = clLoad(), c = st.list.find(x => x.id === id);
+    if (!c) return renderAttend();
+    if (c.kind === 'compra') c.pct = price / c.market - 1; else c.multi = price / c.market;
+    if (haggled) c.haggled = true;
+    clSave(st);
+    const ov = document.querySelector('.at-ov');
+    const mat = ov?.querySelector('.at-mat');
+    if (mat) { mat.insertAdjacentHTML('beforeend', '<span class="at-stamp">TRATO HECHO</span>'); }
+    clDeal(id);
+}
+
 // Cerrar trato
 function clDeal(id) {
     const st = clLoad();
@@ -11571,6 +11750,15 @@ function clFinish(id, { xp = 0, served = false, lost = false, text = '', mood = 
     st.list = st.list.filter(x => x.id !== id);
     clSave(st);
     clBadge(st);
+    const at = document.querySelector('.at-ov');
+    if (at) {
+        at.classList.add('at-busy');
+        at.querySelectorAll('.at-acts button, .at-slip button, .at-slip input').forEach(b => b.disabled = true);
+        const sp = at.querySelector('.at-say-t'); if (sp && text) sp.textContent = text;
+        at.querySelector('.at-person')?.classList.add('is-' + (mood || 'meh'), 'is-leaving');
+        setTimeout(() => { if (!at.isConnected) return; at.classList.remove('at-busy'); atState.id = null; atState.offer = null; renderAttend(); try { if (homeVisible()) renderHome(); } catch (_) {} }, 1500);
+        return;
+    }
     const sp = clientsScreen.querySelector('.cl-speech');
     const person = clientsScreen.querySelector('.cl-person');
     clientsScreen.querySelector('.cl-v')?.classList.add('cl-busy');

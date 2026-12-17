@@ -1,8 +1,10 @@
 {
-  "version": "1.87.1",
+  "version": "1.88.0",
   "date": "2026-12-17",
   "notes": [
-    "Arreglado el catálogo de sobres y cajas: con todas las colecciones reales, la fila de épocas ensanchaba la página izquierda y la ficha de la derecha se quedaba fuera de la pantalla (parecía que no pasaba nada al elegir una colección). Ahora el libro cabe entero y las épocas bajan a varias filas",
-    "Atajo en el catálogo: la colección elegida muestra un botón rojo «al tapete →» en su fila (o doble clic en ella) para ponerla en el tapete y cerrar el catálogo de una vez"
+    "Nuevo: atender en el mostrador (sustituye a la pantalla de la Ventanilla). Al pulsar la puerta de tu tienda, el cliente se planta delante del mostrador con su bocadillo y lo que trae va al tapete; en la ventana de la puerta ves la cola y puedes tocar a otro para atenderle antes",
+    "Regateo con papelito: escribes tu precio (o lo subes y bajas con los botones) y se lo deslizas. Si está dentro de lo que ese cliente aguanta, trato hecho; si no, te hace una contraoferta. Tienes 3 intentos: al tercer «no» se va enfadado y pierdes algo de fama. Los clientes fáciles ceden más que los duros",
+    "Vela de paciencia: se consume con el tiempo y cada oferta rechazada la gasta más deprisa. Los que tienen prisa lo avisan",
+    "Al cerrar trato cae el sello «TRATO HECHO» sobre el tapete y suena la caja. Las cartas que compras van a tu álbum; el papel de cuentas te dice cómo queda tu caja si aceptas. Los encargos siguen aparte, en el corcho"
   ]
 }
