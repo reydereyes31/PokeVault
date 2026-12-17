@@ -7205,3 +7205,65 @@ body.pv-slim #pack-container, body.pv-slim #album-screen, body.pv-slim #shop-scr
 /* 1.88.1 · sello de qué acepta cada encargo */
 em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border: 1.5px solid #24508f; border-radius: 3px; font: 400 10px/1.6 var(--f-maquina); font-style: normal; letter-spacing: .05em; text-transform: uppercase; color: #24508f; transform: rotate(-2deg); white-space: nowrap; vertical-align: middle; }
 .hm-post em.hm-rule { display: table; margin: 3px 0 2px; }
+
+/* ══════════ 2.0 · R/S/T · El proveedor de cartas sueltas ══════════ */
+/* El teléfono de pared (donde estaba la puerta trasera) */
+.hm-phone { position: relative; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--pv-ink); text-transform: none !important; letter-spacing: normal !important; }
+.hm-phone-body { position: relative; flex: none; width: 50px; height: 76px; }
+.hm-phone-body::before { content: ''; position: absolute; left: 5px; top: 6px; width: 40px; height: 62px; border-radius: 8px; background: linear-gradient(160deg, #3a2a20, #1d140e); box-shadow: 0 6px 10px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); }
+.hm-phone-dial { position: absolute; left: 11px; top: 24px; width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle, #f1e6cf 0 5px, #2a1d14 6px 7px, transparent 8px), repeating-conic-gradient(#d9c9a6 0 26deg, #2a1d14 26deg 36deg); box-shadow: inset 0 0 0 2px #2a1d14; }
+.hm-phone-hs { position: absolute; left: 0; top: 0; width: 50px; height: 15px; border-radius: 8px; background: linear-gradient(180deg, #4a3528, #20160f); box-shadow: 0 3px 5px rgba(0,0,0,.4); transform-origin: 80% 50%; }
+.hm-phone-cord { position: absolute; left: 34px; top: 64px; width: 10px; height: 16px; border-right: 2px dashed #1d140e; border-radius: 0 0 8px 0; }
+.hm-phone:hover .hm-phone-hs { transform: rotate(-8deg) translateY(-2px); }
+.hm-phone-n { position: absolute; left: 30px; top: -6px; padding: 1px 7px; border-radius: 9px; background: var(--pv-red, #B3322A); color: #fff; font: 800 12px Archivo, sans-serif; font-style: normal; box-shadow: 0 2px 4px rgba(0,0,0,.35); animation: hm-ring 2.6s ease-in-out infinite; }
+@keyframes hm-ring { 0%, 86%, 100% { transform: none; } 90% { transform: rotate(-10deg); } 95% { transform: rotate(10deg); } }
+.hm-phone .hm-phone-tag { position: static; transform: rotate(3deg); }
+/* El paquete sobre el tapete */
+.hm-mat { position: relative; }
+.hm-parcel { position: absolute; right: 14px; top: -26px; z-index: 3; width: 128px; height: 88px; padding: 8px; border: 0; background: var(--tx-carton); box-shadow: 0 10px 16px rgba(0,0,0,.45); transform: rotate(-5deg); cursor: pointer; text-transform: none !important; letter-spacing: normal !important; animation: hm-parcel 3s ease-in-out infinite; }
+.hm-parcel::before { content: ''; position: absolute; left: 0; right: 0; top: 38px; height: 12px; background: rgba(220,200,150,.85); }
+.hm-parcel span { position: relative; display: block; padding: 2px 5px; background: var(--tx-papel); font: 400 9px/1.35 var(--f-maquina); color: var(--pv-ink); text-align: left; transform: rotate(2deg); }
+.hm-parcel b { position: absolute; right: 8px; bottom: 6px; font: 700 14px var(--f-mano); color: #7a1f18; transform: rotate(-6deg); }
+.hm-parcel em { position: absolute; left: -8px; bottom: -8px; padding: 0 6px; border-radius: 9px; background: var(--pv-red, #B3322A); color: #fff; font: 800 12px Archivo, sans-serif; font-style: normal; }
+@keyframes hm-parcel { 0%, 90%, 100% { transform: rotate(-5deg); } 94% { transform: rotate(-8deg) translateY(-3px); } 97% { transform: rotate(-3deg); } }
+.hm-rule.is-ship { border-color: #2E7D4F; color: #2E7D4F; }
+/* Pestañas del libro */
+.cat-booktabs { position: absolute; left: 36px; top: -36px; display: flex; gap: 6px; }
+.cat-booktabs button { padding: 6px 16px; border: 0; border-radius: 8px 8px 0 0; background: #E3D4B4; font: 700 16px var(--f-libro); color: #7a6446; box-shadow: 0 -2px 5px rgba(0,0,0,.25); cursor: pointer; transform: translateY(6px); text-transform: none !important; letter-spacing: normal !important; }
+.cat-booktabs button.is-on { background: var(--tx-papel); color: var(--pv-ink); transform: none; font-size: 18px; }
+.cat-ov { padding-top: 48px; }
+/* Proveedor por dentro */
+.sup-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.sup-chips button, .sup-chips select { padding: 2px 10px; border: 1.5px solid #8a7556; border-radius: 12px; background: none; font: 700 14px var(--f-mano); color: #6b5534; cursor: pointer; }
+.sup-chips select { max-width: 210px; }
+.sup-chips .sup-f.is-on { border-color: #B3322A; color: #B3322A; }
+.sup-thumb { display: block; width: 46px; }
+.sup-thumb img { display: block; width: 46px; border-radius: 3px; box-shadow: 0 3px 6px rgba(0,0,0,.35); }
+.sup-mk { display: block; font: 400 11px var(--f-maquina); color: #6b5534; }
+.sup-card { flex: none; padding: 0; border: 0; background: none; cursor: zoom-in; transform: rotate(-4deg); }
+.sup-card img { display: block; width: 180px; border-radius: 9px; box-shadow: 0 14px 24px rgba(0,0,0,.45); }
+.cat-line.is-big { font-size: 16px; }
+.cat-line.is-big b { color: var(--pv-blue, #24508f); }
+.sup-sheet { align-self: flex-start; width: min(300px, 100%); margin-top: 18px; padding: 10px 12px; background: #FBFBF6; box-shadow: 0 6px 12px rgba(0,0,0,.3); transform: rotate(-1.5deg); font: 400 12px/1.6 var(--f-maquina); color: var(--pv-ink); }
+.sup-sep { margin: 4px 0; border-top: 1px dashed #9c8a6a; }
+.sup-line { display: flex; gap: 6px; }
+.sup-line i { flex: 1; border-bottom: 1px dotted #9c8a6a; transform: translateY(-4px); }
+.sup-eta { font: 700 15px var(--f-mano); color: #2E7D4F; }
+.sup-eta.is-empty { color: #7a6446; }
+.sup-sheet small { color: #6b5534; }
+/* En la ficha del encargo */
+.or-sup { margin: 2px 0 10px; }
+.or-sup-b { padding: 7px 14px; border: 2px solid #24508f; background: var(--tx-carton); font: 700 16px var(--f-libro); color: #24508f; box-shadow: 0 3px 7px rgba(0,0,0,.3); cursor: pointer; text-transform: none !important; letter-spacing: normal !important; }
+.or-sup-b:disabled, .or-sup-b.is-off { display: inline-block; opacity: .75; cursor: default; border-color: #7a6446; color: #5b4a33; }
+.lg2-l b.is-neg { color: var(--pv-red, #B3322A); }
+@media (max-width: 760px) {
+  .cat-booktabs { left: 10px; top: -30px; }
+  .cat-booktabs button { padding: 4px 10px; font-size: 14px; }
+  .cat-booktabs button.is-on { font-size: 15px; }
+  .cat-ov { padding-top: 40px; }
+  .cat-book { height: calc(100vh - 50px); }
+  .sup-card img { width: 120px; }
+  .hm-parcel { top: -40px; right: 6px; transform: scale(.85) rotate(-5deg); }
+}
+.cat-book { height: min(700px, calc(100vh - 96px)); } @media (max-width: 760px) { .cat-book { height: calc(100vh - 50px); } }
+@media (max-width: 760px) { .hm-phone { margin-top: 34px; } }

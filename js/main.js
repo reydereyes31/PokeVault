@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.88.1';
+var APP_VERSION = '1.89.0';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5608,12 +5608,13 @@ async function catPutOnMat(set) {
     if (!ok) showToast('No se pudo cargar la colección ahora mismo. Inténtalo de nuevo.', 'warning');
     return ok;
 }
-async function openCatalog(selId) {
+async function openCatalog(selId, tab = 'sobres') {
     if (!homeVisible()) showHome();
     document.querySelector('.cat-ov')?.remove();
     const ov = mkEl('div', 'cat-ov');
     ov.innerHTML = `<div class="cat-book">
-        <button type="button" class="cat-close">✕ cerrar</button>
+        <div class="cat-booktabs"><button type="button" data-tab="sobres"${tab === 'sobres' ? ' class="is-on"' : ''}>Sobres y cajas</button><button type="button" data-tab="sueltas"${tab === 'sueltas' ? ' class="is-on"' : ''}>Cartas sueltas</button></div>
+        <button type="button" class="cat-close">${tab === 'sueltas' ? '✕ colgar' : '✕ cerrar'}</button>
         <section class="cat-l">
           <div class="cat-k">Distribuidora Poké-Papel · catálogo de ${catSeason()}</div>
           <h2 class="cat-h">Sobres y cajas</h2>
@@ -5626,13 +5627,16 @@ async function openCatalog(selId) {
       </div>`;
     document.body.appendChild(ov);
     const book = ov.querySelector('.cat-book'), tabs = ov.querySelector('.cat-tabs'), list = ov.querySelector('.cat-list'), right = ov.querySelector('.cat-r'), q = ov.querySelector('.cat-q input');
-    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if (tab === 'sueltas' && homeVisible() && !openCatalog._quiet) renderHome(); };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     ov.querySelector('.cat-close').onclick = close;
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
-    try { book.animate([{ transform: 'translateY(30px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'ease-out' }); } catch (_) {}
+    if (!openCatalog._quiet) { try { book.animate([{ transform: 'translateY(30px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'ease-out' }); } catch (_) {} }
+    openCatalog._quiet = false;
     sfx.play('flip');
+    ov.querySelectorAll('.cat-booktabs button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab) return; close(); openCatalog._quiet = true; openCatalog(null, b.dataset.tab); });
+    if (tab === 'sueltas') { catSupplier(ov, close, selId); return; }
 
     const sets = (await getSetsList()).slice().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)));
     if (!ov.isConnected) return;
@@ -5727,6 +5731,159 @@ async function openCatalog(selId) {
     drawTabs(); drawList(); drawRight();
     list.querySelector('.is-sel')?.scrollIntoView({ block: 'center' });
     if (selId) book.classList.add('is-detail');
+}
+
+// ══════════ 2.0 · R/S/T · El proveedor de cartas sueltas (Sr. Anselmo) ══════════
+// Te consigue cualquier carta suelta que conozcas, un 25 % por encima del mercado. Tarda 1 día
+// (2 si vale más de $100), se paga al pedirla y caben 3 pedidos en camino. No vende slabs.
+var SUP_FEE = 0.25, SUP_MAX = 3;
+function supPrice(market) { return Math.max(0.1, Math.round(market * (1 + SUP_FEE) * 100) / 100); }
+function supDelay(market) { return market > 100 ? 2 : 1; }
+function supCount(sh) { return (sh.sup?.length || 0) + (sh.parcels?.length || 0); }
+function supDayTxt(arrive, today) { const n = arrive - today; return n <= 0 ? 'hoy' : n === 1 ? 'mañana' : `el día ${arrive}`; }
+// Lo que ha llegado pasa al tapete como paquete
+function supArrive(sh, day) {
+    const got = (sh.sup || []).filter(x => x.arrive <= day);
+    if (!got.length) return false;
+    sh.sup = sh.sup.filter(x => x.arrive > day);
+    got.forEach(x => { sh.parcels.push(x); sh.log.push({ t: 'parcel', day: x.arrive, name: x.name }); });
+    return true;
+}
+function supOrder(c, forOrder = null) {
+    const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1;
+    const market = getBestPrice(c) || 0;
+    if (market <= 0) { showToast('El proveedor no encuentra precio para esa carta ahora mismo', 'warning'); return false; }
+    if (sh.sup.length >= SUP_MAX) { showToast(`El Sr. Anselmo solo lleva ${SUP_MAX} pedidos a la vez: espera a que llegue alguno`, 'warning', 3500); return false; }
+    const price = supPrice(market);
+    if ((d.wallet || 0) < price) { showToast(`Te faltan ${money2(price - (d.wallet || 0))} para pedirla`, 'warning'); return false; }
+    const arrive = day + supDelay(market);
+    d.wallet -= price;
+    sh.sup.push({ id: shopUid(), cardId: c.id, name: c.name, set: c.set?.name || '', img: c.images?.small || '', market, price, day, arrive, forOrder });
+    sh.log.push({ t: 'supbuy', day, name: c.name, price: -price });
+    saveInventoryData(d);
+    try { sfx.play('hit'); } catch (_) {}
+    showToast(`📞 Pedido al Sr. Anselmo: ${c.name} · llega ${supDayTxt(arrive, day)}`, 'gold', 3500);
+    try { refreshUI(); } catch (_) {}
+    return true;
+}
+function supOpenParcel() {
+    const d = getInventoryData(), sh = shopData(d);
+    const ps = sh.parcels.splice(0);
+    if (!ps.length) return;
+    saveInventoryData(d);
+    ps.forEach(x => addCardToInventory(x.cardId, x.market));
+    try { sfx.play('epic'); } catch (_) {}
+    showToast(`📦 ${ps.length === 1 ? `${ps[0].name} ya está en tu álbum` : `${ps.length} cartas del proveedor ya están en tu álbum`}`, 'gold', 3500);
+    try { refreshUI(); } catch (_) {}
+    if (homeVisible()) renderHome();
+}
+// ¿Qué cartas sueltas te sirven para los encargos del corcho?
+function supWanted(d = getInventoryData()) {
+    const sh = shopData(d), idx = shopIdx(), out = new Map();
+    const all = [...idx.values()].filter(c => c.images?.small).map(c => ({ c, p: getBestPrice(c) || 0 })).filter(x => x.p > 0);
+    const add = (c, o, pay) => { if (!out.has(c.id)) out.set(c.id, { c, o, pay }); };
+    sh.orders.forEach(o => {
+        if (o.type === 'card' || !o.type) { if (o.minGrade) return; const c = idx.get(o.cardId); if (c) add(c, o, o.reward); return; }
+        const mode = o.type === 'anyraw' ? 'raw' : o.type === 'anyvg' ? 'vg' : (o.mode || 'raw');
+        if (mode === 'vg') return;
+        all.filter(x => x.p >= o.min && (o.type !== 'set' || shopSetOf(x.c) === o.setId)).sort((a, z) => a.p - z.p).slice(0, 3)
+            .forEach(x => add(x.c, o, Math.round(x.p * o.mult * 100) / 100));
+    });
+    return out;
+}
+function catSupplier(ov, close, focusId) {
+    const left = ov.querySelector('.cat-l'), right = ov.querySelector('.cat-r');
+    let onlyWanted = true, asc = false, term = '', sel = null;
+    left.innerHTML = `<div class="cat-k">Sr. Anselmo · «lo que busques, te lo consigo»</div>
+      <h2 class="cat-h">Cartas sueltas</h2>
+      <label class="cat-q"><span>🔍</span><input type="search" placeholder="buscar carta (nombre, colección o número)…" aria-label="Buscar carta"></label>
+      <div class="sup-chips"><button type="button" class="sup-f is-on">✓ de tus encargos</button><button type="button" class="sup-sort">más caras primero</button><select class="sup-set" aria-label="Colección"><option value="">colecciones que conoces</option></select></div>
+      <div class="cat-list"></div>`;
+    const list = left.querySelector('.cat-list'), q = left.querySelector('input');
+    const setSel = left.querySelector('.sup-set');
+    const known = () => { const m = new Map(); shopIdx().forEach(c => { const k = shopSetOf(c); if (k && !m.has(k)) m.set(k, c.set?.name || k); }); return m; };
+    getSetsList().then(sets => {
+        if (!ov.isConnected) return;
+        const k = known();
+        const sorted = sets.slice().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)));
+        setSel.innerHTML = '<option value="">colecciones que conoces</option>' + sorted.map(st => `<option value="${escapeHtml(st.id)}">${k.has(st.id) ? '' : '+ '}${escapeHtml(st.name)}</option>`).join('');
+    }).catch(() => {});
+    setSel.onchange = async () => {
+        const id = setSel.value; onlyWanted = false; left.querySelector('.sup-f').classList.remove('is-on');
+        if (id && !known().has(id)) {
+            list.innerHTML = '<p class="cat-wait">El Sr. Anselmo busca en su archivo…</p>';
+            try { await fetchSetData(id); } catch (_) {}
+            _soIdx = null;
+        }
+        draw();
+    };
+    const draw = () => {
+        const d = getInventoryData(), sh = shopData(d), want = supWanted(d);
+        const t = norm(term.trim()), set = setSel.value;
+        let rows;
+        const ow = onlyWanted && !t;
+        if (ow && !set) rows = [...want.values()].map(w => ({ c: w.c, p: getBestPrice(w.c) || 0 }));
+        else rows = [...shopIdx().values()].filter(c => c.images?.small && (!set || shopSetOf(c) === set) && (!t || norm(`${c.name} ${c.set?.name || ''} ${c.number || ''}`).includes(t)))
+            .map(c => ({ c, p: getBestPrice(c) || 0 })).filter(x => x.p > 0 && (!ow || want.has(x.c.id)));
+        rows.sort((a, z) => asc ? a.p - z.p : z.p - a.p);
+        rows = rows.slice(0, 80);
+        if (!rows.length) {
+            list.innerHTML = `<p class="cat-wait">${ow && !set ? 'Ningún encargo del corcho se puede cumplir con una carta suelta ahora mismo. Busca cualquier carta por su nombre.' : 'No encuentro esa carta en las colecciones que conoces. Elige su colección en el desplegable y la busco.'}</p>`;
+        } else list.innerHTML = '';
+        rows.forEach(({ c, p }) => {
+            const w = want.get(c.id), inT = sh.sup.find(x => x.cardId === c.id);
+            const r = mkEl('button', `cat-row${sel?.id === c.id ? ' is-sel' : ''}`); r.type = 'button';
+            r.innerHTML = `<span class="sup-thumb"><img src="${escapeHtml(c.images.small)}" alt="" loading="lazy"></span>
+              <span class="cat-row-t"><b>${escapeHtml(c.name)}</b><small>${escapeHtml([c.set?.name, c.number].filter(Boolean).join(' · '))}</small>
+              ${inT ? `<em class="cat-flag is-box">📦 en camino · llega ${supDayTxt(inT.arrive, (d.shopclock || {}).day || 1)}</em>` : w ? `<em class="cat-flag is-box">la pide ${escapeHtml(w.o.client || 'un cliente')}</em>` : ''}</span>
+              <span class="cat-price">${money2(supPrice(p))}<small class="sup-mk">mercado ${money2(p)}</small></span>`;
+            r.onclick = () => { sel = c; list.querySelectorAll('.cat-row').forEach(x => x.classList.toggle('is-sel', x === r)); drawRight(); ov.querySelector('.cat-book').classList.add('is-detail'); };
+            list.appendChild(r);
+        });
+        if (!sel && rows[0]) { sel = rows[0].c; list.firstChild?.classList?.add('is-sel'); }
+        drawRight();
+    };
+    const drawRight = () => {
+        const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1;
+        const sheet = sh.sup.length ? sh.sup.map(x => `<div class="sup-line"><span>${escapeHtml(x.name)}</span><i></i><b>${money2(x.price)}</b></div><div class="sup-eta">📦 llega ${supDayTxt(x.arrive, day)}${x.arrive > day ? ` (día ${x.arrive})` : ''}</div>`).join('') : '<div class="sup-eta is-empty">Nada en camino.</div>';
+        const sheetHtml = `<div class="sup-sheet"><b>HOJA DE PEDIDOS</b><div class="sup-sep"></div>${sheet}<div class="sup-sep"></div><small>${sh.sup.length} en camino · máx. ${SUP_MAX} a la vez</small></div>`;
+        if (!sel) { right.innerHTML = `<button type="button" class="cat-back">← cartas</button><p class="cat-wait">Elige una carta de la lista.</p>${sheetHtml}<p class="cat-note">El Sr. Anselmo <b>no vende slabs</b>: el VG y el Black Label los consigues tú gradeando.</p>`; right.querySelector('.cat-back').onclick = () => ov.querySelector('.cat-book').classList.remove('is-detail'); return; }
+        const c = sel, p = getBestPrice(c) || 0, price = supPrice(p), dl = supDelay(p), arrive = day + dl;
+        const w = supWanted(d).get(c.id), inT = sh.sup.find(x => x.cardId === c.id);
+        const late = w && w.o.due < arrive;
+        const dots = (a, b, cls = '') => `<div class="cat-line ${cls}"><span>${a}</span><i></i><b>${b}</b></div>`;
+        const full = sh.sup.length >= SUP_MAX, poor = (d.wallet || 0) < price;
+        right.innerHTML = `<button type="button" class="cat-back">← cartas</button>
+          <h3 class="cat-name">${escapeHtml(c.name)}</h3>
+          <div class="cat-sub">${escapeHtml([c.set?.name, c.number, c.rarity].filter(Boolean).join(' · '))}</div>
+          <div class="cat-body">
+            <button type="button" class="sup-card" aria-label="Ver en grande"><img src="${escapeHtml(c.images?.large || c.images?.small || '')}" alt=""></button>
+            <div class="cat-lines">
+              ${dots('MERCADO', money2(p))}
+              ${dots('RECARGO', `+${Math.round(SUP_FEE * 100)} %`)}
+              ${dots('TE CUESTA', money2(price), 'is-big')}
+              ${dots('LLEGA', `${dl === 1 ? 'en 1 día' : 'en 2 días'}`)}
+              ${w ? `<div class="cat-deal">${escapeHtml(w.o.client || 'Tu cliente')} te paga ${money2(w.pay)} por ella → ${w.pay - price >= 0 ? `ganas ${money2(w.pay - price)}` : `pierdes ${money2(price - w.pay)}`} y +15 de fama</div>` : ''}
+              ${late ? `<div class="cat-nobox" style="color:#B3322A">Ojo: llega tarde, el encargo caduca antes (día ${w.o.due}).</div>` : ''}
+              <div class="cat-acts">
+                ${inT ? `<span class="cat-flag is-box">📦 ya pedida · llega ${supDayTxt(inT.arrive, day)}</span>` : ''}
+                <button type="button" class="cat-put sup-buy" ${full || poor ? 'disabled' : ''} ${inT ? 'hidden' : ''}>${full ? `${SUP_MAX} pedidos en camino` : poor ? 'no te llega la caja' : `Pedirla · ${money2(price)}`}</button>
+              </div>
+            </div>
+          </div>
+          ${sheetHtml}
+          <p class="cat-note">El Sr. Anselmo <b>no vende slabs</b>: el VG y el Black Label los consigues tú gradeando.</p>`;
+        right.querySelector('.cat-back').onclick = () => ov.querySelector('.cat-book').classList.remove('is-detail');
+        right.querySelector('.sup-card').onclick = () => openZoom(c, p, false);
+        right.querySelector('.sup-buy').onclick = () => { if (supOrder(c, w?.o?.id || null)) draw(); };
+    };
+    left.querySelector('.sup-f').onclick = e => { onlyWanted = !onlyWanted; e.currentTarget.classList.toggle('is-on', onlyWanted); sel = null; draw(); };
+    left.querySelector('.sup-sort').onclick = e => { asc = !asc; e.currentTarget.textContent = asc ? 'más baratas primero' : 'más caras primero'; draw(); };
+    let tm = null;
+    q.addEventListener('input', () => { term = q.value; clearTimeout(tm); tm = setTimeout(() => { sel = null; draw(); }, 150); });
+    if (focusId) { const c = shopIdx().get(focusId); if (c) sel = c; }
+    draw();
+    if (focusId) ov.querySelector('.cat-book').classList.add('is-detail');
 }
 
 // ── Lista de colecciones ─────────────────────────────────────────────
@@ -9282,6 +9439,7 @@ function renderHome() {
     const now = Date.now();
     const clients = (st.list || []).filter(c => c.expiresAt > now).sort((a, b) => a.expiresAt - b.expiresAt);
     const sh = shopData(d);
+    if (supArrive(sh, s.day)) saveInventoryData(d);
     const lvl = shopLevel();
     const vit = sh.vit;
     const orders = sh.orders;
@@ -9309,7 +9467,7 @@ function renderHome() {
               <button type="button" class="hm-note" data-order="${escapeHtml(o.id)}" style="--r:${tilts[i]}deg">
                 <i class="hm-pin" style="--c:${pins[i]}"></i>
                 <span class="hm-pola">${o.look ? `<img src="${escapeHtml(o.look)}" alt="">` : '<span class="hm-pola-ph">?</span>'}<small>${escapeHtml(o.client)}</small></span>
-                <span class="hm-post${o.minGrade ? ' is-blue' : ''}${o.special ? ' is-special' : ''}">${o.special ? '<em class="hm-esp">★ especial</em>' : ''}<b>${escapeHtml(o.name)}${shopFlexOrder(o) ? ` · ${escapeHtml(o.set)}` : ''}${o.minGrade && !shopFlexOrder(o) ? ` · VG ${o.minGrade}+` : ''}</b>${shopFlexOrder(o) ? `<em class="hm-rule">${escapeHtml(shopOrderRule(o).stamp)}</em>` : ''}<span>paga ${shopOrderPayTxt(o, has)} · ${left <= 0 ? '<u>¡hoy!</u>' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}${ok ? ' · <b class="hm-ok">✓ la tienes</b>' : ''}</span></span>
+                <span class="hm-post${o.minGrade ? ' is-blue' : ''}${o.special ? ' is-special' : ''}">${o.special ? '<em class="hm-esp">★ especial</em>' : ''}<b>${escapeHtml(o.name)}${shopFlexOrder(o) ? ` · ${escapeHtml(o.set)}` : ''}${o.minGrade && !shopFlexOrder(o) ? ` · VG ${o.minGrade}+` : ''}</b>${shopFlexOrder(o) ? `<em class="hm-rule">${escapeHtml(shopOrderRule(o).stamp)}</em>` : ''}${(() => { const t = sh.sup.find(x => x.forOrder === o.id || (!shopFlexOrder(o) && !o.minGrade && x.cardId === o.cardId)); return t ? `<em class="hm-rule is-ship">📦 en camino · llega ${supDayTxt(t.arrive, s.day)}</em>` : ''; })()}<span>paga ${shopOrderPayTxt(o, has)} · ${left <= 0 ? '<u>¡hoy!</u>' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}${ok ? ' · <b class="hm-ok">✓ la tienes</b>' : ''}</span></span>
               </button>`; }).join('') || `<div class="hm-post hm-empty"><b>No hay encargos clavados.</b><span>Cada mañana pueden llegar encargos nuevos. Cuanta más fama, más encargos.</span></div>`}
           </div>
           ${orders.length > 4 ? `<span class="hm-more">+${orders.length - 4} encargos más</span>` : ''}
@@ -9329,7 +9487,7 @@ function renderHome() {
             ${first ? `<span class="hm-bubble">«${first.kind === 'compra' ? `¿Tienes ${escapeHtml(first.card.name)}?` : `Te vendo ${escapeHtml(first.card.name)}.`}»</span>` : ''}
           </button>
           <span class="hm-hang">La puerta<small>${clients.length ? `${clients.length} ${clients.length === 1 ? 'cliente' : 'clientes'}` : 'sin clientes'}</small></span>
-          <button type="button" class="hm-backdoor" title="Puerta trasera: el Callejón">🚪 puerta trasera · Callejón</button>
+          <button type="button" class="hm-phone" title="Llamar al proveedor de cartas sueltas"><span class="hm-phone-body" aria-hidden="true"><i class="hm-phone-dial"></i><i class="hm-phone-hs"></i><i class="hm-phone-cord"></i></span>${supCount(sh) ? `<em class="hm-phone-n">${supCount(sh)} 📦</em>` : ''}<span class="hm-hang hm-phone-tag">El proveedor<small>${sh.sup.length ? `cartas sueltas · ${sh.sup.length} en camino` : 'cartas sueltas'}</small></span></button>
           <button type="button" class="hm-nextday">🌙 ${scOpen(s) ? 'cerrar y pasar' : 'pasar'} al día ${s.day + 1}</button>
         </section>
       </div>
@@ -9340,7 +9498,7 @@ function renderHome() {
           <b>${money2(d.wallet || 0)}</b>
           <small>en caja · día ${s.day}</small>
         </button>
-        <div class="hm-mat">
+        <div class="hm-mat">${sh.parcels.length ? `<button type="button" class="hm-parcel" title="Abrir el paquete del proveedor"><span>SR. ANSELMO · SUELTAS<br>PARA: TU TIENDA</span><b>¡frágil!</b>${sh.parcels.length > 1 ? `<em>×${sh.parcels.length}</em>` : ''}</button>` : ''}
           <button type="button" class="hm-pack${ready ? '' : ' is-empty'}" title="Cambiar de sobre"></button>
           <div class="hm-mat-r">
             <b class="hm-mat-t">${packSessionActive ? 'Tienes un sobre a medio abrir' : _matLoading ? `Poniendo ${escapeHtml(_matLoading)} en el tapete…` : ready ? `${escapeHtml(cleanSetName(setName))} · ${money2(currentPackPrice)}` : 'Elige qué sobres abrir'}</b>
@@ -9371,7 +9529,8 @@ function renderHome() {
     el.querySelector('.hm-vg').onclick = () => { activeAlbum = 'psa'; viewAlbumBtn.click(); };
     el.querySelector('.hm-frame').onclick = () => openLogros();
     el.querySelectorAll('.hm-diploma').forEach(b => b.onclick = () => openLogros());
-    el.querySelector('.hm-backdoor').onclick = () => showAlley('alley');
+    el.querySelector('.hm-phone').onclick = () => { try { sfx.play('flip'); } catch (_) {} openCatalog(null, 'sueltas'); };
+    el.querySelector('.hm-parcel')?.addEventListener('click', () => supOpenParcel());
     el.querySelector('.hm-settings').onclick = () => document.getElementById('settings-btn')?.click();
     el.querySelector('.hm-ledger').onclick = () => openLedger();
     el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => openCatalog(null));
@@ -9400,7 +9559,7 @@ function renderHome() {
 // Reputación: la fama de la tienda (la misma de la Ventanilla). Más fama = más baldas en la vitrina y más encargos.
 var SHOP_NIGHT_H = 20, SHOP_P0 = 0.11, SHOP_K = 0.08;
 var SHOP_MARKUPS = [-0.1, 0, 0.05, 0.1, 0.2, 0.3];
-function shopData(d = getInventoryData()) { d.shop = d.shop || {}; const sh = d.shop; sh.vit = sh.vit || []; sh.orders = sh.orders || []; sh.log = sh.log || []; return sh; }
+function shopData(d = getInventoryData()) { d.shop = d.shop || {}; const sh = d.shop; sh.vit = sh.vit || []; sh.orders = sh.orders || []; sh.log = sh.log || []; sh.sup = sh.sup || []; sh.parcels = sh.parcels || []; return sh; }
 function shopLevel() { try { return clLevel(clLoad().xp || 0); } catch (_) { return 1; } }
 function shopShelves(lvl = shopLevel()) { return Math.min(6, 1 + lvl); }
 function shopSlots(lvl) { return shopShelves(lvl) * 4; }
@@ -9446,6 +9605,7 @@ function shopRun(hours, when) {
 // Empieza un día nuevo: caducan encargos, llegan encargos nuevos y se prepara el ticket de la mañana
 function shopNewDay(day, why) {
     const d = getInventoryData(), sh = shopData(d);
+    supArrive(sh, day);
     const expired = sh.orders.filter(o => o.due < day);
     sh.orders = sh.orders.filter(o => o.due >= day);
     expired.forEach(o => sh.log.push({ t: 'expired', day, name: o.name, client: o.client }));
@@ -9755,12 +9915,27 @@ function openOrder(id) {
           <span class="or-due${left <= 0 ? ' is-late' : ''}">${left <= 0 ? '¡es para hoy!' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}</span></div>
           <span class="vt-card or-img" style="background-image:url('${escapeHtml(isSet && can?.img ? can.img : o.img)}')"></span></div>
         <p class="vt-help">${isSet ? (can ? `¡Tienes ${can.raw ? 'una carta' : 'un slab'} que vale! Le damos lo más barato que llega al mínimo, para que no regales lo mejor.` : rule.where) + (o.special ? ' Si caduca, no pierdes fama.' : '') : (can ? (o.minGrade ? '¡Tienes un slab que vale! Se lo das y te paga al momento.' : '¡La tienes! Se la das y te paga al momento.') : (o.minGrade ? `Necesitas esta carta gradeada con un VG ${o.minGrade} o más. Ábrela en sobres o cómprala en la Ventanilla, y gradéala.` : 'Todavía no la tienes libre. Búscala en sobres o en la Ventanilla (las protegidas no cuentan).')) + (o.special ? ' Si caduca, no pierdes fama.' : '')}</p>
+        ${(() => {
+            if (can) return '';
+            const inT = sh.sup.find(x => x.forOrder === o.id || (!isSet && !o.minGrade && x.cardId === o.cardId));
+            if (inT) return `<div class="or-sup"><span class="or-sup-b is-off">📦 ya pedida al proveedor · llega ${supDayTxt(inT.arrive, day)}</span></div>`;
+            if (!isSet && !o.minGrade) {
+                const c = shopIdx().get(o.cardId); if (!c) return '';
+                const p = getBestPrice(c) || o.market || 0, pr = supPrice(p), arr = day + supDelay(p);
+                if (arr > o.due) return `<div class="or-sup"><span class="or-sup-b is-off">📞 el proveedor llega tarde: caduca antes</span></div>`;
+                return `<div class="or-sup"><button type="button" class="or-sup-b" data-sup="card" ${(d.wallet || 0) < pr || sh.sup.length >= SUP_MAX ? 'disabled' : ''}>📞 pedírsela al proveedor · ${money2(pr)} · ${supDelay(p) === 1 ? '1 día' : '2 días'}</button></div>`;
+            }
+            if (isSet && (o.type === 'anyraw' || (o.mode || 'raw') !== 'vg') && o.type !== 'anyvg') return `<div class="or-sup"><button type="button" class="or-sup-b" data-sup="find">📞 buscar una en el proveedor</button></div>`;
+            return '';
+        })()}
         <div class="vt-acts"><button type="button" class="or-no">no me interesa</button><button type="button" class="or-close">cerrar</button><button type="button" class="or-give" ${can ? '' : 'disabled'}>Entregar · ${isSet && !can ? '—' : shopOrderPayTxt(o, can)}</button></div>
       </div>`;
     const close = () => { ov.remove(); if (homeVisible()) renderHome(); };
     ov.querySelector('.or-close').onclick = close;
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); saveInventoryData(d2); close(); };
+    ov.querySelector('[data-sup="card"]')?.addEventListener('click', () => { const c = shopIdx().get(o.cardId); if (c && supOrder(c, o.id)) { ov.remove(); openOrder(id); } });
+    ov.querySelector('[data-sup="find"]')?.addEventListener('click', () => { ov.remove(); openCatalog(null, 'sueltas'); });
     ov.querySelector('.or-give').onclick = () => { const paid = shopFill(o); if (paid) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(paid)} · +reputación`, 'gold', 4000); } close(); };
     document.body.appendChild(ov);
 }
@@ -9773,6 +9948,8 @@ function openLedger() {
     log.forEach(e => { const k = e.day || day; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });
     const line = e => e.t === 'sale' ? `<div class="lg2-l"><span>Vitrina · ${escapeHtml(e.name)}${e.grade ? ` VG ${e.grade}` : ''}</span><b class="is-pos">+${money2(e.price)}</b></div>`
         : e.t === 'order' ? `<div class="lg2-l"><span>Encargo de ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-pos">+${money2(e.price)}</b></div>`
+        : e.t === 'supbuy' ? `<div class="lg2-l"><span>📞 Pedido al proveedor · ${escapeHtml(e.name)}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
+        : e.t === 'parcel' ? `<div class="lg2-l"><span>📦 Llegó del proveedor · ${escapeHtml(e.name)}</span><b></b></div>`
         : `<div class="lg2-l is-x"><span>✕ caducó el encargo de ${escapeHtml(e.client || '')} (${escapeHtml(e.name)})</span><b></b></div>`;
     const tot = k => (byDay.get(k) || []).reduce((a, e) => a + (e.price && e.t !== 'expired' ? e.price : 0), 0);
     const ov = document.createElement('div');
@@ -9787,11 +9964,11 @@ function openLedger() {
             <span>Encargos: <b>${sh.orders.length}</b> en el corcho</span>
             <span>Fama: <b>${'★'.repeat(shopLevel())}</b></span>
           </div>
-          <p class="vt-help">Aquí se apunta lo que vende la vitrina y los encargos cumplidos. Lo de los sobres sigue en Ajustes › «Balance de la sesión».</p>
+          <p class="vt-help">Aquí se apunta lo que vende la vitrina, los encargos cumplidos y lo que le pides al proveedor. Lo de los sobres sigue en Ajustes › «Balance de la sesión».</p>
           <button type="button" class="lg2-session">ver el balance de sobres</button>
         </div>
         <div class="lg2-page lg2-right">
-          ${byDay.size ? [...byDay.keys()].slice(0, 7).map(k => `<div class="lg2-day"><span>Día ${k}</span><b>${tot(k) ? '+' + money2(tot(k)) : ''}</b></div>${byDay.get(k).map(line).join('')}`).join('') : '<p class="vt-help">Aún no hay nada apuntado. Pon cosas en la vitrina o cumple un encargo.</p>'}
+          ${byDay.size ? [...byDay.keys()].slice(0, 7).map(k => `<div class="lg2-day"><span>Día ${k}</span><b>${tot(k) ? (tot(k) > 0 ? '+' : '−') + money2(Math.abs(tot(k))) : ''}</b></div>${byDay.get(k).map(line).join('')}`).join('') : '<p class="vt-help">Aún no hay nada apuntado. Pon cosas en la vitrina o cumple un encargo.</p>'}
         </div>
         <button type="button" class="vt-close">✕ cerrar</button>
       </div>`;
@@ -9807,10 +9984,10 @@ function shopMorning() {
     const m = sh.morning;
     if (!m || m.seen) return;
     const evs = sh.log.slice(m.from);
-    const sales = evs.filter(e => e.t === 'sale'), orders = evs.filter(e => e.t === 'order'), exp = evs.filter(e => e.t === 'expired');
+    const sales = evs.filter(e => e.t === 'sale'), orders = evs.filter(e => e.t === 'order'), exp = evs.filter(e => e.t === 'expired'), parc = evs.filter(e => e.t === 'parcel');
     m.seen = true; sh.lastShown = sh.log.length;
     saveInventoryData(d);
-    if (!sales.length && !exp.length && !m.fresh) return;
+    if (!sales.length && !exp.length && !m.fresh && !parc.length) return;
     const tot = sales.reduce((a, e) => a + e.price, 0);
     const ov = document.createElement('div');
     ov.className = 'vt-ov mn-ov';
@@ -9819,6 +9996,7 @@ function shopMorning() {
         <div class="rc-sub">buenos días · empieza el día ${m.day}</div>
         <div class="rc-sep"></div>
         ${sales.length ? `<div class="rc-l"><span>VITRINA · vendido</span></div>${sales.map(e => `<div class="rc-l"><span>${escapeHtml(e.name)}${e.grade ? ` VG ${e.grade}` : ''}</span><i></i><b>${e.price.toFixed(2).replace('.', ',')}</b></div>`).join('')}<div class="rc-sep"></div><div class="rc-net is-pos"><div class="rc-l"><span>INGRESOS</span><i></i><b>+${tot.toFixed(2).replace('.', ',')}</b></div></div>` : '<div class="rc-l"><span>La vitrina no vendió nada</span></div>'}
+        ${parc.length ? `<div class="rc-sep"></div><div class="rc-l"><span>📦 LLEGÓ DEL PROVEEDOR</span></div>${parc.map(e => `<div class="rc-l"><span>&nbsp;&nbsp;${escapeHtml(e.name)}</span></div>`).join('')}<div class="rc-l"><span>(el paquete está en el tapete)</span></div>` : ''}
         ${exp.length ? `<div class="rc-sep"></div>${exp.map(e => `<div class="rc-l"><span>✕ caducó: ${escapeHtml(e.name)} (${escapeHtml(e.client || '')})</span></div>`).join('')}` : ''}
         ${m.fresh ? `<div class="rc-new">${m.fresh} ${m.fresh === 1 ? 'encargo nuevo' : 'encargos nuevos'} en el corcho</div>` : ''}
         <span class="rc-stamp is-green">CAJA CUADRADA</span>

@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.89.0",
+    "date": "2026-12-17",
+    "notes": [
+      "Adiós al Callejón: se quita la puerta trasera de la tienda (no se borra nada de tus datos)",
+      "Nuevo: el proveedor de cartas sueltas (el Sr. Anselmo). En la pared, donde estaba la puerta trasera, hay un teléfono: al descolgarlo se abre el catálogo en la pestaña nueva «Cartas sueltas». Su globito rojo dice cuántos paquetes tienes en camino o esperando",
+      "«Cartas sueltas»: buscador por nombre, colección o número, con un filtro «de tus encargos» que te enseña las cartas que te están pidiendo. Te consigue cualquier carta de las colecciones que conoces (y de otras, eligiéndolas en el desplegable) a un 25 % por encima del mercado. Tarda 1 día (2 si vale más de $100), se paga al pedirla y caben 3 pedidos en camino. No vende slabs",
+      "Desde un encargo que no puedes cumplir: «📞 pedírsela al proveedor» con su precio y lo que tarda (si llegaría tarde, te avisa). En el corcho, la nota dice «📦 en camino · llega mañana»",
+      "Cuando llega, aparece un paquete de cartón sobre el tapete: tócalo y la carta va a tu álbum. Sale en el ticket de la mañana y en el libro de cuentas (el pedido se apunta como gasto)"
+    ]
+  },
+  {
     "version": "1.88.1",
     "date": "2026-12-17",
     "notes": [
