@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.85.2",
+    "date": "2026-12-17",
+    "notes": [
+      "Cabecera: en el móvil en vertical los ajustes ya no se salen de la pantalla. Se quita el botón de logros de arriba (ya está el libro de logros en la tienda) y Ajustes pasa a ser una pestaña de papel que cuelga del borde superior"
+    ]
+  },
+  {
     "version": "1.85.1",
     "date": "2026-12-17",
     "notes": [
