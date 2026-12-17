@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.91.1",
+    "date": "2026-12-18",
+    "notes": [
+      "js/especiales.js con el formato nuevo: los saludos de cada cliente especial van agrupados por lo que trae (godpack, vg10, caja, carta), para que el juego elija la frase que corresponde a la oferta. Ya no hace falta la línea «ofrece»: el cliente solo trae cosas de los grupos que tenga. Arriba del archivo está explicado cómo se escribe. Guille ya trae también cajas y cartas (con frases de ejemplo)"
+    ]
+  },
+  {
     "version": "1.91.0",
     "date": "2026-12-17",
     "notes": [
