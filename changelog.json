@@ -3,7 +3,9 @@
     "version": "1.91.1",
     "date": "2026-12-18",
     "notes": [
-      "js/especiales.js con el formato nuevo: los saludos de cada cliente especial van agrupados por lo que trae (godpack, vg10, caja, carta), para que el juego elija la frase que corresponde a la oferta. Ya no hace falta la línea «ofrece»: el cliente solo trae cosas de los grupos que tenga. Arriba del archivo está explicado cómo se escribe. Guille ya trae también cajas y cartas (con frases de ejemplo)"
+      "js/especiales.js con el formato nuevo: los saludos de cada cliente especial van agrupados por lo que trae (godpack, vg10, caja, carta), para que el juego elija la frase que corresponde a la oferta. Ya no hace falta la línea «ofrece»: el cliente solo trae cosas de los grupos que tenga. Arriba del archivo está explicado cómo se escribe. Guille ya trae también cajas y cartas (con frases de ejemplo)",
+      "Arreglado: al poner una carta en la vitrina desde el álbum, el álbum seguía contando esa copia (decía ×3 cuando ya solo quedaba 1). Ahora se actualiza al momento",
+      "Vender al momento es venderle al mayorista, que paga el 60 % del mercado: el botón de la ficha de la carta («AL MAYORISTA · $X»), «vender repetidas», «Vender repetidas de todo el álbum» (el tope se mira por el precio de mercado), «Seleccionar cartas → vender» y la «Venta rápida» de sobres y cajas. Para cobrar el precio entero (o más), la vitrina o un cliente en el mostrador"
     ]
   },
   {

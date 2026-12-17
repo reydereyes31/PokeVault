@@ -43,6 +43,10 @@ function freeCopies(id) {
     const it = getInventoryData().owned_cards?.[id];
     return it ? Math.max(0, (it.quantity || 0) - (it.locked ? 1 : 0)) : 0;
 }
+// 1.91.1 · Vender al momento (álbum, venta rápida, repetidas…) es venderle al mayorista: paga el 60 % del mercado.
+// Para cobrar el precio entero (o más), la vitrina de la tienda o un cliente en el mostrador.
+var WS_PCT = 0.6;
+function ws(p) { return Math.round((Number(p) || 0) * WS_PCT * 100) / 100; }
 function sellCard(cardId, price, qty = 1) {
     if (qty > freeCopies(cardId)) { showToast('🔒 Esa carta está bloqueada: desbloquéala para venderla', 'warning', 3500); return false; }
     const ok = invSellCard(cardId, price, qty);
@@ -903,7 +907,7 @@ function renderAlbum() {
                 if (it && it.quantity >= 2) {
                     const extras = it.quantity - 1;
                     totalDupes += extras;
-                    totalValue += extras * (it.lastPrice || 0);
+                    totalValue += extras * ws(it.lastPrice || 0);
                 }
             });
 
@@ -912,13 +916,13 @@ function renderAlbum() {
                 sellAllBtn.innerHTML = `vender repetidas <em>×${totalDupes}</em> <b>+$${totalValue.toFixed(2)}</b>`;
                 sellAllBtn.title = `Vender ${totalDupes} copia${totalDupes > 1 ? 's' : ''} repetida${totalDupes > 1 ? 's' : ''} ${albumTop ? 'de las más valiosas' : albumGlobal ? 'de la búsqueda' : 'de esta colección'} (se queda 1 de cada)`;
                 sellAllBtn.onclick = async () => {
-                    if (!(await pvAsk({ k: 'Álbum', title: 'Vender duplicados', text: `Vas a vender ${totalDupes} cartas duplicadas ${albumTop ? 'de tus 50 cartas más valiosas' : albumGlobal ? `de la búsqueda «${albumGlobal.term}»` : 'de esta colección'} por $${totalValue.toFixed(2)} en total. Se conserva 1 copia de cada carta.`, ok: `Vender por $${totalValue.toFixed(2)}`, cancel: 'No, dejarlas' }))) return;
+                    if (!(await pvAsk({ k: 'Álbum', title: 'Vender duplicados', text: `El mayorista (${Math.round(WS_PCT * 100)} % del mercado) te compra ${totalDupes} cartas duplicadas ${albumTop ? 'de tus 50 cartas más valiosas' : albumGlobal ? `de la búsqueda «${albumGlobal.term}»` : 'de esta colección'} por $${totalValue.toFixed(2)} en total. Se conserva 1 copia de cada carta.`, ok: `Vender por $${totalValue.toFixed(2)}`, cancel: 'No, dejarlas' }))) return;
                     const freshInv = getInventoryData();
                     allCardsForBtn.forEach(card => {
                         const entry = freshInv.owned_cards[card.id];
                         if (entry && entry.quantity >= 2) {
                             const extras = entry.quantity - 1;
-                            freshInv.wallet += extras * (entry.lastPrice || 0);
+                            freshInv.wallet += extras * ws(entry.lastPrice || 0);
                             entry.quantity = 1;
                         }
                     });
@@ -1373,7 +1377,7 @@ function createNormalSlot(card, item) {
                     border:none;border-radius:4px;
                     font-size:0.65rem;font-weight:bold;
                     cursor:pointer;
-                ">Vender x${dupes} ($${(item.lastPrice * dupes).toFixed(2)})</button>
+                ">Vender x${dupes} ($${(ws(item.lastPrice) * dupes).toFixed(2)})</button>
             ` : ''}
         </div>
     `;
@@ -1407,7 +1411,7 @@ function createNormalSlot(card, item) {
         sellBtn.onclick = async (e) => {
             e.stopPropagation();
             const dupeCount = parseInt(sellBtn.dataset.dupes);
-            const price     = parseFloat(sellBtn.dataset.price);
+            const price     = ws(parseFloat(sellBtn.dataset.price));
             const total     = (price * dupeCount).toFixed(2);
             if (!(await pvAsk({ k: 'Álbum', title: 'Vender copias extra', text: `${dupeCount} copia${dupeCount > 1 ? 's' : ''} extra de «${card.name}» por $${total}. Te quedas con una.`, ok: `Vender por $${total}`, cancel: 'No' }))) return;
             if (sellCard(card.id, price, dupeCount)) {
@@ -1633,7 +1637,7 @@ async function editPriceManually(cardId, modalPriceTag, sellBtn) {
     if (!isNaN(newPrice) && newPrice >= 0) {
         modalPriceTag.innerText = `Market Value: $${newPrice.toFixed(2)}`;
         if (sellBtn) {
-            sellBtn.innerText = `VENDER POR $${newPrice.toFixed(2)}`;
+            sellBtn.innerText = `AL MAYORISTA · $${ws(newPrice).toFixed(2)}`;
             sellBtn.onclick = () => ejecutarVenta({id: cardId}, newPrice);
         }
 
@@ -2636,7 +2640,7 @@ async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice, card
         modalPriceTag.style.color = info.estimated ? "#ffeb3b" : "#00ff00";
 
         if (sellBtn) {
-            sellBtn.innerText = `VENDER POR $${newPrice.toFixed(2)}`;
+            sellBtn.innerText = `AL MAYORISTA · $${ws(newPrice).toFixed(2)}`;
             sellBtn.onclick = () => ejecutarVenta(card, newPrice);
         }
 
@@ -2748,7 +2752,7 @@ function quickSellBtn(getEntries, { label = 'Venta rápida', cls = '' } = {}) {
         form.setAttribute('aria-label', 'Venta rápida');
         form.innerHTML = `
             <div class="ship-head"><span>VENTA RÁPIDA</span><i>$</i></div>
-            <p class="gd-note">Se venden al precio de mercado las cartas de este resumen que sigan siendo tuyas. Las ya vendidas o gradeadas y las bloqueadas no cuentan.</p>
+            <p class="gd-note">Se las vendes al mayorista, que paga el ${Math.round(WS_PCT * 100)} % del mercado, las cartas de este resumen que sigan siendo tuyas. Las ya vendidas o gradeadas y las bloqueadas no cuentan.</p>
             <label class="qs-keep"><input type="checkbox" checked> Quedarme con las que no tenía (no vender mi última copia)</label>
             <div class="ship-block qs-sum"></div>
             <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Vender</button></div>`;
@@ -2757,7 +2761,7 @@ function quickSellBtn(getEntries, { label = 'Venta rápida', cls = '' } = {}) {
         const keep = form.querySelector('.qs-keep input');
         const upd = () => {
             const L = plan(keep.checked);
-            const v = L.reduce((a, e) => a + (e.it.price || 0), 0);
+            const v = L.reduce((a, e) => a + ws(e.it.price || 0), 0);
             const skipped = entries.filter(e => !e.it.gone).length - L.length;
             form.querySelector('.qs-sum').innerHTML = `<div class="ship-row"><span>Cartas a vender</span><b>${L.length}</b></div>${skipped ? `<div class="ship-row"><span>Se quedan en el álbum</span><b>${skipped}</b></div>` : ''}<div class="ship-row big"><span>Recibes</span><b>${money2(v)}</b></div>`;
             const send = form.querySelector('.ship-send');
@@ -2773,7 +2777,7 @@ function quickSellBtn(getEntries, { label = 'Venta rápida', cls = '' } = {}) {
             const L = plan(keep.checked);
             let n = 0, v = 0;
             L.forEach(e => {
-                if (sellCard(e.it.card.id, e.it.price || 0, 1)) { n++; v += e.it.price || 0; e.it.gone = 'sold'; try { e.stamp('sold'); } catch (_) {} }
+                if (sellCard(e.it.card.id, ws(e.it.price || 0), 1)) { n++; v += ws(e.it.price || 0); e.it.gone = 'sold'; try { e.stamp('sold'); } catch (_) {} }
             });
             close();
             refreshUI();
@@ -2871,7 +2875,8 @@ function openZoom(card, price, canSell, opts = {}) {
     if (canSell) {
         sellBtn.style.display = 'block';
         sellBtn.disabled = zFree <= 0;
-        sellBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no se vende' : `VENDER POR $${currentPrice.toFixed(2)}`;
+        sellBtn.innerText = zFree <= 0 ? '🔒 Bloqueada · no se vende' : `AL MAYORISTA · $${ws(currentPrice).toFixed(2)}`;
+        sellBtn.title = `Venta inmediata al mayorista: el ${Math.round(WS_PCT * 100)} % del mercado. Para cobrar el precio entero, ponla en la vitrina.`;
         sellBtn.onclick = () => ejecutarVenta(card, currentPrice);
         sellBtn.style.marginBottom = "10px"; // Separación del botón de VaultGrade
 
@@ -3138,6 +3143,7 @@ function removePSAParticles() {
 }
 
 async function ejecutarVenta(card, precio) {
+    precio = ws(precio);   // el mayorista paga el 60 %
     const cantPoseida = freeCopies(card.id);   // sin contar la copia bloqueada
     if (cantPoseida <= 0) { if (lockedCopies(card.id)) showToast('🔒 Esta carta está bloqueada', 'warning'); return; }
 
@@ -3147,7 +3153,7 @@ async function ejecutarVenta(card, precio) {
         if (n === null) return;
         cantidadAVender = Math.floor(n);
     } else {
-        if (!(await pvAsk({ k: 'Vender', title: 'Vender carta', text: `Vas a vender esta carta por $${precio.toFixed(2)}.`, ok: `Vender por $${precio.toFixed(2)}`, cancel: 'No' }))) return;
+        if (!(await pvAsk({ k: 'Vender', title: 'Vender carta', text: `El mayorista te la compra ya por $${precio.toFixed(2)} (el ${Math.round(WS_PCT * 100)} % del mercado). Si la pones en la vitrina, cobras el precio entero.`, ok: `Vender por $${precio.toFixed(2)}`, cancel: 'No' }))) return;
     }
 
     if (isNaN(cantidadAVender) || cantidadAVender <= 0 || cantidadAVender > cantPoseida) {
@@ -3839,13 +3845,13 @@ async function executeMultiSell() {
     const plan = [...selectedSellIds].map(id => {
         const it = owned[id]; if (!it || it.quantity <= 0) return null;
         const q = Math.min(sellKeepOne ? it.quantity - 1 : it.quantity, it.quantity - (it.locked ? 1 : 0));
-        return q > 0 ? { id, q, price: it.lastPrice || 0 } : null;
+        return q > 0 ? { id, q, price: ws(it.lastPrice || 0) } : null;
     }).filter(Boolean);
     if (!plan.length) return;
     const copies = plan.reduce((a, p) => a + p.q, 0);
     const total = plan.reduce((a, p) => a + p.q * p.price, 0);
     const ok = await pvAsk({ k: 'Álbum', title: `¿Vender ${copies} copia${copies !== 1 ? 's' : ''}?`,
-        text: `${plan.length} carta${plan.length !== 1 ? 's' : ''} distinta${plan.length !== 1 ? 's' : ''}${sellKeepOne ? ', quedándote con 1 copia de cada' : ''}, por $${total.toFixed(2)} en total.`,
+        text: `${plan.length} carta${plan.length !== 1 ? 's' : ''} distinta${plan.length !== 1 ? 's' : ''}${sellKeepOne ? ', quedándote con 1 copia de cada' : ''}, por $${total.toFixed(2)} en total (el mayorista paga el ${Math.round(WS_PCT * 100)} % del mercado).`,
         ok: `Vender por $${total.toFixed(2)}`, cancel: 'No' });
     if (!ok) return;
     let got = 0;
@@ -5006,7 +5012,7 @@ function openGlobalDupes() {
     const pick = () => all.filter(x => x.price < cap);
     form.innerHTML = `
         <div class="ship-head"><span>VENTA DE REPETIDAS</span><i>ÁLBUM</i></div>
-        <p class="gd-note">De todas tus colecciones. Te quedas siempre con 1 copia de cada carta y las bloqueadas no se venden.</p>
+        <p class="gd-note">De todas tus colecciones, al mayorista (paga el ${Math.round(WS_PCT * 100)} % del mercado). El tope se mira por el precio de mercado de cada carta. Te quedas siempre con 1 copia de cada carta y las bloqueadas no se venden.</p>
         <label class="gd-cap"><span>Solo las que valgan menos de</span><b>$</b><input type="number" min="0.25" step="0.5" value="${cap}" inputmode="decimal"></label>
         <div class="ship-block gd-sum"></div>
         <div class="gd-top"></div>
@@ -5015,9 +5021,9 @@ function openGlobalDupes() {
     document.body.appendChild(ov);
     const upd = () => {
         const L = pick();
-        const n = L.reduce((a, x) => a + x.n, 0), v = L.reduce((a, x) => a + x.n * x.price, 0);
+        const n = L.reduce((a, x) => a + x.n, 0), v = L.reduce((a, x) => a + x.n * ws(x.price), 0);
         const bySet = {};
-        L.forEach(x => { const b = bySet[x.set] = bySet[x.set] || { n: 0, v: 0 }; b.n += x.n; b.v += x.n * x.price; });
+        L.forEach(x => { const b = bySet[x.set] = bySet[x.set] || { n: 0, v: 0 }; b.n += x.n; b.v += x.n * ws(x.price); });
         const top = Object.entries(bySet).sort((a, b) => b[1].v - a[1].v).slice(0, 5);
         form.querySelector('.gd-sum').innerHTML = `<div class="ship-row"><span>Copias a vender</span><b>${n}</b></div><div class="ship-row"><span>Cartas distintas</span><b>${L.length}</b></div><div class="ship-row big"><span>Recibes</span><b>${money2(v)}</b></div>`;
         form.querySelector('.gd-top').innerHTML = top.length ? `<span class="gd-top-k">Lo que más aporta</span>` + top.map(([id, b]) => `<div class="ship-row"><span>${escapeHtml(names[id] || setName(id) || id)} · ${b.n}</span><b>${money2(b.v)}</b></div>`).join('') : '<p class="gd-note">No tienes repetidas por debajo de ese precio.</p>';
@@ -5035,7 +5041,7 @@ function openGlobalDupes() {
         let n = 0, v = 0;
         L.forEach(x => {
             const q = Math.min(x.n, freeCopies(x.id) - (lockedCopies(x.id) ? 0 : 1));   // siempre queda 1
-            if (q > 0 && sellCard(x.id, x.price, q)) { n += q; v += q * x.price; }
+            if (q > 0 && sellCard(x.id, ws(x.price), q)) { n += q; v += q * ws(x.price); }
         });
         close();
         refreshUI();
@@ -9928,6 +9934,8 @@ function vitPutFrom(kind, ref, after) {
     showToast(`🏷️ En la vitrina por ${money2(it.price)} (+5 %) · cambia el precio desde la vitrina de la tienda`, 'gold', 4000);
     try { after?.(); } catch (_) {}
     try { refreshUI(); } catch (_) {}
+    // El álbum (o la Cámara) deja de contar lo que se ha ido a la vitrina
+    try { if (albumScreen.style.display !== 'none') renderAlbum(); } catch (_) {}
 }
 // ── La vitrina abierta ──
 function vitItemHtml(it, big = false) {
