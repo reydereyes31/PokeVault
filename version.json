@@ -1,7 +1,10 @@
 {
-  "version": "1.90.1",
+  "version": "1.91.0",
   "date": "2026-12-17",
   "notes": [
-    "El teléfono ya solo abre el proveedor de cartas sueltas: se quita la pestaña «Sobres y cajas» de ahí. El catálogo de sobres y cajas se abre solo desde el tapete («↻ cambiar de sobre», el sobre o «Caja»), sin pestañas"
+    "Fama equilibrada y más dura: decir que no tiene consecuencias. En el mostrador, «no me interesa» quita 3 de fama y «no la tengo» (o la tienes bloqueada) quita 2; si se va tras tres «no», 5; si se va ofendido por una oferta ridícula, 8. Un cliente que se cansa de esperar en la puerta quita 5; un encargo menor caducado, 4; un especial caducado, 1; y rechazar un encargo del corcho, 2. Los botones te dicen lo que cuesta antes de pulsarlos",
+    "Cuanto más famosa es tu tienda, más duelen los fallos: los castigos se multiplican desde ×1 en el nivel 1 hasta ×2 en el nivel máximo",
+    "Subir de nivel cuesta más: los niveles ahora piden 60, 180, 400, 750, 1.250 y 2.000 de fama (antes 40, 120, 250, 450, 700 y 1.000). Si ya tenías bastante fama puede que tu nivel baje un poco al actualizar: no pierdes nada de lo que tienes en la vitrina",
+    "Preparando las llamadas entrantes: nuevo archivo js/especiales.js con 5 clientes especiales de ejemplo (nombre, oficio, saludo, qué ofrecen, fama mínima, lo honrados que son…) y la carpeta assets/clients/especiales/ para sus fotos (cada foto se llama como el id del cliente). Todavía no llaman: llegan en la 1.92"
   ]
 }

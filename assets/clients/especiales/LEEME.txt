@@ -1,0 +1,14 @@
+FOTOS DE LOS CLIENTES ESPECIALES
+================================
+Pon aquí la foto de cada cliente especial con el mismo nombre que su "id"
+en js/especiales.js, en .png o .webp:
+
+  ernesto.png
+  pura.png
+  toni.png
+  pons.png
+  la-marquesa.png
+
+- Minúsculas, sin espacios, tildes ni ñ (usa guiones).
+- Cuadradas (unos 512 x 512), busto o medio cuerpo, mismo estilo que las de assets/clients/.
+- Si falta alguna, el juego pone un retrato provisional.

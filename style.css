@@ -7296,3 +7296,5 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 .cat-ov:not(:has(.cat-booktabs)) { padding-top: 26px; }
 .cat-ov:not(:has(.cat-booktabs)) .cat-book { height: min(700px, calc(100vh - 52px)); }
 @media (max-width: 760px) { .cat-ov:not(:has(.cat-booktabs)) { padding-top: 10px; } .cat-ov:not(:has(.cat-booktabs)) .cat-book { height: calc(100vh - 20px); } }
+/* 1.91 · lo que cuesta decir que no */
+.at-pen { margin-left: 4px; font: 700 13px var(--f-mano); color: #B3322A; }

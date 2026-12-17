@@ -52,7 +52,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.90.1';
+var APP_VERSION = '1.91.0';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -8921,7 +8921,16 @@ document.getElementById('settings-btn')?.addEventListener('click', openSettings)
 //  Sprites: assets/clients/cliente-01.png, cliente-02.png… (si no hay, monigote pixel art)
 // ═══════════════════════════════════════════════════════════════════
 var CL_KEY = 'pokesim_clients';
-var CL_FAME = [0, 40, 120, 250, 450, 700, 1000];
+var CL_FAME = [0, 60, 180, 400, 750, 1250, 2000];   // 1.91: más caro llegar arriba
+// ── Fama equilibrada (1.91) ──
+// Lo que quita fama (en el nivel 1). Cuanto más famosa es tu tienda, más duelen los fallos:
+// los castigos se multiplican ×1 en el nivel 1 hasta ×2 en el nivel máximo.
+var FAME_PEN = { rechazar: -3, noLaTengo: -2, seVa: -5, ofendido: -8, espera: -5, encargoMenor: -4, encargoEspecial: -1, rechazarEncargo: -2 };
+function famePen(key) {
+    const base = FAME_PEN[key] || 0;
+    let lvl = 1; try { lvl = clLevel(clLoad().xp || 0); } catch (_) {}
+    return Math.round(base * (1 + (lvl - 1) / Math.max(1, CL_FAME.length - 1)));
+}
 var CL_HAGGLE = { facil: 0.75, normal: 0.5, duro: 0.3 };      // probabilidad de que acepte el regateo
 var CL_STEP = { facil: 0.15, normal: 0.12, duro: 0.10 };       // cuánto mueve el precio si acepta
 // Precio de partida según el carácter: el que vende pide mercado o más; el que compra ofrece algo menos
@@ -9155,7 +9164,7 @@ function clTick(silent = false) {
     const before = st.list.length;
     st.list = st.list.filter(c => {
         if (c.expiresAt > now) return true;
-        st.lost++; const b0 = st.xp || 0; st.xp = Math.max(0, b0 - 4);
+        st.lost++; const b0 = st.xp || 0; st.xp = Math.max(0, b0 + famePen('espera'));
         try { if (!silent || homeVisible()) fameFx(st.xp - b0, b0, st.xp, homeVisible() ? '#home-screen .hm-door' : null); } catch (_) {}
         return false;
     });
@@ -9708,8 +9717,8 @@ function shopNewDay(day, why) {
     sh.orders = sh.orders.filter(o => o.due >= day);
     expired.forEach(o => sh.log.push({ t: 'expired', day, name: o.name, client: o.client }));
     // Solo resta fama el encargo menor que caduca; el especial solo es una oportunidad perdida
-    const lost = expired.filter(o => !o.special).length;
-    if (lost) shopXp(-3 * lost, '#home-screen .hm-cork');
+    const lost = expired.filter(o => !o.special).length, lostSp = expired.length - lost;
+    if (lost || lostSp) shopXp(famePen('encargoMenor') * lost + famePen('encargoEspecial') * lostSp, '#home-screen .hm-cork');
     const lvl = shopLevel(), max = Math.min(6, 2 + Math.floor(lvl / 2));
     let fresh = 0;
     for (let k = 0; k < 2 && sh.orders.length < max; k++) {
@@ -10026,12 +10035,12 @@ function openOrder(id) {
             if (isSet && (o.type === 'anyraw' || (o.mode || 'raw') !== 'vg') && o.type !== 'anyvg') return `<div class="or-sup"><button type="button" class="or-sup-b" data-sup="find">📞 buscar una en el proveedor</button></div>`;
             return '';
         })()}
-        <div class="vt-acts"><button type="button" class="or-no">no me interesa</button><button type="button" class="or-close">cerrar</button><button type="button" class="or-give" ${can ? '' : 'disabled'}>Entregar · ${isSet && !can ? '—' : shopOrderPayTxt(o, can)}</button></div>
+        <div class="vt-acts"><button type="button" class="or-no">no me interesa <small class="at-pen">−${Math.abs(famePen('rechazarEncargo'))} fama</small></button><button type="button" class="or-close">cerrar</button><button type="button" class="or-give" ${can ? '' : 'disabled'}>Entregar · ${isSet && !can ? '—' : shopOrderPayTxt(o, can)}</button></div>
       </div>`;
     const close = () => { ov.remove(); if (homeVisible()) renderHome(); };
     ov.querySelector('.or-close').onclick = close;
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
-    ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); saveInventoryData(d2); close(); };
+    ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); s2.log.push({ t: 'expired', day, name: o.name, client: o.client, rejected: true }); saveInventoryData(d2); close(); shopXp(famePen('rechazarEncargo'), '#home-screen .hm-cork'); };
     ov.querySelector('[data-sup="card"]')?.addEventListener('click', () => { const c = shopIdx().get(o.cardId); if (c && supOrder(c, o.id)) { ov.remove(); openOrder(id); } });
     ov.querySelector('[data-sup="find"]')?.addEventListener('click', () => { ov.remove(); openCatalog(null, 'sueltas'); });
     ov.querySelector('.or-give').onclick = () => { const paid = shopFill(o); if (paid) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(paid)} · +reputación`, 'gold', 4000); } close(); };
@@ -10048,7 +10057,7 @@ function openLedger() {
         : e.t === 'order' ? `<div class="lg2-l"><span>Encargo de ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-pos">+${money2(e.price)}</b></div>`
         : e.t === 'supbuy' ? `<div class="lg2-l"><span>📞 Pedido al proveedor · ${escapeHtml(e.name)}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
         : e.t === 'parcel' ? `<div class="lg2-l"><span>📦 Llegó del proveedor · ${escapeHtml(e.name)}</span><b></b></div>`
-        : `<div class="lg2-l is-x"><span>✕ caducó el encargo de ${escapeHtml(e.client || '')} (${escapeHtml(e.name)})</span><b></b></div>`;
+        : `<div class="lg2-l is-x"><span>✕ ${e.rejected ? 'rechazaste' : 'caducó'} el encargo de ${escapeHtml(e.client || '')} (${escapeHtml(e.name)})</span><b></b></div>`;
     const tot = k => (byDay.get(k) || []).reduce((a, e) => a + (e.price && e.t !== 'expired' ? e.price : 0), 0);
     const ov = document.createElement('div');
     ov.className = 'vt-ov lg2-ov';
@@ -10082,7 +10091,7 @@ function shopMorning() {
     const m = sh.morning;
     if (!m || m.seen) return;
     const evs = sh.log.slice(m.from);
-    const sales = evs.filter(e => e.t === 'sale'), orders = evs.filter(e => e.t === 'order'), exp = evs.filter(e => e.t === 'expired'), parc = evs.filter(e => e.t === 'parcel');
+    const sales = evs.filter(e => e.t === 'sale'), orders = evs.filter(e => e.t === 'order'), exp = evs.filter(e => e.t === 'expired' && !e.rejected), parc = evs.filter(e => e.t === 'parcel');
     m.seen = true; sh.lastShown = sh.log.length;
     const fxNow = clLoad().xp || 0, fxDelta = sh.fameAt != null ? fxNow - sh.fameAt : 0; sh.fameAt = fxNow;
     saveInventoryData(d);
@@ -11823,7 +11832,7 @@ function renderVentanilla(st) {
     $('.cl-back').onclick = () => { clView = { mode: 'tablon', id: null }; renderClients(); };
     $('.tr-deal-img').onclick = () => openZoom(c.card, c.market, false);
     clientsScreen.querySelectorAll('.cl-q').forEach(b => b.onclick = () => { clView = { mode: 'ventanilla', id: b.dataset.id, flash: null }; renderClients(); });
-    $('.cl-no').onclick = () => clFinish(c.id, { xp: 0, text: isBuy && q <= 0 ? 'Vaya… pues lo buscaré en otro sitio.' : !isBuy && wallet < price ? 'Vaya… otra vez será, entonces.' : '¡Otra vez será!', mood: 'meh' });
+    $('.cl-no').onclick = () => clFinish(c.id, { xp: famePen(isBuy && qFree <= 0 ? 'noLaTengo' : 'rechazar'), text: isBuy && q <= 0 ? 'Vaya… pues lo buscaré en otro sitio.' : !isBuy && wallet < price ? 'Vaya… otra vez será, entonces.' : '¡Otra vez será!', mood: 'meh' });
     $('.cl-do').onclick = () => clDeal(c.id);
     $('.cl-haggle').onclick = () => clHaggle(c.id);
 }
@@ -11933,8 +11942,8 @@ function renderAttend() {
         <div class="at-acts">
           <button type="button" class="at-offer" ${canOffer ? '' : 'disabled'}>${checking ? 'consultando precio…' : left <= 0 ? 'sin intentos' : `${isBuy ? 'Pedir' : 'Ofrecer'} ${money2(offer)}`}</button>
           <button type="button" class="at-take" ${canTheirs ? '' : 'disabled'}>${isBuy ? `vender por sus ${money2(theirs)}` : wallet >= theirs ? `aceptar sus ${money2(theirs)}` : 'no te llega la caja'}</button>
-          <button type="button" class="at-no">${noTxt}</button>
-          <p class="at-help">${isBuy ? 'Si aceptas, la carta sale de tu álbum.' : 'Si cerráis trato, la carta va a tu álbum.'} Cada oferta rechazada gasta paciencia; al tercer «no» se va enfadado.</p>
+          <button type="button" class="at-no">${noTxt} <small class="at-pen">−${Math.abs(famePen(isBuy && free <= 0 ? 'noLaTengo' : 'rechazar'))} fama</small></button>
+          <p class="at-help">${isBuy ? 'Si aceptas, la carta sale de tu álbum.' : 'Si cerráis trato, la carta va a tu álbum.'} Cada oferta rechazada gasta paciencia; al tercer «no» se va enfadado (−${Math.abs(famePen('seVa'))} fama) y si le ofendes, peor (−${Math.abs(famePen('ofendido'))}).</p>
         </div>
       </div></div>`;
     const $ = sel => ov.querySelector(sel);
@@ -11947,7 +11956,7 @@ function renderAttend() {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('.at-offer').click(); });
     $('.at-offer').onclick = () => atTry(c.id, atState.offer);
     $('.at-take').onclick = () => atClose(c.id, theirs, false);
-    $('.at-no').onclick = () => clFinish(c.id, { xp: 0, text: isBuy && free <= 0 ? fr('no_la_tienes') : fr('despedida'), mood: 'meh' });
+    $('.at-no').onclick = () => clFinish(c.id, { xp: famePen(isBuy && free <= 0 ? 'noLaTengo' : 'rechazar'), text: isBuy && free <= 0 ? fr('no_la_tienes') : fr('despedida'), mood: 'meh' });
     ov.querySelectorAll('.at-q').forEach(b => b.onclick = () => { atState.id = b.dataset.id; atState.offer = null; renderAttend(); });
     ov.querySelector('button.cl-renew')?.addEventListener('click', async () => { await clRenew(); renderAttend(); });
 }
@@ -11985,7 +11994,7 @@ function atTry(id, offer) {
     if (c.tries >= 3 || gap > 0.6) {
         clSave(st);
         try { achEvent('angry'); } catch (_) {}
-        clFinish(id, { xp: -3, text: gap > 0.6 ? `${fr('ofendido', { oferta: money2(offer), precio: money2(theirs), carta: c.card.name })} ${fr('se_va')}` : fr('se_va'), mood: 'angry', lost: true });
+        clFinish(id, { xp: famePen(gap > 0.6 ? 'ofendido' : 'seVa'), text: gap > 0.6 ? `${fr('ofendido', { oferta: money2(offer), precio: money2(theirs), carta: c.card.name })} ${fr('se_va')}` : fr('se_va'), mood: 'angry', lost: true });
         return;
     }
     // Contraoferta: se acerca un poco a tu número (menos si le has ofendido) y pierde paciencia
@@ -12064,7 +12073,7 @@ function clHaggle(id) {
     } else {
         clSave(st);
         try { achEvent('angry'); } catch (_) {}
-        clFinish(id, { xp: -3, text: clPick(['¡Pues me voy a otra tienda!', '¿Tú estás de broma? Adiós.', 'Así no hay manera…']), mood: 'angry', lost: true });
+        clFinish(id, { xp: famePen('seVa'), text: clPick(['¡Pues me voy a otra tienda!', '¿Tú estás de broma? Adiós.', 'Así no hay manera…']), mood: 'angry', lost: true });
     }
 }
 // El cliente se va (con su frase) y se pasa al siguiente o al tablón
