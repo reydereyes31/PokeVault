@@ -1,7 +1,10 @@
 {
-  "version": "1.84",
+  "version": "1.85",
   "date": "2026-12-17",
   "notes": [
+    "2.0 · fase 5 (remates): el libro de cuentas se abre. Toca el libro del mostrador y verás lo que tienes en caja, cuántas cosas hay en la vitrina, los encargos y la fama, y en la página de al lado, día a día, todo lo que ha vendido la vitrina y los encargos cumplidos o caducados",
+    "Logros en la pared: junto al cartel de la tienda cuelgan enmarcados como diplomas tus dos últimos logros (al tocarlos se abre el Libro de logros). El cuadro de Logros del mostrador te dice cuántos llevas",
+    "Móvil: las barras flotantes que dejaban hueco para la antigua barra de abajo (albarán del álbum, Trastienda…) vuelven a pegarse al borde de la pantalla",
     "2.0 · fase 4: la tienda está viva. La vitrina vende sola: toca la vitrina y pon a la venta cartas o slabs de tu colección (lo protegido no sale). Lo que expones sale del álbum mientras está en la vitrina; si lo retiras, vuelve",
     "Cada cosa lleva su etiqueta de precio y tú decides: −10 %, mercado, +5 %, +10 %, +20 % o +30 %. Debajo, a mano, te dice cuánto tardará: a precio de mercado se vende en menos de un día, con +5–10 % ganas más pero tarda un par de días, y a +30 % casi nadie lo compra",
     "Mientras juegas, la vitrina vende hora a hora (te avisa con una campanilla). Si te vas, al volver cuenta como una noche con tope: da igual que vuelvas a las 2 horas o a la semana. «Cerrar y pasar al día» solo cuenta lo que quedaba de jornada; la noche no vende si la saltas",

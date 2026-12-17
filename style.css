@@ -6919,3 +6919,38 @@ body.pv-slim .economy-info { margin-left: auto; }
 .vt-ov .or-give, .vt-ov .mn-go { color: #FBF4E2 !important; }
 .vt-ov .vt-take { color: var(--pv-red) !important; }
 .vt-ov .vt-free { color: rgba(255,240,200,.85) !important; }
+
+/* ══════════ 2.0 · Fase 5 · Remates ══════════ */
+.hm-top { display: flex; align-items: center; justify-content: center; gap: 28px; margin-bottom: 18px; }
+.hm-top .hm-sign { margin: 0; }
+.hm-diploma { padding: 6px; border: 0; background: linear-gradient(135deg, #8a6420, #E8C766 40%, #7a5418); box-shadow: 0 6px 10px rgba(0,0,0,.4); transform: rotate(var(--r)); cursor: pointer; }
+.hm-diploma span { display: block; width: 116px; padding: 6px 8px; background: var(--tx-papel); font: 400 14px/1.1 var(--f-libro); color: var(--pv-ink); text-align: center; text-transform: none; letter-spacing: 0; }
+.hm-diploma small { display: block; font: 400 9px var(--f-maquina); letter-spacing: 2px; color: #6b5534; margin-bottom: 2px; }
+.hm-diploma:hover { transform: rotate(0) translateY(-2px); }
+.hm-frame span small { display: block; font: 400 10px var(--f-maquina); color: #6b5534; }
+/* Libro de cuentas abierto */
+.lg2-book { position: relative; display: grid; grid-template-columns: 1fr 1.3fr; width: min(900px, 96vw); max-height: 86vh; padding: 14px; background: var(--tx-cuero); border-radius: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.55); }
+.lg2-page { padding: 22px 22px 18px 30px; background: repeating-linear-gradient(180deg, transparent 0 27px, rgba(80,120,170,.28) 27px 28px), linear-gradient(90deg, transparent 22px, rgba(200,70,70,.35) 22px 23px, transparent 23px), var(--tx-papel); overflow-y: auto; color: var(--pv-ink); }
+.lg2-page:first-child { border-radius: 6px 0 0 6px; box-shadow: inset -16px 0 22px -12px rgba(0,0,0,.35); }
+.lg2-right { border-radius: 0 6px 6px 0; box-shadow: inset 16px 0 22px -12px rgba(0,0,0,.35); }
+.lg2-sub { font: 700 16px var(--f-mano); color: #7a6648; }
+.lg2-cash { margin-top: 14px; }
+.lg2-cash small { display: block; font: 400 12px var(--f-maquina); letter-spacing: 2px; color: #6b5534; }
+.lg2-cash b { font: 700 46px/1 var(--f-mano); color: var(--pv-blue); }
+.lg2-stats { display: flex; flex-direction: column; margin-top: 12px; font: 700 18px/28px var(--f-mano); }
+.lg2-session { margin-top: 8px; padding: 6px 12px; border: 0; background: var(--tx-carton); font: 700 16px var(--f-mano); box-shadow: 0 3px 6px rgba(0,0,0,.3); }
+.lg2-day { display: flex; justify-content: space-between; margin-top: 10px; padding-bottom: 2px; border-bottom: 2px solid var(--pv-ink); font: 400 13px var(--f-maquina); letter-spacing: 1px; }
+.lg2-day b { color: #2E7D4F; font-weight: 400; }
+.lg2-l { display: flex; justify-content: space-between; gap: 10px; font: 700 17px/28px var(--f-mano); }
+.lg2-l span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lg2-l b.is-pos { color: #2E7D4F; }
+.lg2-l.is-x { color: #9a8a70; text-decoration: line-through; }
+.lg2-book > .vt-close { right: -6px; top: -14px; }
+@media (max-width: 760px) {
+  .hm-diploma { display: none; }
+  .lg2-book { grid-template-columns: 1fr; overflow-y: auto; }
+  .lg2-page { border-radius: 6px !important; }
+  /* Sin la barra de abajo, las barras flotantes bajan a su sitio */
+  body.pv-slim .tr-deal-wrap, body.pv-slim .cs-cajabar, body.pv-slim .hl-foot, body.pv-slim .rl-dock, body.pv-slim .sl-ctrl { bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important; }
+  body.pv-slim .alb-selbar { bottom: 12px !important; }
+}

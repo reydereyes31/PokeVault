@@ -10,7 +10,7 @@ import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, getCachedE
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
 import { updateWallet, addCardToInventory as invAddCard, getInventoryData, sellCard as invSellCard, saveInventoryData, gradeCard } from './inventory.js';
-import { initLogros, achEvent, achPack, achCheck, openLogros } from './logros.js';
+import { initLogros, achEvent, achPack, achCheck, openLogros, recentLogros, logrosGot, LOGROS_TOTAL } from './logros.js';
 setGodPriceFn(c => getBestPrice(c));   // 1.72.2 · el God Pack son las cartas más caras de la colección
 // Todo lo que entra y sale del álbum pasa por aquí para que cuente en el Libro de logros
 function addCardToInventory(cardId, price) {
@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.84';
+var APP_VERSION = '1.85';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -9027,7 +9027,10 @@ function renderHome() {
     const pins = ['#C0392B', '#2A5DA8', '#3AA65E', '#C79A2E'];
     el.innerHTML = `
     <div class="hm">
-      <div class="hm-sign"><b>POKEVAULT</b><small>la tienda de cartas · día ${s.day}</small></div>
+      <div class="hm-top">
+        ${(() => { let r = []; try { r = recentLogros(2); } catch (_) {} return r.map((x, i) => `<button type="button" class="hm-diploma" style="--r:${i ? 3 : -3}deg" title="${escapeHtml(x.desc || '')}"><span><small>DIPLOMA</small>${escapeHtml(x.name)}</span></button>`).join(''); })()}
+        <div class="hm-sign"><b>POKEVAULT</b><small>la tienda de cartas · día ${s.day}</small></div>
+      </div>
       <div class="hm-wall">
         <section class="hm-cork" aria-label="Clientes y encargos">
           <h3>Encargos <small>${'★'.repeat(lvl)}${'☆'.repeat(Math.max(0, 7 - lvl))}</small></h3>
@@ -9079,7 +9082,7 @@ function renderHome() {
         </div>
         <button type="button" class="hm-book"><span class="hm-k">Mi colección</span><small>${owned.toLocaleString('es-ES')} cartas · ${sets} colecciones</small></button>
         <button type="button" class="hm-vg"><span class="hm-k">VaultGrade</span><small>${nSlabs} slabs · gradear</small><i></i></button>
-        <button type="button" class="hm-frame"><span>Logros</span></button>
+        <button type="button" class="hm-frame"><span>Logros<small>${(() => { try { return `${logrosGot()} de ${LOGROS_TOTAL}`; } catch (_) { return ''; } })()}</small></span></button>
       </div>
     </div>`;
     updateHomeClock();
@@ -9097,8 +9100,9 @@ function renderHome() {
     el.querySelector('.hm-book').onclick = () => { activeAlbum = 'normal'; viewAlbumBtn.click(); };
     el.querySelector('.hm-vg').onclick = () => { activeAlbum = 'psa'; viewAlbumBtn.click(); };
     el.querySelector('.hm-frame').onclick = () => openLogros();
+    el.querySelectorAll('.hm-diploma').forEach(b => b.onclick = () => openLogros());
     el.querySelector('.hm-backdoor').onclick = () => showAlley('alley');
-    el.querySelector('.hm-ledger').onclick = () => document.getElementById('settings-btn')?.click();
+    el.querySelector('.hm-ledger').onclick = () => openLedger();
     el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => showStore(null));
     el.querySelectorAll('.hm-open [data-n]').forEach(b => b.onclick = () => doOpenPacks(+b.dataset.n));
     el.querySelector('.hm-open [data-box]')?.addEventListener('click', () => showStore(setSelector.value));
@@ -9359,6 +9363,43 @@ function openOrder(id) {
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); saveInventoryData(d2); close(); };
     ov.querySelector('.or-give').onclick = () => { if (shopFill(o)) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(o.reward)} · +reputación`, 'gold', 4000); } close(); };
+    document.body.appendChild(ov);
+}
+// ── El libro de cuentas por dentro ──
+function openLedger() {
+    const d = getInventoryData(), sh = shopData(d);
+    const day = (d.shopclock || {}).day || 1;
+    const log = [...sh.log].reverse();
+    const byDay = new Map();
+    log.forEach(e => { const k = e.day || day; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });
+    const line = e => e.t === 'sale' ? `<div class="lg2-l"><span>Vitrina · ${escapeHtml(e.name)}${e.grade ? ` VG ${e.grade}` : ''}</span><b class="is-pos">+${money2(e.price)}</b></div>`
+        : e.t === 'order' ? `<div class="lg2-l"><span>Encargo de ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-pos">+${money2(e.price)}</b></div>`
+        : `<div class="lg2-l is-x"><span>✕ caducó el encargo de ${escapeHtml(e.client || '')} (${escapeHtml(e.name)})</span><b></b></div>`;
+    const tot = k => (byDay.get(k) || []).reduce((a, e) => a + (e.price && e.t !== 'expired' ? e.price : 0), 0);
+    const ov = document.createElement('div');
+    ov.className = 'vt-ov lg2-ov';
+    ov.innerHTML = `<div class="lg2-book">
+        <div class="lg2-page">
+          <div class="vt-k">Libro de cuentas</div>
+          <div class="lg2-sub">día ${day} · ${(() => { const s2 = scGet(); return scHHMM(s2.min); })()}</div>
+          <div class="lg2-cash"><small>EN CAJA</small><b>${money2(d.wallet || 0)}</b></div>
+          <div class="lg2-stats">
+            <span>Vitrina: <b>${sh.vit.length}</b> expuestas</span>
+            <span>Encargos: <b>${sh.orders.length}</b> en el corcho</span>
+            <span>Fama: <b>${'★'.repeat(shopLevel())}</b></span>
+          </div>
+          <p class="vt-help">Aquí se apunta lo que vende la vitrina y los encargos cumplidos. Lo de los sobres sigue en Ajustes › «Balance de la sesión».</p>
+          <button type="button" class="lg2-session">ver el balance de sobres</button>
+        </div>
+        <div class="lg2-page lg2-right">
+          ${byDay.size ? [...byDay.keys()].slice(0, 7).map(k => `<div class="lg2-day"><span>Día ${k}</span><b>${tot(k) ? '+' + money2(tot(k)) : ''}</b></div>${byDay.get(k).map(line).join('')}`).join('') : '<p class="vt-help">Aún no hay nada apuntado. Pon cosas en la vitrina o cumple un encargo.</p>'}
+        </div>
+        <button type="button" class="vt-close">✕ cerrar</button>
+      </div>`;
+    const close = () => ov.remove();
+    ov.querySelector('.vt-close').onclick = close;
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    ov.querySelector('.lg2-session').onclick = () => { close(); document.getElementById('settings-btn')?.click(); };
     document.body.appendChild(ov);
 }
 // ── Buenos días: lo que pasó mientras no estabas ──

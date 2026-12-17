@@ -132,6 +132,12 @@ const A = [
 ];
 const BY_ID = Object.fromEntries(A.map(a => [a.id, a]));
 export const LOGROS_TOTAL = A.length;
+// 2.0 · para colgar en la pared de la tienda los últimos logros como diplomas
+export function recentLogros(n = 2) {
+    if (!st?.got) return [];
+    return Object.entries(st.got).map(([id, g]) => ({ id, name: BY_ID[id]?.name, desc: BY_ID[id]?.desc, t: g?.t || 0 })).filter(x => x.name).sort((a, b) => b.t - a.t).slice(0, n);
+}
+export const logrosGot = () => Object.keys(st?.got || {}).filter(id => BY_ID[id]).length;
 
 // ── Estado ───────────────────────────────────────────────────────────
 const blankStats = () => ({
