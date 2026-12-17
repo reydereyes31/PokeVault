@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.91.1';
+var APP_VERSION = '1.91.2';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -3619,6 +3619,57 @@ function showMultiGradeResults(results) {
     };
 }
 
+// ══════════ 1.91.2 · La casa de subastas ══════════
+// Entregas el slab hoy; la puja se celebra esa noche y el resultado sale en el ticket de la mañana.
+// La casa se queda una comisión del 12 %. Puede salir por debajo, normal o con guerra de pujas (~×2).
+var AUC_FEE = 0.12;
+function aucPct(x) { return `${Math.round(x * 100)} %`; }
+function aucRoll(value) {
+    const roll = Math.random();
+    if (roll < 0.05) return { bid: value * (1.8 + Math.random() * 0.4), outcome: 'jackpot' };
+    if (roll < 0.30) return { bid: value * (0.7 + Math.random() * 0.2), outcome: 'bajo' };
+    return { bid: value * (0.9 + Math.random() * 0.3), outcome: 'normal' };
+}
+// Lo que cobras de verdad (después de la comisión)
+function aucNet(v) { return v * (1 - AUC_FEE); }
+// Entrega a la casa: los slabs salen de la Cámara y se subastan esta noche
+function aucConsign(indexes) {
+    const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1;
+    sh.auct = sh.auct || [];
+    const idxs = [...new Set(indexes)].filter(i => d.psa_cards?.[i] && !d.psa_cards[i].locked).sort((a, b) => b - a);
+    if (!idxs.length) return 0;
+    let n = 0;
+    idxs.forEach(i => {
+        const sl = d.psa_cards[i];
+        let value = (sl.basePrice || 0) * slabMult(sl);
+        try { const c = slabCardIndex().get(sl.cardId); const p = c && getBestPrice(c); if (p > 0) value = p * slabMult(sl); } catch (_) {}
+        sh.auct.push({ id: shopUid(), slab: sl, value, day });
+        sh.log.push({ t: 'auctin', day, name: `${sl.cardDetails?.name || sl.cardId} · VG ${sl.grade}`, value });
+        d.psa_cards.splice(i, 1);
+        n++;
+    });
+    saveInventoryData(d);
+    try { refreshUI(); } catch (_) {}
+    return n;
+}
+// Por la noche: se celebran las subastas pendientes
+function aucResolve(sh, d, day) {
+    const due = (sh.auct || []).filter(a => a.day < day);
+    if (!due.length) return;
+    sh.auct = sh.auct.filter(a => a.day >= day);
+    const res = [];
+    due.forEach((a, k) => {
+        const { bid, outcome } = aucRoll(a.value);
+        const fee = Math.round(bid * AUC_FEE * 100) / 100, net = Math.round((bid - fee) * 100) / 100;
+        d.wallet = (d.wallet || 0) + net;
+        const sl = a.slab;
+        sh.log.push({ t: 'auction', day, name: `${sl.cardDetails?.name || sl.cardId} · VG ${sl.grade}`, price: net, bid, fee, outcome });
+        res.push({ name: sl.cardDetails?.name || sl.cardId, grade: sl.grade, finalBid: bid, fee, net, outcome, baseValue: a.value, img: sl.cardDetails?.images?.small || '', setName: sl.cardDetails?.setName || '', lot: k + 1 });
+        try { achEvent('auction', { amount: net, jackpot: outcome === 'jackpot' }); } catch (_) {}
+    });
+    sh.auctRes = res;
+}
+
 // Panel flotante de subasta múltiple
 function updateMultiAuctionPanel() {
     // La tira de papel de la Cámara (renderPsaModes) sustituye al panel flotante antiguo
@@ -3626,49 +3677,13 @@ function updateMultiAuctionPanel() {
 }
 
 function executeMultiAuction() {
-    const count = selectedPSAIdxs.size;
-    if (count === 0) return;
-    const order = [...selectedPSAIdxs];
-
-    const data  = getInventoryData();
-    const slabs = data.psa_cards || [];
-    const results = [];
-
-    // Ordenar índices de mayor a menor para no corromper el array al hacer splice
-    const sortedIdxs = [...selectedPSAIdxs].sort((a, b) => b - a);
-
-    sortedIdxs.forEach(idx => {
-        const slab = slabs[idx];
-        if (!slab) return;
-
-        const baseValue = slab.basePrice * slabMult(slab);
-
-        // Mismo algoritmo de precio que la subasta individual
-        const roll = Math.random();
-        let finalBid, outcome;
-        if (roll < 0.05)      { finalBid = baseValue * (1.8 + Math.random() * 0.4); outcome = 'jackpot'; }
-        else if (roll < 0.30) { finalBid = baseValue * (0.7 + Math.random() * 0.2); outcome = 'bajo'; }
-        else                  { finalBid = baseValue * (0.9 + Math.random() * 0.3); outcome = 'normal'; }
-
-        results.push({ name: slab.cardDetails.name, grade: slab.grade, finalBid, outcome, baseValue, img: slab.cardDetails?.images?.small || '', setName: slab.cardDetails?.setName || '', lot: order.indexOf(idx) + 1 });
-
-        // Cobrar y eliminar slab
-        data.wallet += finalBid;
-        data.psa_cards.splice(idx, 1);
-        try { achEvent('auction', { amount: finalBid, jackpot: outcome === 'jackpot' }); } catch (_) {}
-    });
-
-    saveInventoryData(data);
-    refreshUI();
-
-    // Limpiar selección
+    if (!selectedPSAIdxs.size) return;
+    const n = aucConsign([...selectedPSAIdxs]);
     multiSelectMode = null;
     selectedPSAIdxs.clear();
     document.getElementById('multi-auction-panel')?.remove();
     renderAlbum();
-
-    // Mostrar resumen
-    showMultiAuctionResults(results);
+    if (n) { try { sfx.play('flip'); } catch (_) {} showToast(`🔨 ${n} slab${n !== 1 ? 's' : ''} entregado${n !== 1 ? 's' : ''} a la casa de subastas. La puja es esta noche: mañana verás en el ticket cuánto cobras (la casa se queda el ${aucPct(AUC_FEE)}).`, 'gold', 6000); }
 }
 
 // Liquidación de la subasta en lote: ticket de papel con una línea por lote
@@ -3676,8 +3691,10 @@ var lotSession = Math.floor(Math.random() * 60) + 10;
 function showMultiAuctionResults(results) {
     results = [...results].sort((a, b) => a.lot - b.lot);
     const money = v => `$${(Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const total = results.reduce((s, r) => s + r.finalBid, 0);
-    const expected = results.reduce((s, r) => s + r.baseValue, 0);
+    const bids = results.reduce((s, r) => s + r.finalBid, 0);
+    const fees = results.reduce((s, r) => s + (r.fee || 0), 0);
+    const total = bids - fees;
+    const expected = results.reduce((s, r) => s + aucNet(r.baseValue), 0);
     const diff = total - expected;
     const kind = { jackpot: ['¡Guerra de pujas!', 'is-good'], bajo: ['Por debajo', 'is-bad'], normal: ['Precio normal', ''] };
     const ov = document.createElement('div');
@@ -3689,10 +3706,11 @@ function showMultiAuctionResults(results) {
         <h2 class="liq-title">Liquidación · sesión ${String(++lotSession).padStart(3, '0')}</h2>
         <span class="liq-date"></span>
         <div class="liq-rows"></div>
-        <div class="liq-line"><span>Estimación media</span><span>${money(expected)}</span></div>
-        <div class="liq-total"><b>Total a caja</b><b class="liq-sum">${money(total)}</b></div>
+        <div class="liq-line"><span>Pujas ganadoras</span><span>${money(bids)}</span></div>
+        <div class="liq-line"><span>Comisión de la casa (${aucPct(AUC_FEE)})</span><span>−${money(fees)}</span></div>
+        <div class="liq-total"><b>Cobras</b><b class="liq-sum">${money(total)}</b></div>
         <div class="liq-diff ${diff >= 0 ? 'is-good' : 'is-bad'}">${diff >= 0 ? '+' : '−'} ${money(Math.abs(diff))} ${diff >= 0 ? 'sobre lo esperado' : 'por debajo de lo esperado'}</div>
-        <button type="button" class="liq-ok">Guardar en caja</button>
+        <button type="button" class="liq-ok">Cerrar</button>
       </div>`;
     ov.querySelector('.liq-date').textContent = `${new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })} · ${results.length} lote${results.length !== 1 ? 's' : ''}`;
     const rows = ov.querySelector('.liq-rows');
@@ -3702,8 +3720,8 @@ function showMultiAuctionResults(results) {
         row.className = 'liq-row';
         row.innerHTML = `
           <div class="liq-mini ${gradeTier(r.grade)}"><i>${r.grade}</i><span style="background-image:url('${r.img}')"></span></div>
-          <div class="liq-info"><b></b><small><em class="${cls}">${lab}</em> · estimación ${money(r.baseValue * 0.9)}–${money(r.baseValue * 1.2)}</small></div>
-          <strong>${money(r.finalBid)}</strong>`;
+          <div class="liq-info"><b></b><small><em class="${cls}">${lab}</em> · puja ${money(r.finalBid)} − comisión ${money(r.fee || 0)}</small></div>
+          <strong>${money(r.finalBid - (r.fee || 0))}</strong>`;
         row.querySelector('b').textContent = `${r.name} · VG ${r.grade}`;
         rows.appendChild(row);
     });
@@ -3744,20 +3762,20 @@ async function openLotCatalog() {
       <div class="auc-catalog lot-catalog" role="dialog" aria-label="Catálogo del lote">
         <div class="lot-head"><span class="auc-house">CASA DE SUBASTAS POKEVAULT · CATÁLOGO</span><i></i><span class="auc-house">SESIÓN Nº ${String(lotSession + 1).padStart(3, '0')}</span></div>
         <h2 class="auc-title">Subasta en lote · ${order.length} losa${order.length !== 1 ? 's' : ''}</h2>
-        <p class="lot-sub">Cada losa se subasta por separado. Al empezar, verás la liquidación con lo que ha sacado cada una.</p>
+        <p class="lot-sub">Cada losa se subasta por separado <b>esta noche</b>: mañana verás en el ticket lo que ha sacado cada una. La casa se queda el ${aucPct(AUC_FEE)} de cada puja; las cifras de abajo ya son <b>lo que cobras tú</b>.</p>
         <div class="lot-rows"></div>
         <div class="lot-foot">
-          <div class="lot-est"><span>Estimación total</span><b></b></div>
+          <div class="lot-est"><span>Cobras en total (estim.)</span><b></b></div>
           <div class="lot-odds">Por losa: <b>70 %</b> precio normal · <b class="bad">25 %</b> por debajo · <b class="good">5 %</b> guerra de pujas (~x2)</div>
         </div>
-        <span class="auc-warn">Una vez empieza no se puede cancelar: las losas salen de tu Cámara.</span>
-        <div class="auc-actions"><button type="button" class="ship-cancel">Volver a elegir</button><button type="button" class="auc-start">Empezar la subasta · ${order.length} lote${order.length !== 1 ? 's' : ''}</button></div>
+        <span class="auc-warn">Al entregarlas no se puede cancelar: las losas salen de tu Cámara hasta la subasta.</span>
+        <div class="auc-actions"><button type="button" class="ship-cancel">Volver a elegir</button><button type="button" class="auc-start">Entregar a la casa · ${order.length} lote${order.length !== 1 ? 's' : ''}</button></div>
       </div>`;
     const rows = ov.querySelector('.lot-rows');
     order.forEach((idx, i) => {
         const sl = data.psa_cards[idx];
         const v = sl.basePrice * slabMult(sl);
-        lo += v * 0.9; hi += v * 1.2;
+        lo += aucNet(v * 0.9); hi += aucNet(v * 1.2);
         const row = document.createElement('div');
         row.className = 'lot-row';
         row.innerHTML = `
@@ -3765,7 +3783,7 @@ async function openLotCatalog() {
           <div class="liq-mini ${gradeTier(sl.grade)}"><i>${sl.grade}</i><span style="background-image:url('${sl.cardDetails?.images?.small || ''}')"></span></div>
           <div class="lot-name"><b></b><small></small></div>
           <div class="lot-num"><small>Salida</small><b>${money(v * 0.7)}</b></div>
-          <div class="lot-num"><small>Estimación</small><b>${money(v * 0.9)} – ${money(v * 1.2)}</b></div>`;
+          <div class="lot-num"><small>Cobras (estim.)</small><b>${money(aucNet(v * 0.9))} – ${money(aucNet(v * 1.2))}</b></div>`;
         row.querySelector('.lot-name b').textContent = `${sl.cardDetails?.name || ''} · VG ${sl.grade}`;
         row.querySelector('.lot-name small').textContent = sl.cardDetails?.setName || '';
         rows.appendChild(row);
@@ -3873,6 +3891,16 @@ function renderPsaModes(visible) {
     document.getElementById('multi-auction-toggle')?.remove();
     document.getElementById('multi-regrade-toggle')?.remove();
     const data = getInventoryData();
+    // Lo que está en la casa de subastas esperando a esta noche
+    {
+        const au = data.shop?.auct || [];
+        let ab = document.getElementById('psa-auct');
+        if (!au.length) ab?.remove();
+        else {
+            if (!ab) { ab = document.createElement('div'); ab.id = 'psa-auct'; box.insertAdjacentElement('beforebegin', ab); }
+            ab.innerHTML = `🔨 <b>En la casa de subastas: ${au.length} slab${au.length !== 1 ? 's' : ''}</b> · ${au.slice(0, 3).map(a => escapeHtml(`${a.slab.cardDetails?.name || ''} VG ${a.slab.grade}`)).join(', ')}${au.length > 3 ? '…' : ''} — la puja es esta noche; el resultado sale en el ticket de mañana.`;
+        }
+    }
     const slabs = data.psa_cards || [];
     const regradable = visible.filter(s => canRegradeSlab(s) && s.grade < 10).length;
     const mode = multiSelectMode === 'auction' || multiSelectMode === 'regrade' ? multiSelectMode : null;
@@ -7912,15 +7940,15 @@ function openAuctionCatalog(index) {
             <div class="auc-cat-main">
                 <span class="auc-house">CASA DE SUBASTAS POKEVAULT</span>
                 <h2 class="auc-title"></h2>
-                <div class="auc-prices"><div><span>Precio de salida</span><b>${money(value * 0.7)}</b></div><div><span>Estimación</span><b>${money(value * 0.9)} – ${money(value * 1.2)}</b></div></div>
+                <div class="auc-prices"><div><span>Precio de salida</span><b>${money(value * 0.7)}</b></div><div><span>Cobras (estimación, ya sin la comisión del ${aucPct(AUC_FEE)})</span><b>${money(aucNet(value * 0.9))} – ${money(aucNet(value * 1.2))}</b></div></div>
                 <div class="auc-odds">
                     <span class="auc-odds-title">CÓMO PUEDE TERMINAR</span>
-                    <div class="auc-odd"><b>70 %</b><i><u style="width:70%"></u></i><span>Precio normal (90–120 %)</span></div>
-                    <div class="auc-odd bad"><b>25 %</b><i><u style="width:25%"></u></i><span>Por debajo (70–90 %)</span></div>
-                    <div class="auc-odd good"><b>5 %</b><i><u style="width:5%"></u></i><span>Guerra de pujas (~x2)</span></div>
+                    <div class="auc-odd"><b>70 %</b><i><u style="width:70%"></u></i><span>Precio normal · cobras ${money(aucNet(value * 0.9))}–${money(aucNet(value * 1.2))}</span></div>
+                    <div class="auc-odd bad"><b>25 %</b><i><u style="width:25%"></u></i><span>Por debajo · cobras ${money(aucNet(value * 0.7))}–${money(aucNet(value * 0.9))}</span></div>
+                    <div class="auc-odd good"><b>5 %</b><i><u style="width:5%"></u></i><span>Guerra de pujas · cobras ~${money(aucNet(value * 2))}</span></div>
                 </div>
-                <span class="auc-warn">Una vez empieza la subasta no se puede cancelar: la carta sale de tu Cámara.</span>
-                <div class="auc-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="auc-start">Empezar subasta</button></div>
+                <span class="auc-warn">La subasta se celebra <b>esta noche</b>: mañana verás el resultado en el ticket. Al entregarla no se puede cancelar y sale de tu Cámara.</span>
+                <div class="auc-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="auc-start">Entregar a la casa de subastas</button></div>
             </div>
         </div>`;
     ov.querySelector('.auc-title').textContent = `${c.name || ''} · VG ${slab.grade}`;
@@ -7928,7 +7956,16 @@ function openAuctionCatalog(index) {
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
     ov.querySelector('.ship-cancel').onclick = () => ov.remove();
-    ov.querySelector('.auc-start').onclick = () => { ov.remove(); runAuction(index, lot); };
+    ov.querySelector('.auc-start').onclick = () => {
+        ov.remove();
+        if (aucConsign([index])) {
+            try { sfx.play('flip'); } catch (_) {}
+            try { closeSlabSheet(); } catch (_) {}
+            renderAlbum();
+            showToast(`🔨 ${c.name || 'Slab'} · VG ${slab.grade} entregado a la casa de subastas. La puja es esta noche: mañana verás en el ticket cuánto cobras.`, 'gold', 6000);
+        }
+    };
+    void lot;
     ov.querySelector('.auc-start').focus();
 }
 
@@ -9719,6 +9756,7 @@ function shopRun(hours, when) {
 function shopNewDay(day, why) {
     const d = getInventoryData(), sh = shopData(d);
     supArrive(sh, day);
+    aucResolve(sh, d, day);
     const expired = sh.orders.filter(o => o.due < day);
     sh.orders = sh.orders.filter(o => o.due >= day);
     expired.forEach(o => sh.log.push({ t: 'expired', day, name: o.name, client: o.client }));
@@ -10065,6 +10103,8 @@ function openLedger() {
         : e.t === 'order' ? `<div class="lg2-l"><span>Encargo de ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-pos">+${money2(e.price)}</b></div>`
         : e.t === 'supbuy' ? `<div class="lg2-l"><span>📞 Pedido al proveedor · ${escapeHtml(e.name)}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
         : e.t === 'parcel' ? `<div class="lg2-l"><span>📦 Llegó del proveedor · ${escapeHtml(e.name)}</span><b></b></div>`
+        : e.t === 'auctin' ? `<div class="lg2-l"><span>🔨 Entregado a la casa de subastas · ${escapeHtml(e.name)}</span><b></b></div>`
+        : e.t === 'auction' ? `<div class="lg2-l"><span>🔨 Subastado · ${escapeHtml(e.name)} (puja ${money2(e.bid)} − comisión ${money2(e.fee)})</span><b class="is-pos">+${money2(e.price)}</b></div>`
         : `<div class="lg2-l is-x"><span>✕ ${e.rejected ? 'rechazaste' : 'caducó'} el encargo de ${escapeHtml(e.client || '')} (${escapeHtml(e.name)})</span><b></b></div>`;
     const tot = k => (byDay.get(k) || []).reduce((a, e) => a + (e.price && e.t !== 'expired' ? e.price : 0), 0);
     const ov = document.createElement('div');
@@ -10099,11 +10139,12 @@ function shopMorning() {
     const m = sh.morning;
     if (!m || m.seen) return;
     const evs = sh.log.slice(m.from);
-    const sales = evs.filter(e => e.t === 'sale'), orders = evs.filter(e => e.t === 'order'), exp = evs.filter(e => e.t === 'expired' && !e.rejected), parc = evs.filter(e => e.t === 'parcel');
+    const sales = evs.filter(e => e.t === 'sale'), orders = evs.filter(e => e.t === 'order'), exp = evs.filter(e => e.t === 'expired' && !e.rejected), auc = evs.filter(e => e.t === 'auction'), parc = evs.filter(e => e.t === 'parcel');
     m.seen = true; sh.lastShown = sh.log.length;
     const fxNow = clLoad().xp || 0, fxDelta = sh.fameAt != null ? fxNow - sh.fameAt : 0; sh.fameAt = fxNow;
     saveInventoryData(d);
-    if (!sales.length && !exp.length && !m.fresh && !parc.length) return;
+    if (!sales.length && !exp.length && !m.fresh && !parc.length && !auc.length) return;
+    const aucRes = sh.auctRes; if (auc.length) { delete sh.auctRes; saveInventoryData(d); }
     const tot = sales.reduce((a, e) => a + e.price, 0);
     const ov = document.createElement('div');
     ov.className = 'vt-ov mn-ov';
@@ -10112,6 +10153,7 @@ function shopMorning() {
         <div class="rc-sub">buenos días · empieza el día ${m.day}</div>
         <div class="rc-sep"></div>
         ${sales.length ? `<div class="rc-l"><span>VITRINA · vendido</span></div>${sales.map(e => `<div class="rc-l"><span>${escapeHtml(e.name)}${e.grade ? ` VG ${e.grade}` : ''}</span><i></i><b>${e.price.toFixed(2).replace('.', ',')}</b></div>`).join('')}<div class="rc-sep"></div><div class="rc-net is-pos"><div class="rc-l"><span>INGRESOS</span><i></i><b>+${tot.toFixed(2).replace('.', ',')}</b></div></div>` : '<div class="rc-l"><span>La vitrina no vendió nada</span></div>'}
+        ${auc.length ? `<div class="rc-sep"></div><div class="rc-l"><span>🔨 CASA DE SUBASTAS</span></div>${auc.map(e => `<div class="rc-l"><span>${escapeHtml(e.name)}${e.outcome === 'jackpot' ? ' ¡guerra de pujas!' : e.outcome === 'bajo' ? ' (por debajo)' : ''}</span><i></i><b>${e.price.toFixed(2).replace('.', ',')}</b></div>`).join('')}<div class="rc-l"><span>&nbsp;&nbsp;(ya sin la comisión del ${aucPct(AUC_FEE)})</span></div><button type="button" class="mn-auc">ver la liquidación</button>` : ''}
         ${parc.length ? `<div class="rc-sep"></div><div class="rc-l"><span>📦 LLEGÓ DEL PROVEEDOR</span></div>${parc.map(e => `<div class="rc-l"><span>&nbsp;&nbsp;${escapeHtml(e.name)}</span></div>`).join('')}<div class="rc-l"><span>(el paquete está en el tapete)</span></div>` : ''}
         ${exp.length ? `<div class="rc-sep"></div>${exp.map(e => `<div class="rc-l"><span>✕ caducó: ${escapeHtml(e.name)} (${escapeHtml(e.client || '')})</span></div>`).join('')}` : ''}
         ${m.fresh ? `<div class="rc-new">${m.fresh} ${m.fresh === 1 ? 'encargo nuevo' : 'encargos nuevos'} en el corcho</div>` : ''}
@@ -10121,6 +10163,7 @@ function shopMorning() {
       </div>`;
     void orders;
     ov.querySelector('.mn-go').onclick = () => ov.remove();
+    ov.querySelector('.mn-auc')?.addEventListener('click', () => { if (aucRes?.length) showMultiAuctionResults(aucRes); });
     document.body.appendChild(ov);
     sfx.play('flip');
 }
