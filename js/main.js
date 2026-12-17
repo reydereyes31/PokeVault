@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.85.3';
+var APP_VERSION = '1.85.4';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -486,22 +486,54 @@ const sfx = {
 
 // ── Música de fondo ──
 // Pon tus canciones en assets/music/ con estos nombres: musica-1.mp3, musica-2.mp3, musica-3.mp3…
-// Suenan en orden y vuelven a empezar. Si no hay ninguna, no pasa nada.
+// Suenan en orden ALEATORIO (como un mazo barajado: no se repite ninguna hasta que suenan todas,
+// y al empezar no repite la última que sonó). Si no hay ninguna, no pasa nada.
 var music = {
-    el: null, n: 1, found: 0, missing: false, started: false,
+    el: null, n: 1, found: 0, missing: false, started: false, count: 0, deck: [],
     src(n) { return `assets/music/musica-${n}.mp3`; },
+    _ls(k, v) { try { if (v === undefined) return +localStorage.getItem(k) || 0; localStorage.setItem(k, String(v)); } catch (_) { return 0; } },
+    // Cuenta las pistas que hay (musica-1, musica-2… hasta que falte una)
+    async probe() {
+        let n = 0;
+        try {
+            for (let i = 1; i <= 60; i++) {
+                const r = await fetch(this.src(i), { method: 'HEAD', cache: 'no-store' });
+                if (!r.ok) break;
+                n = i;
+            }
+        } catch (_) { return -1; }
+        return n;
+    },
+    shuffle() {
+        const a = Array.from({ length: this.count }, (_, i) => i + 1);
+        for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; }
+        const last = this.n || this._ls('pv_music_last');
+        if (a.length > 1 && a[0] === last) { const k = 1 + Math.floor(Math.random() * (a.length - 1)); [a[0], a[k]] = [a[k], a[0]]; }
+        this.deck = a;
+    },
+    next() {
+        if (this.count <= 0) return this.load(this.n + 1);   // no sabemos cuántas hay: en orden
+        if (!this.deck.length) this.shuffle();
+        this.load(this.deck.shift());
+    },
     load(n) {
         this.n = n;
         if (!this.el) {
             this.el = new Audio();
             this.el.preload = 'auto';
-            this.el.addEventListener('ended', () => this.load(this.n + 1));
+            this.el.addEventListener('ended', () => this.next());
             this.el.addEventListener('error', () => {
-                // No existe esta pista: si era la 1 no hay música; si no, volvemos a la 1
+                if (this.count > 0) {
+                    // Esa pista ya no está: la quitamos de la cuenta y seguimos con otra
+                    this.deck = this.deck.filter(x => x < this.n);
+                    this.count = Math.min(this.count, this.n - 1);
+                    this._ls('pv_music_count', this.count);
+                    if (this.count > 0) return this.next();
+                }
                 if (this.n === 1) { this.missing = true; updateSoundUI(); return; }
                 this.load(1);
             });
-            this.el.addEventListener('playing', () => { this.found = Math.max(this.found, this.n); this.missing = false; updateSoundUI(); });
+            this.el.addEventListener('playing', () => { this.found = Math.max(this.found, this.n); this.missing = false; this._ls('pv_music_last', this.n); updateSoundUI(); });
         }
         this.el.src = this.src(n);
         this.el.volume = musicVol();
@@ -510,7 +542,16 @@ var music = {
     start() {
         if (this.started || musicVol() <= 0) return;
         this.started = true;
-        this.load(1);
+        this.n = 0;
+        const known = this._ls('pv_music_count');
+        if (known > 0) { this.count = known; this.next(); }
+        // Recontamos en segundo plano por si has añadido o quitado canciones
+        this.probe().then(c => {
+            if (c < 0) { if (!known) this.load(1); return; }
+            if (c === 0) { this.count = 0; this._ls('pv_music_count', 0); if (!known) { this.missing = true; updateSoundUI(); } return; }
+            if (c !== this.count) { this.count = c; this._ls('pv_music_count', c); this.deck = this.deck.filter(x => x <= c); }
+            if (!known) this.next();
+        });
     },
     apply() {
         if (!this.el) { if (musicVol() > 0 && sfx._unlocked) this.start(); return; }
@@ -2829,6 +2870,18 @@ function openZoom(card, price, canSell, opts = {}) {
         sellBtn.onclick = () => ejecutarVenta(card, currentPrice);
         sellBtn.style.marginBottom = "10px"; // Separación del botón de VaultGrade
 
+        // 2.0 · ponerla en la vitrina sin salir del álbum
+        document.getElementById('vit-put-btn')?.remove();
+        if (zFree > 0) {
+            const vb = document.createElement('button');
+            vb.id = 'vit-put-btn';
+            vb.type = 'button';
+            vb.className = 'vit-put-btn';
+            vb.innerHTML = '🏷️ Poner en la vitrina';
+            vb.onclick = e => { e.stopPropagation(); vitPutFrom('card', card.id, () => { modalOverlay.style.display = 'none'; }); };
+            sellBtn.after(vb);
+        }
+
         const refreshBtn = document.createElement('button');
         refreshBtn.id = 'refresh-price-btn';
         refreshBtn.innerHTML = '↻';
@@ -2906,6 +2959,7 @@ function openZoom(card, price, canSell, opts = {}) {
         const gb = document.getElementById('grade-psa-btn');
         if (gb) actions.appendChild(gb);
         actions.appendChild(sellBtn);
+        { const vb = document.getElementById('vit-put-btn'); if (vb) actions.appendChild(vb); }
         const lockBtn = document.createElement('button');
         lockBtn.type = 'button';
         lockBtn.className = `sheet-lock${zLocked ? ' is-on' : ''}`;
@@ -7431,6 +7485,14 @@ function openSlabSheet(index) {
         openSlabSheet(index);
     };
     ov.querySelector('.slab-regrade').after(lockB);
+    // 2.0 · ponerlo en la vitrina desde la propia ficha del slab
+    const vitB = document.createElement('button');
+    vitB.type = 'button';
+    vitB.className = 'slab-vitrina';
+    vitB.disabled = !!slab.locked;
+    vitB.textContent = slab.locked ? '🔒 Bloqueado · no va a la vitrina' : '🏷️ Poner en la vitrina';
+    vitB.onclick = () => { if (slab.locked) return; vitPutFrom('slab', slab.certNumber, () => closeSlabSheet()); };
+    ov.querySelector('.slab-auction').after(vitB);
     ov.querySelector('.slab-auction').onclick = async () => {
         if (slab.locked) return;
         closeSlabSheet();
@@ -9019,7 +9081,7 @@ function homeSlabHtml(x) {
 function renderHome() {
     const el = homeScreenEl();
     // Primer día (o si el corcho se quedó vacío porque aún no había cartas cargadas): un par de encargos para empezar
-    { const d0 = getInventoryData(), s0 = shopData(d0); if (!s0.orders.length && !s0.seeded) { const day0 = (d0.shopclock || {}).day || 1; const o1 = shopMakeOrder(day0, d0), o2 = o1 && shopMakeOrder(day0, d0); [o1, o2].forEach(o => o && s0.orders.push(o)); if (o1) { s0.seeded = true; s0.lastShown = s0.log.length; } saveInventoryData(d0); } }
+    { const d0 = getInventoryData(), s0 = shopData(d0); if (!s0.orders.length && !s0.seeded) { const day0 = (d0.shopclock || {}).day || 1; const o1 = shopMakeOrder(day0, d0, false) || shopMakeOrder(day0, d0, true), o2 = o1 && shopMakeOrder(day0, d0, true); [o1, o2].forEach(o => o && s0.orders.push(o)); if (o1) { s0.seeded = true; s0.lastShown = s0.log.length; } saveInventoryData(d0); } }
     const s = scGet();
     const d = getInventoryData();
     const st = clLoad();
@@ -9047,13 +9109,13 @@ function renderHome() {
       </div>
       <div class="hm-wall">
         <section class="hm-cork" aria-label="Clientes y encargos">
-          <h3>Encargos <small>${'★'.repeat(lvl)}${'☆'.repeat(Math.max(0, 7 - lvl))}</small></h3>
+          <h3>Encargos <small>${'★'.repeat(lvl)}${'☆'.repeat(Math.max(0, CL_FAME.length - lvl))}</small></h3>
           <div class="hm-notes">
-            ${orders.slice(0, 4).map((o, i) => { const left = o.due - s.day; const ok = !!shopCanFill(o, d); return `
+            ${orders.slice(0, 4).map((o, i) => { const left = o.due - s.day; const has = shopCanFill(o, d), ok = !!has; return `
               <button type="button" class="hm-note" data-order="${escapeHtml(o.id)}" style="--r:${tilts[i]}deg">
                 <i class="hm-pin" style="--c:${pins[i]}"></i>
                 <span class="hm-pola">${o.look ? `<img src="${escapeHtml(o.look)}" alt="">` : '<span class="hm-pola-ph">?</span>'}<small>${escapeHtml(o.client)}</small></span>
-                <span class="hm-post${o.minGrade ? ' is-blue' : ''}"><b>${escapeHtml(o.name)}${o.minGrade ? ` · VG ${o.minGrade}+` : ''}</b><span>paga ${money2(o.reward)} · ${left <= 0 ? '<u>¡hoy!</u>' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}${ok ? ' · <b class="hm-ok">✓ la tienes</b>' : ''}</span></span>
+                <span class="hm-post${o.minGrade ? ' is-blue' : ''}${o.special ? ' is-special' : ''}">${o.special ? '<em class="hm-esp">★ especial</em>' : ''}<b>${escapeHtml(o.name)}${o.type === 'set' ? ` · ${escapeHtml(o.set)}` : ''}${o.minGrade ? ` · VG ${o.minGrade}+` : ''}</b><span>paga ${shopOrderPayTxt(o, has)} · ${left <= 0 ? '<u>¡hoy!</u>' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}${ok ? ' · <b class="hm-ok">✓ la tienes</b>' : ''}</span></span>
               </button>`; }).join('') || `<div class="hm-post hm-empty"><b>No hay encargos clavados.</b><span>Cada mañana pueden llegar encargos nuevos. Cuanta más fama, más encargos.</span></div>`}
           </div>
           ${orders.length > 4 ? `<span class="hm-more">+${orders.length - 4} encargos más</span>` : ''}
@@ -9189,40 +9251,102 @@ function shopNewDay(day, why) {
     const expired = sh.orders.filter(o => o.due < day);
     sh.orders = sh.orders.filter(o => o.due >= day);
     expired.forEach(o => sh.log.push({ t: 'expired', day, name: o.name, client: o.client }));
-    if (expired.length) shopXp(-3 * expired.length);
+    // Solo resta fama el encargo menor que caduca; el especial solo es una oportunidad perdida
+    const lost = expired.filter(o => !o.special).length;
+    if (lost) shopXp(-3 * lost);
     const lvl = shopLevel(), max = Math.min(6, 2 + Math.floor(lvl / 2));
     let fresh = 0;
     for (let k = 0; k < 2 && sh.orders.length < max; k++) {
         if (k && Math.random() < 0.5) break;
-        const o = shopMakeOrder(day, d);
+        const hasMinor = sh.orders.some(o => !o.special);
+        const o = (!hasMinor && Math.random() < 0.5 ? null : shopMakeOrder(day, d, false)) || (!hasMinor ? shopMakeOrder(day, d, true) : null);
         if (o) { sh.orders.push(o); fresh++; }
     }
     sh.morning = { day, why, from: sh.lastShown ?? 0, expired: expired.length, fresh };
     saveInventoryData(d);
 }
-function shopMakeOrder(day, d) {
-    const idx = [...slabCardIndex().values()].filter(c => c.images?.small);
+// Encargos especiales según la fama: [mínimo, máximo] del precio de lo que piden (null = sin tope).
+// Para añadir niveles de fama: una fila más aquí y un umbral más en CL_FAME.
+var SHOP_ORDER_BANDS = [[50, 100], [100, 200], [200, 350], [350, 500], [500, null], [800, null], [1200, null]];
+function shopBand(lvl = shopLevel()) { return SHOP_ORDER_BANDS[Math.max(1, Math.min(lvl, SHOP_ORDER_BANDS.length)) - 1]; }
+function shopInBand(p, b) { return p >= b[0] && (b[1] == null || p <= b[1]); }
+function shopBandTxt(b) { return b[1] == null ? `más de $${b[0]}` : `entre $${b[0]} y $${b[1]}`; }
+// El índice de cartas cuesta leerlo: lo guardamos unos segundos mientras se pinta la tienda
+var _soIdx = null, _soT = 0;
+function shopIdx() { if (!_soIdx || _soIdx.size < 20 || Date.now() - _soT > 4000) { _soIdx = slabCardIndex(); _soT = Date.now(); } return _soIdx; }
+function shopSetOf(c) { return c.set?.id || (() => { try { return setOfCardId(c.id); } catch (_) { return ''; } })(); }
+function shopWho() { try { const c = clCast(); return { client: c.name, look: c.look, job: c.job || '' }; } catch (_) { return { client: 'Cliente', look: null, job: '' }; } }
+function shopPickW(list, wf) {
+    const w = list.map(wf); let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
+    return list[list.length - 1];
+}
+// minor = encargo menor (barato, de los de siempre); si no, encargo especial según tu fama
+function shopMakeOrder(day, d, minor = false) {
+    const idx = [...shopIdx().values()].filter(c => c.images?.small);
     if (idx.length < 20) return null;
     const owned = d.owned_cards || {};
-    const pool = idx.map(c => ({ c, p: getBestPrice(c) || 0 })).filter(x => x.p >= 1.5 && x.p <= 150);
+    const all = idx.map(c => ({ c, p: getBestPrice(c) || 0 })).filter(x => x.p > 0);
+    const fresh = l => { const nm = l.filter(x => !(owned[x.c.id]?.quantity > 0)); return nm.length > 3 && Math.random() < 0.75 ? nm : l; };
+    if (minor) {
+        const pool = all.filter(x => x.p >= 1.5 && x.p < 50);
+        if (!pool.length) return null;
+        const pick = shopPickW(fresh(pool), x => 1 / Math.sqrt(x.p));
+        const graded = Math.random() < 0.3 && pick.p * 1.5 >= 30;
+        const minGrade = graded ? (Math.random() < 0.15 ? 10 : Math.random() < 0.5 ? 9 : 8) : null;
+        const base = graded ? pick.p * psaMult(minGrade) : pick.p;
+        const reward = Math.round(base * (graded ? 1.2 + Math.random() * 0.15 : 1.25 + Math.random() * 0.2) * 100) / 100;
+        return { id: shopUid(), cardId: pick.c.id, name: pick.c.name, set: pick.c.set?.name || '', img: pick.c.images.small, minGrade, reward, market: pick.p, due: day + 2 + Math.floor(Math.random() * 3), ...shopWho() };
+    }
+    const b = shopBand(), due = day + 4 + Math.floor(Math.random() * 4);
+    const r = Math.random();
+    // a) «Cualquier carta de [colección] de más de $X»
+    if (r < 0.4) {
+        const bySet = new Map();
+        all.forEach(x => { if (x.p < b[0]) return; const k = shopSetOf(x.c); if (!k) return; if (!bySet.has(k)) bySet.set(k, []); bySet.get(k).push(x); });
+        const sets = [...bySet.values()];
+        if (sets.length) {
+            const l = sets[Math.floor(Math.random() * sets.length)].sort((a, z) => z.p - a.p);
+            const c = l[0].c, mult = Math.round((1.25 + Math.random() * 0.15) * 100) / 100;
+            return { id: shopUid(), special: true, type: 'set', setId: shopSetOf(c), name: `Una de ${c.set?.name || 'esta colección'}`, set: `de más de $${b[0]}`, setName: c.set?.name || '', min: b[0],
+                img: c.images.small, logo: c.set?.images?.logo || '', mult, reward: 0, market: 0, minGrade: null, due, ...shopWho() };
+        }
+    }
+    // b) Un slab concreto cuyo valor esté en tu franja
+    if (r < 0.65) {
+        const g = Math.random() < 0.2 ? 10 : Math.random() < 0.5 ? 9 : 8;
+        const pool = all.filter(x => shopInBand(x.p * psaMult(g), b));
+        if (pool.length) {
+            const pick = shopPickW(fresh(pool), x => 1 / Math.sqrt(x.p));
+            const reward = Math.round(pick.p * psaMult(g) * (1.25 + Math.random() * 0.15) * 100) / 100;
+            return { id: shopUid(), special: true, type: 'card', cardId: pick.c.id, name: pick.c.name, set: pick.c.set?.name || '', img: pick.c.images.small, minGrade: g, reward, market: pick.p, due, ...shopWho() };
+        }
+    }
+    // c) Una carta concreta en tu franja (si no hay ninguna conocida, de las más caras que haya)
+    let pool = all.filter(x => shopInBand(x.p, b));
+    if (!pool.length) pool = all.filter(x => x.p >= b[0]).sort((a, z) => a.p - z.p).slice(0, 6);
+    if (!pool.length) pool = all.filter(x => x.p >= 20).sort((a, z) => z.p - a.p).slice(0, 6);
     if (!pool.length) return null;
-    const notMine = pool.filter(x => !(owned[x.c.id]?.quantity > 0));
-    const list = notMine.length > 5 && Math.random() < 0.75 ? notMine : pool;
-    // Más encargos de cartas normales que de caras
-    const w = list.map(x => 1 / Math.sqrt(x.p));
-    let r = Math.random() * w.reduce((a, b) => a + b, 0), pick = list[0];
-    for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) { pick = list[i]; break; } }
-    // Gradeadas solo si el slab vale la pena (si no, el gradeo costaría más que lo que pagan)
-    const graded = Math.random() < 0.3 && pick.p * 1.5 >= 30;
-    const minGrade = graded ? (Math.random() < 0.15 ? 10 : Math.random() < 0.5 ? 9 : 8) : null;
-    const base = graded ? pick.p * psaMult(minGrade) : pick.p;
-    const reward = Math.round(base * (graded ? 1.2 + Math.random() * 0.15 : 1.25 + Math.random() * 0.2) * 100) / 100;
-    let who = { name: 'Cliente', look: null };
-    try { const c = clCast(); who = { name: c.name, look: c.look, job: c.job }; } catch (_) {}
-    return { id: shopUid(), cardId: pick.c.id, name: pick.c.name, set: pick.c.set?.name || '', img: pick.c.images.small, minGrade, reward, market: pick.p, due: day + 2 + Math.floor(Math.random() * 4), client: who.name, look: who.look, job: who.job || '' };
+    const pick = shopPickW(fresh(pool), x => 1 / Math.sqrt(x.p));
+    const reward = Math.round(pick.p * (1.3 + Math.random() * 0.2) * 100) / 100;
+    return { id: shopUid(), special: true, type: 'card', cardId: pick.c.id, name: pick.c.name, set: pick.c.set?.name || '', img: pick.c.images.small, minGrade: null, reward, market: pick.p, due, ...shopWho() };
 }
+// Lo que paga un encargo (en los de colección depende de la carta que entregues)
+function shopOrderPay(o, has) { return o.type === 'set' ? (has?.price ? Math.round(has.price * o.mult * 100) / 100 : 0) : o.reward; }
+function shopOrderPayTxt(o, has) { return o.type === 'set' ? (has ? money2(shopOrderPay(o, has)) : `mercado +${Math.round((o.mult - 1) * 100)} %`) : money2(o.reward); }
 // ¿Tengo con qué cumplir el encargo?
 function shopCanFill(o, d = getInventoryData()) {
+    if (o.type === 'set') {
+        // La carta libre más barata de esa colección que llegue al mínimo (así no regalas la mejor)
+        const idx = shopIdx(); let best = null;
+        Object.keys(d.owned_cards || {}).forEach(id => {
+            if (freeOf(d, id) <= 0) return;
+            const c = idx.get(id); if (!c || shopSetOf(c) !== o.setId) return;
+            const p = getBestPrice(c) || d.owned_cards[id].lastPrice || 0;
+            if (p >= o.min && (!best || p < best.price)) best = { raw: true, cardId: id, name: c.name, price: p, img: c.images?.small || '' };
+        });
+        return best;
+    }
     if (o.minGrade) {
         const list = (d.psa_cards || []).map((s, i) => ({ s, i })).filter(x => x.s.cardId === o.cardId && x.s.grade >= o.minGrade && !x.s.locked);
         list.sort((a, b) => a.s.grade - b.s.grade);
@@ -9234,15 +9358,16 @@ function shopFill(o) {
     const d = getInventoryData(), sh = shopData(d);
     const has = shopCanFill(o, d);
     if (!has) return false;
-    if (has.raw) { const it = d.owned_cards[o.cardId]; it.quantity -= 1; if (it.quantity <= 0) delete d.owned_cards[o.cardId]; }
+    const cid = has.cardId || o.cardId, pay = shopOrderPay(o, has);
+    if (has.raw) { const it = d.owned_cards[cid]; it.quantity -= 1; if (it.quantity <= 0) delete d.owned_cards[cid]; }
     else d.psa_cards.splice(has.i, 1);
-    d.wallet = (d.wallet || 0) + o.reward;
+    d.wallet = (d.wallet || 0) + pay;
     sh.orders = sh.orders.filter(x => x.id !== o.id);
-    sh.log.push({ t: 'order', day: (d.shopclock || {}).day || 1, name: o.name, price: o.reward, client: o.client });
+    sh.log.push({ t: 'order', day: (d.shopclock || {}).day || 1, name: has.name || o.name, price: pay, client: o.client });
     saveInventoryData(d);
-    shopXp(10);
+    shopXp(o.special ? 15 : 10);
     try { refreshUI(); } catch (_) {}
-    return true;
+    return pay;
 }
 // Mientras la vitrina está abierta, el índice de cartas se lee una sola vez (leerlo es lento)
 var _vtIdx = null;
@@ -9289,6 +9414,17 @@ function shopReprice(id, pct) {
     if (!it) return;
     it.price = Math.max(0.01, Math.round(it.market * (1 + pct) * 100) / 100);
     saveInventoryData(d);
+}
+// Poner algo en la vitrina desde el álbum o la Cámara (sin pasar por la tienda)
+function vitPutFrom(kind, ref, after) {
+    if (shopData().vit.length >= shopSlots()) { showToast(`La vitrina está llena (${shopSlots()} huecos). Sube de reputación o retira algo`, 'info', 3500); return; }
+    _vtIdx = null;
+    if (!shopPut(kind, ref)) return;
+    const it = shopData().vit.slice(-1)[0];
+    sfx.play('flip');
+    showToast(`🏷️ En la vitrina por ${money2(it.price)} (+5 %) · cambia el precio desde la vitrina de la tienda`, 'gold', 4000);
+    try { after?.(); } catch (_) {}
+    try { refreshUI(); } catch (_) {}
 }
 // ── La vitrina abierta ──
 function vitItemHtml(it, big = false) {
@@ -9371,25 +9507,25 @@ function openOrder(id) {
     if (!o) return;
     const day = (d.shopclock || {}).day || 1;
     const left = o.due - day;
-    const can = shopCanFill(o, d);
+    const can = shopCanFill(o, d), isSet = o.type === 'set';
     document.querySelector('.vt-ov')?.remove();
     const ov = document.createElement('div');
     ov.className = 'vt-ov or-ov';
     ov.innerHTML = `<div class="or-card">
         <i class="hm-pin" style="--c:#C0392B;left:50%;top:-8px"></i>
         <div class="or-top"><span class="hm-pola">${o.look ? `<img src="${escapeHtml(o.look)}" alt="">` : '<span class="hm-pola-ph">?</span>'}<small>${escapeHtml(o.client)}</small></span>
-          <div><div class="vt-k">Encargo</div><b class="or-name">${escapeHtml(o.name)}${o.minGrade ? ` en VG ${o.minGrade} o más` : ''}</b><span class="or-set">${escapeHtml(o.set)}</span>
-          <span class="or-pay">paga <b>${money2(o.reward)}</b> <small>(mercado ${money2(o.minGrade ? o.market * psaMult(o.minGrade) : o.market)})</small></span>
+          <div><div class="vt-k">${o.special ? '★ Encargo especial' : 'Encargo menor'}</div><b class="or-name">${isSet ? `Cualquier carta de ${escapeHtml(o.setName)}` : escapeHtml(o.name)}${o.minGrade ? ` en VG ${o.minGrade} o más` : ''}</b><span class="or-set">${isSet ? `que valga más de $${o.min}` : escapeHtml(o.set)}</span>
+          <span class="or-pay">${isSet ? (can ? `le das <b>${escapeHtml(can.name)}</b> (${money2(can.price)}) y paga <b>${shopOrderPayTxt(o, can)}</b>` : `paga <b>el mercado de la carta +${Math.round((o.mult - 1) * 100)} %</b>`) : `paga <b>${money2(o.reward)}</b> <small>(mercado ${money2(o.minGrade ? o.market * psaMult(o.minGrade) : o.market)})</small>`}</span>
           <span class="or-due${left <= 0 ? ' is-late' : ''}">${left <= 0 ? '¡es para hoy!' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}</span></div>
-          <span class="vt-card or-img" style="background-image:url('${o.img}')"></span></div>
-        <p class="vt-help">${can ? (o.minGrade ? '¡Tienes un slab que vale! Se lo das y te paga al momento.' : '¡La tienes! Se la das y te paga al momento.') : (o.minGrade ? `Necesitas esta carta gradeada con un VG ${o.minGrade} o más. Ábrela en sobres o cómprala en la Ventanilla, y gradéala.` : 'Todavía no la tienes libre. Búscala en sobres o en la Ventanilla (las protegidas no cuentan).')}</p>
-        <div class="vt-acts"><button type="button" class="or-no">no me interesa</button><button type="button" class="or-close">cerrar</button><button type="button" class="or-give" ${can ? '' : 'disabled'}>Entregar · ${money2(o.reward)}</button></div>
+          <span class="vt-card or-img" style="background-image:url('${escapeHtml(isSet && can?.img ? can.img : o.img)}')"></span></div>
+        <p class="vt-help">${isSet ? (can ? `¡Tienes una que vale! Te damos la más barata que llega al mínimo, para que no regales la mejor.` : `Abre sobres de ${escapeHtml(o.setName)}: cualquier carta suya de más de $${o.min} sirve.`) + (o.special ? ' Si caduca, no pierdes fama.' : '') : (can ? (o.minGrade ? '¡Tienes un slab que vale! Se lo das y te paga al momento.' : '¡La tienes! Se la das y te paga al momento.') : (o.minGrade ? `Necesitas esta carta gradeada con un VG ${o.minGrade} o más. Ábrela en sobres o cómprala en la Ventanilla, y gradéala.` : 'Todavía no la tienes libre. Búscala en sobres o en la Ventanilla (las protegidas no cuentan).')) + (o.special ? ' Si caduca, no pierdes fama.' : '')}</p>
+        <div class="vt-acts"><button type="button" class="or-no">no me interesa</button><button type="button" class="or-close">cerrar</button><button type="button" class="or-give" ${can ? '' : 'disabled'}>Entregar · ${isSet && !can ? '—' : shopOrderPayTxt(o, can)}</button></div>
       </div>`;
     const close = () => { ov.remove(); if (homeVisible()) renderHome(); };
     ov.querySelector('.or-close').onclick = close;
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); saveInventoryData(d2); close(); };
-    ov.querySelector('.or-give').onclick = () => { if (shopFill(o)) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(o.reward)} · +reputación`, 'gold', 4000); } close(); };
+    ov.querySelector('.or-give').onclick = () => { const paid = shopFill(o); if (paid) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(paid)} · +reputación`, 'gold', 4000); } close(); };
     document.body.appendChild(ov);
 }
 // ── El libro de cuentas por dentro ──

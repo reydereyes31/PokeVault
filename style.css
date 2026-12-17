@@ -7003,3 +7003,12 @@ body.pv-slim .pv-float .cash-tag { background: var(--tx-papel) !important; color
 body.pv-slim .pv-float .cash-tag .tag-label { color: #6b5534 !important; font: 400 11px var(--f-maquina) !important; letter-spacing: 2px; }
 body.pv-slim .pv-float .cash-tag .tag-value { color: var(--pv-blue) !important; font: 400 17px var(--f-maquina) !important; }
 body.pv-slim #pack-container, body.pv-slim #album-screen, body.pv-slim #shop-screen, body.pv-slim #store-screen, body.pv-slim #clients-screen { padding-top: 60px !important; }
+/* Poner en la vitrina desde la ficha de la carta o del slab */
+.vit-put-btn, .slab-vitrina { display: block; width: 100%; margin: 0 0 10px; padding: 9px 14px; border: 0; border-radius: 0; background: var(--tx-carton); color: var(--pv-ink); font: 700 18px var(--f-mano); text-transform: none; letter-spacing: 0; box-shadow: 0 3px 6px rgba(0,0,0,.3); cursor: pointer; transform: rotate(-.8deg); }
+.vit-put-btn:hover, .slab-vitrina:hover:not(:disabled) { transform: rotate(0) translateY(-1px); }
+.slab-vitrina:disabled { opacity: .5; cursor: default; }
+
+/* 1.85.4 · encargos especiales */
+.hm-post.is-special { position: relative; background: linear-gradient(#F4C98Bee, #F4C98Bee), var(--tx-papel); }
+.hm-post.is-special.is-blue { background: linear-gradient(#BFE3F2ee, #BFE3F2ee), var(--tx-papel); }
+.hm-post em.hm-esp { display: inline-block; margin-bottom: 3px; padding: 0 6px; border: 2px solid #8E2A1F; border-radius: 3px; font: 400 11px/1.5 var(--f-maquina); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: #8E2A1F; transform: rotate(-3deg); }

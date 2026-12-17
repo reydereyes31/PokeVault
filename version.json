@@ -1,7 +1,12 @@
 {
-  "version": "1.85.3",
+  "version": "1.85.4",
   "date": "2026-12-17",
   "notes": [
+    "Poner en la vitrina sin salir: en la ficha de cualquier carta de tu álbum hay un botón «🏷️ Poner en la vitrina» (si tienes una copia libre), y en la ficha de cada slab de la Cámara de gradeos también. Se pone a +5 % del mercado; el precio lo cambias luego desde la vitrina de la tienda. Si la vitrina está llena, te avisa",
+    "Música en aleatorio: las canciones ya no suenan siempre en el mismo orden. Cada vez que entras empieza una distinta (nunca la última que sonó) y se barajan como un mazo, así que no se repite ninguna hasta que han sonado todas",
+    "Encargos especiales según tu fama: los clientes del corcho ahora piden cartas caras con más días de plazo (4–7). Nivel 1: de $50 a $100 · nivel 2: de $100 a $200 · nivel 3: de $200 a $350 · nivel 4: de $350 a $500 · nivel 5: más de $500 · nivel 6: más de $800 · nivel 7: más de $1.200",
+    "Tres tipos de encargo especial: una carta concreta, un slab concreto con nota mínima, o «cualquier carta de [colección] de más de $X» (entregas la más barata que llegue al mínimo y te pagan su mercado +25–40 %). Pagan +15 de fama",
+    "Si un encargo especial caduca no pierdes fama: solo pierdes la oportunidad. Sigue habiendo un hueco para un encargo menor barato, como los de antes (ese sí resta fama si caduca)",
     "Adiós a la barra de arriba: el nombre, la versión, la caja, el día y la hora ya están en la propia tienda. Los Ajustes son una pestaña de papel que cuelga en la esquina de la pared de la tienda (en el móvil, arriba a la derecha) y el panel se abre debajo de ella",
     "Fuera de la tienda (álbum, abrir sobres, Callejón…) flotan arriba solo «← Tu tienda» a la izquierda y la caja a la derecha",
     "Álbum: las cartas que te faltan vuelven a verse en blanco y negro dentro de su funda (con la carpeta nueva habían quedado en blanco)",
