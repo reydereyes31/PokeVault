@@ -1,9 +1,7 @@
 {
-  "version": "1.89.1",
+  "version": "1.90.1",
   "date": "2026-12-17",
   "notes": [
-    "Más frases en el mostrador, y ahora las puedes cambiar tú: están todas en el archivo js/frases.js, ordenadas por situación (cuando rechaza tu oferta, cuando se ofende, cuando se va, cuando acepta, cuando os despedís…). Añade las que quieras: {oferta}, {precio} y {carta} se cambian solos por las cifras y el nombre",
-    "Nuevo: clientes ofendidos. Si tu oferta está muy lejos de lo que aguanta, se pica: gasta 2 intentos de golpe, la vela baja mucho y apenas cede. Si es ridícula, se va en el acto. Regatear sigue saliendo bien si te acercas",
-    "El bocadillo siempre te recuerda por dónde va su precio cuando te contraoferta"
+    "El teléfono ya solo abre el proveedor de cartas sueltas: se quita la pestaña «Sobres y cajas» de ahí. El catálogo de sobres y cajas se abre solo desde el tapete («↻ cambiar de sobre», el sobre o «Caja»), sin pestañas"
   ]
 }

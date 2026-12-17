@@ -52,7 +52,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.89.1';
+var APP_VERSION = '1.90.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5614,7 +5614,7 @@ async function openCatalog(selId, tab = 'sobres') {
     document.querySelector('.cat-ov')?.remove();
     const ov = mkEl('div', 'cat-ov');
     ov.innerHTML = `<div class="cat-book">
-        <div class="cat-booktabs"><button type="button" data-tab="sobres"${tab === 'sobres' ? ' class="is-on"' : ''}>Sobres y cajas</button><button type="button" data-tab="sueltas"${tab === 'sueltas' ? ' class="is-on"' : ''}>Cartas sueltas</button></div>
+        ${tab === 'sueltas' ? '<div class="cat-booktabs"><button type="button" data-tab="sueltas" class="is-on">Cartas sueltas</button></div>' : ''}
         <button type="button" class="cat-close">${tab === 'sueltas' ? '✕ colgar' : '✕ cerrar'}</button>
         <section class="cat-l">
           <div class="cat-k">Distribuidora Poké-Papel · catálogo de ${catSeason()}</div>
@@ -9155,7 +9155,8 @@ function clTick(silent = false) {
     const before = st.list.length;
     st.list = st.list.filter(c => {
         if (c.expiresAt > now) return true;
-        st.lost++; st.xp = Math.max(0, st.xp - 4);
+        st.lost++; const b0 = st.xp || 0; st.xp = Math.max(0, b0 - 4);
+        try { if (!silent || homeVisible()) fameFx(st.xp - b0, b0, st.xp, homeVisible() ? '#home-screen .hm-door' : null); } catch (_) {}
         return false;
     });
     if (st.list.length !== before) changed = true;
@@ -9459,6 +9460,7 @@ function renderHome() {
       <div class="hm-top">
         ${(() => { let r = []; try { r = recentLogros(2); } catch (_) {} return r.map((x, i) => `<button type="button" class="hm-diploma" style="--r:${i ? 3 : -3}deg" title="${escapeHtml(x.desc || '')}"><span><small>DIPLOMA</small>${escapeHtml(x.name)}</span></button>`).join(''); })()}
         <div class="hm-sign"><b>POKEVAULT</b><small>la tienda de cartas · día ${s.day}</small></div>
+        ${famePlaqueHtml()}
       </div>
       <div class="hm-wall">
         <section class="hm-cork" aria-label="Clientes y encargos">
@@ -9534,6 +9536,7 @@ function renderHome() {
     el.querySelector('.hm-parcel')?.addEventListener('click', () => supOpenParcel());
     el.querySelector('.hm-settings').onclick = () => document.getElementById('settings-btn')?.click();
     el.querySelector('.hm-ledger').onclick = () => openLedger();
+    el.querySelector('.hm-fame')?.addEventListener('click', () => showToast('⭐ La fama sube atendiendo bien en el mostrador, vendiendo en la vitrina y cumpliendo encargos. Baja si un cliente se va enfadado o se cansa de esperar.', 'info', 5000));
     el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => openCatalog(null));
     el.querySelectorAll('.hm-open [data-n]').forEach(b => b.onclick = () => doOpenPacks(+b.dataset.n));
     el.querySelector('.hm-resume')?.addEventListener('click', () => goToMat());
@@ -9564,7 +9567,101 @@ function shopData(d = getInventoryData()) { d.shop = d.shop || {}; const sh = d.
 function shopLevel() { try { return clLevel(clLoad().xp || 0); } catch (_) { return 1; } }
 function shopShelves(lvl = shopLevel()) { return Math.min(6, 1 + lvl); }
 function shopSlots(lvl) { return shopShelves(lvl) * 4; }
-function shopXp(n) { try { const st = clLoad(); st.xp = Math.max(0, (st.xp || 0) + n); clSave(st); } catch (_) {} }
+function shopXp(n, anchor = null) { try { const st = clLoad(); const before = st.xp || 0; st.xp = Math.max(0, before + n); clSave(st); fameFx(st.xp - before, before, st.xp, anchor); } catch (_) {} }
+// ══════════ 2.0 · X · La fama se nota ══════════
+// Nombres de los niveles (uno por umbral de CL_FAME; si añades niveles, añade nombres)
+var FAME_NAMES = ['Puesto de mercadillo', 'Tiendecita de barrio', 'Tienda conocida', 'Tienda de referencia', 'Tienda de culto', 'Meca de coleccionistas', 'Leyenda del TCG'];
+function fameName(l) { return FAME_NAMES[Math.max(1, Math.min(l, FAME_NAMES.length)) - 1]; }
+// El número que salta (+15 en verde, −10 en rojo) donde ha pasado algo. Si caen varios seguidos en el mismo sitio, se suman.
+var _famePend = new Map();
+function fameFx(delta, before, after, anchor) {
+    if (!delta) return;
+    const key = typeof anchor === 'string' ? anchor : anchor ? 'el' : '_';
+    const p = _famePend.get(key) || { n: 0, anchor, t: null };
+    p.n += delta; p.anchor = anchor;
+    clearTimeout(p.t);
+    p.t = setTimeout(() => { _famePend.delete(key); famePop(p.n, p.anchor); }, 90);
+    _famePend.set(key, p);
+    const l0 = clLevel(before), l1 = clLevel(after);
+    if (l1 > l0) setTimeout(() => fameLevelUp(l0, l1), 1100);
+    else if (l1 < l0) setTimeout(() => showToast(`📉 Tu tienda baja a «${fameName(l1)}» (nivel ${l1})`, 'warning', 4000), 900);
+    try { const pl = document.querySelector('#home-screen .hm-fame'); if (pl && homeVisible()) famePlaqueUpdate(pl, delta); } catch (_) {}
+}
+function famePop(n, anchor) {
+    if (!n || document.hidden) return;
+    let el = typeof anchor === 'string' ? document.querySelector(anchor) : anchor;
+    if (el && !el.getClientRects().length) el = null;
+    if (el) { const rr = el.getBoundingClientRect(); if (rr.bottom < 70 || rr.top > innerHeight - 40) el = null; }   // si no se ve, en el centro
+    const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2 - 60, top: innerHeight * 0.32, width: 120, height: 0 };
+    const pop = document.createElement('div');
+    pop.className = `fame-pop ${n > 0 ? 'is-pos' : 'is-neg'}`;
+    pop.textContent = `${n > 0 ? '+' : '−'}${Math.abs(n)} fama`;
+    pop.style.left = Math.max(10, Math.min(innerWidth - 170, r.left + r.width / 2 - 70)) + 'px';
+    pop.style.top = Math.max(60, Math.min(innerHeight - 60, r.top + Math.min(40, r.height * 0.25))) + 'px';
+    document.body.appendChild(pop);
+    const rot = (Math.random() * 10 - 5).toFixed(1);
+    pop.animate([
+        { transform: `translateY(14px) scale(.6) rotate(${rot}deg)`, opacity: 0 },
+        { transform: `translateY(0) scale(1.12) rotate(${rot}deg)`, opacity: 1, offset: .18 },
+        { transform: `translateY(-8px) scale(1) rotate(${rot}deg)`, opacity: 1, offset: .7 },
+        { transform: `translateY(-40px) scale(.95) rotate(${rot}deg)`, opacity: 0 }
+    ], { duration: 1900, easing: 'ease-out', fill: 'forwards' }).onfinish = () => pop.remove();
+}
+// El cartel de madera con el nivel y la barra
+function famePlaqueHtml() {
+    const st = clLoad(), xp = st.xp || 0, l = clLevel(xp);
+    const lo = CL_FAME[l - 1] ?? 0, hi = CL_FAME[l];
+    const pct = hi != null ? Math.max(0, Math.min(100, (xp - lo) / (hi - lo) * 100)) : 100;
+    return `<button type="button" class="hm-fame" title="Fama de la tienda: sube atendiendo bien, vendiendo y cumpliendo encargos; baja si los clientes se van enfadados o caducan encargos menores">
+      <span class="hm-fame-top"><b>${escapeHtml(fameName(l))}</b><small>NIVEL ${l} DE ${CL_FAME.length}</small></span>
+      <span class="hm-fame-bar"><i style="width:${pct.toFixed(1)}%"></i><u></u></span>
+      <span class="hm-fame-sub"><span>${xp} de fama</span><span>${hi != null ? `faltan ${hi - xp} para «${escapeHtml(fameName(l + 1))}»` : '¡nivel máximo!'}</span></span></button>`;
+}
+// Al ganar o perder, el trozo nuevo se ve un momento en verde (o en rojo) antes de asentarse
+function famePlaqueUpdate(pl, delta) {
+    const st = clLoad(), xp = st.xp || 0, l = clLevel(xp);
+    const lo = CL_FAME[l - 1] ?? 0, hi = CL_FAME[l];
+    const span = hi != null ? hi - lo : 1;
+    const pct = hi != null ? Math.max(0, Math.min(100, (xp - lo) / span * 100)) : 100;
+    const bar = pl.querySelector('.hm-fame-bar i'), flash = pl.querySelector('.hm-fame-bar u');
+    const dp = Math.min(100, Math.abs(delta) / span * 100);
+    if (flash) {
+        flash.className = delta > 0 ? 'is-pos' : 'is-neg';
+        flash.style.left = (delta > 0 ? Math.max(0, pct - dp) : pct) + '%';
+        flash.style.width = dp + '%';
+        flash.animate([{ opacity: 1 }, { opacity: 1, offset: .6 }, { opacity: 0 }], { duration: 1800, fill: 'forwards' });
+    }
+    if (bar) bar.style.width = pct.toFixed(1) + '%';
+    const t = pl.querySelector('.hm-fame-top b'); if (t) t.textContent = fameName(l);
+    const sub = pl.querySelector('.hm-fame-sub'); if (sub) sub.innerHTML = `<span>${xp} de fama</span><span>${hi != null ? `faltan ${hi - xp} para «${escapeHtml(fameName(l + 1))}»` : '¡nivel máximo!'}</span>`;
+}
+// ¡Tu tienda sube de nivel! Nota impresa con lo que desbloqueas
+function fameLevelUp(l0, l1) {
+    const gains = [];
+    if (shopShelves(l1) > shopShelves(l0)) gains.push(`una balda más en la vitrina (${shopSlots(l1)} huecos)`);
+    const mo = l => Math.min(6, 2 + Math.floor(l / 2));
+    if (mo(l1) > mo(l0)) gains.push(`caben ${mo(l1)} encargos en el corcho`);
+    try { const a = { xp: CL_FAME[l0 - 1] || 0 }, z = { xp: CL_FAME[l1 - 1] || 0 }; if (clMax(z) > clMax(a)) gains.push(`caben ${clMax(z)} clientes en la puerta`); } catch (_) {}
+    const b = shopBand(l1); gains.push(`encargos especiales ${shopBandTxt(b)}`);
+    if (l0 < 3 && l1 >= 3) gains.push('empiezan los encargos de slabs (VG 8 o más)');
+    if (l0 < 5 && l1 >= 5) gains.push('los encargos de slabs piden VG 9 o más (y pagan más)');
+    if (l0 < 7 && l1 >= 7) gains.push('los encargos de slabs piden VG 10');
+    document.querySelector('.fame-up-ov')?.remove();
+    const ov = document.createElement('div');
+    ov.className = 'vt-ov fame-up-ov';
+    ov.innerHTML = `<div class="fame-up">
+        <div class="fame-up-k">¡TU TIENDA SUBE DE NIVEL!</div>
+        <div class="fame-up-n">${escapeHtml(fameName(l1))}</div>
+        <ul>${gains.map(g => `<li>✓ ${escapeHtml(g)}</li>`).join('')}</ul>
+        <span class="fame-up-stamp">NIVEL ${l1}</span>
+        <button type="button" class="fame-up-ok">¡Seguimos!</button>
+      </div>`;
+    const close = () => { ov.remove(); if (homeVisible()) renderHome(); };
+    ov.querySelector('.fame-up-ok').onclick = close;
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    document.body.appendChild(ov);
+    try { sfx.play('epic'); } catch (_) {}
+}
 function shopSellP(price, market) { const m = market > 0 ? price / market - 1 : 0; return Math.min(0.95, SHOP_P0 * Math.exp(-Math.max(-0.5, m) / SHOP_K)); }
 function shopEta(price, market) {
     const h = 1 / shopSellP(price, market);
@@ -9594,7 +9691,7 @@ function shopRun(hours, when) {
     });
     sh.log = sh.log.slice(-60);
     saveInventoryData(d);
-    shopXp(2 * sold.length);
+    shopXp(2 * sold.length, when === 'día' && homeVisible() ? '#home-screen .hm-case' : null);
     try { refreshUI(); } catch (_) {}
     if (when === 'día') {
         sfx.play('rare');
@@ -9612,7 +9709,7 @@ function shopNewDay(day, why) {
     expired.forEach(o => sh.log.push({ t: 'expired', day, name: o.name, client: o.client }));
     // Solo resta fama el encargo menor que caduca; el especial solo es una oportunidad perdida
     const lost = expired.filter(o => !o.special).length;
-    if (lost) shopXp(-3 * lost);
+    if (lost) shopXp(-3 * lost, '#home-screen .hm-cork');
     const lvl = shopLevel(), max = Math.min(6, 2 + Math.floor(lvl / 2));
     let fresh = 0;
     for (let k = 0; k < 2 && sh.orders.length < max; k++) {
@@ -9762,7 +9859,7 @@ function shopFill(o) {
     sh.orders = sh.orders.filter(x => x.id !== o.id);
     sh.log.push({ t: 'order', day: (d.shopclock || {}).day || 1, name: has.name || o.name, price: pay, client: o.client });
     saveInventoryData(d);
-    shopXp(o.special ? 15 : 10);
+    shopXp(o.special ? 15 : 10, '#home-screen .hm-cork');
     try { refreshUI(); } catch (_) {}
     return pay;
 }
@@ -9987,6 +10084,7 @@ function shopMorning() {
     const evs = sh.log.slice(m.from);
     const sales = evs.filter(e => e.t === 'sale'), orders = evs.filter(e => e.t === 'order'), exp = evs.filter(e => e.t === 'expired'), parc = evs.filter(e => e.t === 'parcel');
     m.seen = true; sh.lastShown = sh.log.length;
+    const fxNow = clLoad().xp || 0, fxDelta = sh.fameAt != null ? fxNow - sh.fameAt : 0; sh.fameAt = fxNow;
     saveInventoryData(d);
     if (!sales.length && !exp.length && !m.fresh && !parc.length) return;
     const tot = sales.reduce((a, e) => a + e.price, 0);
@@ -10000,6 +10098,7 @@ function shopMorning() {
         ${parc.length ? `<div class="rc-sep"></div><div class="rc-l"><span>📦 LLEGÓ DEL PROVEEDOR</span></div>${parc.map(e => `<div class="rc-l"><span>&nbsp;&nbsp;${escapeHtml(e.name)}</span></div>`).join('')}<div class="rc-l"><span>(el paquete está en el tapete)</span></div>` : ''}
         ${exp.length ? `<div class="rc-sep"></div>${exp.map(e => `<div class="rc-l"><span>✕ caducó: ${escapeHtml(e.name)} (${escapeHtml(e.client || '')})</span></div>`).join('')}` : ''}
         ${m.fresh ? `<div class="rc-new">${m.fresh} ${m.fresh === 1 ? 'encargo nuevo' : 'encargos nuevos'} en el corcho</div>` : ''}
+        ${fxDelta ? `<div class="rc-sep"></div><div class="rc-l rc-fame ${fxDelta > 0 ? 'is-pos' : 'is-neg'}"><span>FAMA DESDE AYER</span><i></i><b>${fxDelta > 0 ? '+' : '−'}${Math.abs(fxDelta)}</b></div>` : ''}
         <span class="rc-stamp is-green">CAJA CUADRADA</span>
         <button type="button" class="mn-go">Abrir la tienda</button>
       </div>`;
@@ -11973,7 +12072,9 @@ function clFinish(id, { xp = 0, served = false, lost = false, text = '', mood = 
     const st = clLoad();
     const c = st.list.find(x => x.id === id);
     if (!c) return renderClients();
-    st.xp = Math.max(0, st.xp + xp);
+    const xp0 = st.xp || 0;
+    st.xp = Math.max(0, xp0 + xp);
+    try { fameFx(st.xp - xp0, xp0, st.xp, document.querySelector('.at-ov .at-person') || document.querySelector('.cl-person')); } catch (_) {}
     if (served) st.served++;
     if (lost) st.lost++;
     st.list = st.list.filter(x => x.id !== id);

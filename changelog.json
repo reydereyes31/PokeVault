@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.90.1",
+    "date": "2026-12-17",
+    "notes": [
+      "El teléfono ya solo abre el proveedor de cartas sueltas: se quita la pestaña «Sobres y cajas» de ahí. El catálogo de sobres y cajas se abre solo desde el tapete («↻ cambiar de sobre», el sobre o «Caja»), sin pestañas"
+    ]
+  },
+  {
+    "version": "1.90.0",
+    "date": "2026-12-17",
+    "notes": [
+      "La fama se nota: cada vez que ganas o pierdes fama salta un número donde ha pasado (+15 en verde, −10 en rojo): encima del cliente en el mostrador, sobre el corcho al cumplir un encargo, sobre la vitrina cuando vende algo mientras juegas y sobre la puerta si un cliente se cansa de esperar",
+      "Nuevo cartel de fama en la tienda, junto al de POKEVAULT: el nombre de tu nivel (Puesto de mercadillo, Tiendecita de barrio, Tienda conocida, Tienda de referencia, Tienda de culto, Meca de coleccionistas, Leyenda del TCG), una barra que se llena y cuánto te falta para el siguiente. Lo que ganas se ve un momento en verde (o en rojo si pierdes)",
+      "Al subir de nivel sale una nota impresa «¡Tu tienda sube de nivel!» con lo que desbloqueas (baldas, encargos, clientes…). Si bajas, te avisa",
+      "El ticket de la mañana dice cuánta fama has ganado o perdido desde el día anterior"
+    ]
+  },
+  {
     "version": "1.89.1",
     "date": "2026-12-17",
     "notes": [
