@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.85.3",
+    "date": "2026-12-17",
+    "notes": [
+      "Adiós a la barra de arriba: el nombre, la versión, la caja, el día y la hora ya están en la propia tienda. Los Ajustes son una pestaña de papel que cuelga en la esquina de la pared de la tienda (en el móvil, arriba a la derecha) y el panel se abre debajo de ella",
+      "Fuera de la tienda (álbum, abrir sobres, Callejón…) flotan arriba solo «← Tu tienda» a la izquierda y la caja a la derecha",
+      "Álbum: las cartas que te faltan vuelven a verse en blanco y negro dentro de su funda (con la carpeta nueva habían quedado en blanco)",
+      "Álbum: «Vender duplicados» deja de ser un botón rojo suelto; ahora es una etiqueta de cartón «vender repetidas ×N +$X» dentro de la tira de filtros. La caja que flota fuera de la tienda también es de papel"
+    ]
+  },
+  {
     "version": "1.85.2",
     "date": "2026-12-17",
     "notes": [

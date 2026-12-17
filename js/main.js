@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.85.2';
+var APP_VERSION = '1.85.3';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -845,7 +845,8 @@ function renderAlbum() {
             sellAllBtn.type = 'button';
             sellAllBtn.className = 'am-dupes';
         }
-        if (sellAllBtn.parentNode !== albumModesBox.querySelector('.am-side')) albumModesBox.querySelector('.am-side').appendChild(sellAllBtn);
+        // 2.0 · va en la tira de filtros, como una etiqueta de cartón más
+        { const home = document.querySelector('#album-screen .alb-tools-r') || albumModesBox.querySelector('.am-side'); if (sellAllBtn.parentNode !== home) home.appendChild(sellAllBtn); }
 
         // Calcular duplicados del set actual para mostrar el total en el botón
         {
@@ -864,7 +865,7 @@ function renderAlbum() {
 
             if (totalDupes > 0) {
                 sellAllBtn.style.display = '';
-                sellAllBtn.innerHTML = `Vender duplicados <em>${totalDupes}</em> <b>+$${totalValue.toFixed(2)}</b>`;
+                sellAllBtn.innerHTML = `vender repetidas <em>×${totalDupes}</em> <b>+$${totalValue.toFixed(2)}</b>`;
                 sellAllBtn.title = `Vender ${totalDupes} copia${totalDupes > 1 ? 's' : ''} repetida${totalDupes > 1 ? 's' : ''} ${albumTop ? 'de las más valiosas' : albumGlobal ? 'de la búsqueda' : 'de esta colección'} (se queda 1 de cada)`;
                 sellAllBtn.onclick = async () => {
                     if (!(await pvAsk({ k: 'Álbum', title: 'Vender duplicados', text: `Vas a vender ${totalDupes} cartas duplicadas ${albumTop ? 'de tus 50 cartas más valiosas' : albumGlobal ? `de la búsqueda «${albumGlobal.term}»` : 'de esta colección'} por $${totalValue.toFixed(2)} en total. Se conserva 1 copia de cada carta.`, ok: `Vender por $${totalValue.toFixed(2)}`, cancel: 'No, dejarlas' }))) return;
@@ -8418,7 +8419,9 @@ function openSoundPanel() {
         ${row('sfx', 'Efectos')}${row('music', 'Música')}
         <p class="snd-hint" hidden></p>`;
     document.body.appendChild(p);
-    const r = btn.getBoundingClientRect();
+    // 2.0 · el botón de verdad está oculto: el panel cuelga de la pestaña «Ajustes» de la pared
+    const anchor = (btn && btn.offsetParent) ? btn : (document.querySelector('.hm-settings') || btn);
+    const r = anchor.getBoundingClientRect();
     p.style.top = `${Math.round(r.bottom + 10)}px`;
     p.style.right = `${Math.max(10, Math.round(window.innerWidth - r.right - 8))}px`;
 
@@ -8494,9 +8497,11 @@ function openSettings() {
         ${canInstall ? `<button type="button" class="set-row set-row-inst"><span class="set-txt"><b>Instalar aplicación</b><small>con su icono y a pantalla completa</small></span><span class="set-arrow" aria-hidden="true">›</span></button>` : ''}
         <span class="set-ver">PokeVault v${APP_VERSION}</span>`;
     document.body.appendChild(p);
-    const r = btn.getBoundingClientRect();
+    const anchor = (btn && btn.offsetParent) ? btn : (document.querySelector('.hm-settings') || btn);
+    const r = anchor.getBoundingClientRect();
     p.style.top = `${Math.round(r.bottom + 10)}px`;
     p.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right - 8))}px`;
+    p.style.maxHeight = `calc(100vh - ${Math.round(r.bottom + 20)}px)`;
 
     // Volumen (las mismas barras que tenía el botón de sonido)
     p.querySelectorAll('.snd-row').forEach(rw => {
@@ -8527,7 +8532,7 @@ function openSettings() {
         document.removeEventListener('pointerdown', outside, true);
         document.removeEventListener('keydown', onKey);
     };
-    const outside = e => { if (!p.contains(e.target) && !btn.contains(e.target)) close(); };
+    const outside = e => { if (!p.contains(e.target) && !btn.contains(e.target) && !e.target.closest?.('.hm-settings')) close(); };
     const onKey = e => { if (e.key === 'Escape') { close(); btn.focus(); } };
     setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', onKey); }, 0);
     p.querySelector('.set-row-game').onclick = () => { close(); openGameSheet(); };
@@ -8907,6 +8912,14 @@ hdrClock.id = 'hdr-clock';
 hdrClock.className = 'hdr-clock';
 document.querySelector('.hdr-top .brand')?.insertAdjacentElement('afterend', hdrHome);
 hdrHome.insertAdjacentElement('afterend', hdrClock);
+// Sin barra de arriba: fuera de la tienda flotan «← Tu tienda» (arriba a la izquierda) y la caja (arriba a la derecha).
+// Los ajustes viven en la pared de la tienda, encima de la puerta.
+const pvFloat = document.createElement('div');
+pvFloat.className = 'pv-float';
+document.body.appendChild(pvFloat);
+pvFloat.appendChild(hdrHome);
+const walletTag = document.getElementById('wallet-display');
+if (walletTag) pvFloat.appendChild(walletTag);
 function updateHdrClock() { try { const s = scGet(); hdrClock.textContent = `Día ${s.day} · ${scHHMM(s.min)}${scOpen(s) ? '' : ' · cerrado'}`; } catch (_) {} }
 
 // ── Reloj de la tienda (Fase 0) ──
@@ -9027,6 +9040,7 @@ function renderHome() {
     const pins = ['#C0392B', '#2A5DA8', '#3AA65E', '#C79A2E'];
     el.innerHTML = `
     <div class="hm">
+          <button type="button" class="hm-settings" title="Ajustes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Ajustes</span></button>
       <div class="hm-top">
         ${(() => { let r = []; try { r = recentLogros(2); } catch (_) {} return r.map((x, i) => `<button type="button" class="hm-diploma" style="--r:${i ? 3 : -3}deg" title="${escapeHtml(x.desc || '')}"><span><small>DIPLOMA</small>${escapeHtml(x.name)}</span></button>`).join(''); })()}
         <div class="hm-sign"><b>POKEVAULT</b><small>la tienda de cartas · día ${s.day}</small></div>
@@ -9102,6 +9116,7 @@ function renderHome() {
     el.querySelector('.hm-frame').onclick = () => openLogros();
     el.querySelectorAll('.hm-diploma').forEach(b => b.onclick = () => openLogros());
     el.querySelector('.hm-backdoor').onclick = () => showAlley('alley');
+    el.querySelector('.hm-settings').onclick = () => document.getElementById('settings-btn')?.click();
     el.querySelector('.hm-ledger').onclick = () => openLedger();
     el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => showStore(null));
     el.querySelectorAll('.hm-open [data-n]').forEach(b => b.onclick = () => doOpenPacks(+b.dataset.n));

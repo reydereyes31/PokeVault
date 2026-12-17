@@ -6810,7 +6810,7 @@ body.pv-slim .economy-info { margin-left: auto; }
 .binder-open .binder-page:last-child { box-shadow: inset 16px 0 22px -12px rgba(0,0,0,.35), inset 0 0 22px rgba(90,60,30,.2); }
 .binder-pocket { background: linear-gradient(160deg, rgba(255,255,255,.5), rgba(255,255,255,.12)); box-shadow: inset 0 0 0 1px rgba(120,100,70,.35), inset 0 1px 0 #fff; }
 .binder-num { color: #6b5534; font: 400 10px var(--f-maquina); }
-.binder-pocket .missing .album-card-img, .binder-pocket .missing { background: transparent !important; }
+.binder-pocket .album-card-slot.missing { background-color: transparent !important; }
 .binder-pocket .album-card-slot.missing { border: 2px dashed #a8916a !important; border-radius: 6px; box-shadow: none !important; }
 .binder-pocket .missing .album-card-info p { color: #8a7556 !important; font: 700 20px var(--f-mano) !important; }
 .binder-page-num { font: 400 11px var(--f-maquina) !important; color: #6b5534 !important; }
@@ -6974,3 +6974,32 @@ body.pv-slim #settings-btn:hover { transform: rotate(0); padding-top: 20px; }
   body.pv-slim #settings-btn::after { font-size: 12px; }
   body.pv-slim .hdr-clock { display: none; }
 }
+
+/* ══════════ 2.0 · Sin barra superior: todo está en la tienda ══════════ */
+body.pv-slim header.shop-header { display: none !important; }
+.pv-float { display: none; }
+body.pv-slim .pv-float { position: fixed; left: 0; right: 0; top: 0; z-index: 900; display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 12px 0; pointer-events: none; }
+body.pv-slim .pv-float > * { pointer-events: auto; }
+body.pv-slim .pv-float .hdr-home { margin: 0; }
+body.pv-slim.on-home .pv-float { display: none; }
+body.pv-slim .pv-float .cash-tag { box-shadow: 0 4px 10px rgba(0,0,0,.45); }
+body.pv-slim #pack-container, body.pv-slim #album-screen, body.pv-slim #shop-screen, body.pv-slim #store-screen, body.pv-slim #clients-screen { padding-top: 54px; }
+/* Ajustes: pestaña de papel en la pared, encima de la puerta */
+.hm-settings { position: absolute; right: 18px; top: 0; z-index: 3; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 9px 7px; border: 0; border-radius: 0 0 6px 6px; background: var(--tx-papel); color: var(--pv-ink); font: 700 14px/1 var(--f-mano) !important; box-shadow: 0 4px 8px rgba(0,0,0,.4); transform: rotate(2deg); cursor: pointer; transition: transform .15s, padding .15s; }
+.hm-settings:hover { transform: rotate(0); padding-top: 18px; }
+.hm { padding-top: 26px; }
+@media (max-width: 760px) {
+  .hm-settings { position: fixed; right: 10px; top: 0; padding: 12px 8px 6px; }
+  body.pv-slim .pv-float { padding: 6px 8px 0; }
+}
+/* Vender repetidas: etiqueta de cartón dentro de la tira de filtros */
+#album-screen .alb-tools-r #sell-all-dupes-btn { display: inline-flex; align-items: baseline; gap: 6px; margin-left: auto; padding: 5px 12px !important; border: 0 !important; border-radius: 0 !important; background: var(--tx-carton) !important; color: var(--pv-ink) !important; font: 700 16px var(--f-mano) !important; letter-spacing: 0 !important; box-shadow: 0 3px 6px rgba(0,0,0,.3); transform: rotate(-1.5deg); }
+#album-screen .alb-tools-r #sell-all-dupes-btn:hover { background: var(--tx-carton) !important; transform: rotate(0) translateY(-1px); }
+#album-screen .alb-tools-r #sell-all-dupes-btn em { font-style: normal; color: #6b5534; }
+#album-screen .alb-tools-r #sell-all-dupes-btn b { font: 400 13px var(--f-maquina); color: #2E7D4F; }
+#album-screen .alb-tools-r #sell-all-dupes-btn em { background: none !important; padding: 0 !important; border-radius: 0 !important; min-width: 0 !important; height: auto !important; font: 700 16px var(--f-mano) !important; color: var(--pv-red) !important; }
+/* La caja flotante: etiqueta de papel */
+body.pv-slim .pv-float .cash-tag { background: var(--tx-papel) !important; color: var(--pv-ink) !important; border: 0 !important; }
+body.pv-slim .pv-float .cash-tag .tag-label { color: #6b5534 !important; font: 400 11px var(--f-maquina) !important; letter-spacing: 2px; }
+body.pv-slim .pv-float .cash-tag .tag-value { color: var(--pv-blue) !important; font: 400 17px var(--f-maquina) !important; }
+body.pv-slim #pack-container, body.pv-slim #album-screen, body.pv-slim #shop-screen, body.pv-slim #store-screen, body.pv-slim #clients-screen { padding-top: 60px !important; }

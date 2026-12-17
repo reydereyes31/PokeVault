@@ -1,7 +1,11 @@
 {
-  "version": "1.85.2",
+  "version": "1.85.3",
   "date": "2026-12-17",
   "notes": [
+    "Adiós a la barra de arriba: el nombre, la versión, la caja, el día y la hora ya están en la propia tienda. Los Ajustes son una pestaña de papel que cuelga en la esquina de la pared de la tienda (en el móvil, arriba a la derecha) y el panel se abre debajo de ella",
+    "Fuera de la tienda (álbum, abrir sobres, Callejón…) flotan arriba solo «← Tu tienda» a la izquierda y la caja a la derecha",
+    "Álbum: las cartas que te faltan vuelven a verse en blanco y negro dentro de su funda (con la carpeta nueva habían quedado en blanco)",
+    "Álbum: «Vender duplicados» deja de ser un botón rojo suelto; ahora es una etiqueta de cartón «vender repetidas ×N +$X» dentro de la tira de filtros. La caja que flota fuera de la tienda también es de papel",
     "Cabecera: en el móvil en vertical los ajustes ya no se salen de la pantalla. Se quita el botón de logros de arriba (ya está el libro de logros en la tienda) y Ajustes pasa a ser una pestaña de papel que cuelga del borde superior",
     "Vitrina mucho más rápida: cada clic (abrir el menú de precio, cambiar la etiqueta, poner o retirar una carta) tardaba hasta 2 segundos con colecciones grandes porque volvía a leer todas tus cartas una y otra vez. Ahora las lee una sola vez al abrir la vitrina y cada clic es instantáneo",
     "2.0 · fase 5 (remates): el libro de cuentas se abre. Toca el libro del mostrador y verás lo que tienes en caja, cuántas cosas hay en la vitrina, los encargos y la fama, y en la página de al lado, día a día, todo lo que ha vendido la vitrina y los encargos cumplidos o caducados",
