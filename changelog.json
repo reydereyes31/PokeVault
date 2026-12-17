@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.84",
+    "date": "2026-12-17",
+    "notes": [
+      "2.0 · fase 4: la tienda está viva. La vitrina vende sola: toca la vitrina y pon a la venta cartas o slabs de tu colección (lo protegido no sale). Lo que expones sale del álbum mientras está en la vitrina; si lo retiras, vuelve",
+      "Cada cosa lleva su etiqueta de precio y tú decides: −10 %, mercado, +5 %, +10 %, +20 % o +30 %. Debajo, a mano, te dice cuánto tardará: a precio de mercado se vende en menos de un día, con +5–10 % ganas más pero tarda un par de días, y a +30 % casi nadie lo compra",
+      "Mientras juegas, la vitrina vende hora a hora (te avisa con una campanilla). Si te vas, al volver cuenta como una noche con tope: da igual que vuelvas a las 2 horas o a la semana. «Cerrar y pasar al día» solo cuenta lo que quedaba de jornada; la noche no vende si la saltas",
+      "Al empezar un día ves el ticket «Mientras no estabas» (o «Cierre de caja»): lo vendido, lo que ingresaste, los encargos que caducaron y los nuevos",
+      "El corcho es ahora de encargos: un cliente quiere una carta concreta (a veces gradeada, VG 8, 9 o 10 o más) y paga por encima del mercado, con plazo en días. Si la tienes libre, «✓ la tienes» y la entregas al momento. Si se pasa el plazo, caduca y pierdes un poco de fama",
+      "Reputación: la fama de la tienda (la misma de la Ventanilla) sube con cada venta de la vitrina y cada encargo cumplido. Más fama = más baldas en la vitrina (empiezas con 2 de 4 huecos, hasta 6) y más encargos a la vez. Las baldas que no tienes están tapadas con tela; la vitrina se desliza con la rueda del ratón o el dedo",
+      "Los clientes de la Ventanilla siguen entrando por la puerta"
+    ]
+  },
+  {
     "version": "1.83",
     "date": "2026-12-17",
     "notes": [
