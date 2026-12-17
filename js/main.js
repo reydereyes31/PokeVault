@@ -6,6 +6,7 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
 };
 
 import { setGodPriceFn, packSizeOf, setOfCardId, getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
+import { FRASES } from './frases.js';
 import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
@@ -51,7 +52,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.89.0';
+var APP_VERSION = '1.89.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -11847,7 +11848,7 @@ function renderAttend() {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('.at-offer').click(); });
     $('.at-offer').onclick = () => atTry(c.id, atState.offer);
     $('.at-take').onclick = () => atClose(c.id, theirs, false);
-    $('.at-no').onclick = () => clFinish(c.id, { xp: 0, text: isBuy && free <= 0 ? 'Vaya… pues lo buscaré en otro sitio.' : '¡Otra vez será!', mood: 'meh' });
+    $('.at-no').onclick = () => clFinish(c.id, { xp: 0, text: isBuy && free <= 0 ? fr('no_la_tienes') : fr('despedida'), mood: 'meh' });
     ov.querySelectorAll('.at-q').forEach(b => b.onclick = () => { atState.id = b.dataset.id; atState.offer = null; renderAttend(); });
     ov.querySelector('button.cl-renew')?.addEventListener('click', async () => { await clRenew(); renderAttend(); });
 }
@@ -11856,6 +11857,14 @@ function atDoorHtml(others, st) {
     const n = others.length, hurry = others[0] && (others[0].expiresAt - Date.now()) < 10 * 60000;
     return `<div class="at-door"><div class="at-glass">${others.slice(0, 3).map(o => `<button type="button" class="at-q" data-id="${o.id}" title="${shopEsc(o.name)} · ${o.kind === 'compra' ? 'quiere comprar' : 'viene a vender'} ${shopEsc(o.card.name)}">${clFace(o, 'at-face-sm')}</button>`).join('') || '<span class="at-nobody">fuera no hay nadie</span>'}</div>
       <b>en la cola: ${n}</b>${n ? `<small>${hurry ? 'el siguiente tiene prisa ⏳' : 'toca uno para atenderle antes'}</small>` : st.nextAt ? `<small>próximo en <span data-next="${st.nextAt}">${clFmt(st.nextAt - Date.now())}</span></small>` : ''}</div>`;
+}
+// Una frase al azar de js/frases.js, con {oferta}, {precio} y {carta} ya puestos
+var FRASES_RESERVA = { rechaza_vende: ['Te lo dejo en {precio}.'], rechaza_compra: ['Te doy {precio}.'], ofendido: ['¿Me estás tomando el pelo?'], se_va: ['¡Pues me voy a otra tienda!'], acepta: ['Vale, trato.'], gracias_compra: ['¡Gracias!'], gracias_vende: ['¡Trato hecho!'], despedida: ['¡Otra vez será!'], no_la_tienes: ['Vaya… pues lo buscaré en otro sitio.'] };
+function fr(key, v = {}) {
+    let list = null;
+    try { list = FRASES?.[key]; } catch (_) {}
+    if (!Array.isArray(list) || !list.length) list = FRASES_RESERVA[key] || [''];
+    return String(clPick(list)).replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : m);
 }
 // Le deslizas el papel: ¿acepta, contraoferta o se va?
 function atTry(id, offer) {
@@ -11869,24 +11878,28 @@ function atTry(id, offer) {
     if (c.base0 == null) c.base0 = theirs;          // su tope sale del primer precio, no se mueve
     const limit = isBuy ? c.base0 * (1 + c.flex) : c.base0 * (1 - c.flex);
     const ok = isBuy ? offer <= limit : offer >= limit;
-    if (ok) { clSave(st); try { achEvent('haggleWon'); } catch (_) {} return atClose(id, offer, true); }
-    c.tries = (c.tries || 0) + 1;
+    if (ok) { c.sayDone = fr('acepta'); clSave(st); try { achEvent('haggleWon'); } catch (_) {} return atClose(id, offer, true); }
+    // ¿Cómo de lejos está tu número de lo que aguanta? Muy lejos = se ofende
     const gap = Math.abs(offer - limit) / Math.max(0.01, theirs);
+    const insult = gap > 0.25;
+    c.tries = (c.tries || 0) + (insult ? 2 : 1);
     if (c.tries >= 3 || gap > 0.6) {
         clSave(st);
         try { achEvent('angry'); } catch (_) {}
-        clFinish(id, { xp: -3, text: clPick(['¡Pues me voy a otra tienda!', '¿Tú estás de broma? Adiós.', 'Así no hay manera…']), mood: 'angry', lost: true });
+        clFinish(id, { xp: -3, text: gap > 0.6 ? `${fr('ofendido', { oferta: money2(offer), precio: money2(theirs), carta: c.card.name })} ${fr('se_va')}` : fr('se_va'), mood: 'angry', lost: true });
         return;
     }
-    // Contraoferta: se acerca un poco a tu número y pierde paciencia
-    let meet = theirs + (offer - theirs) * clRand(0.25, 0.45);
+    // Contraoferta: se acerca un poco a tu número (menos si le has ofendido) y pierde paciencia
+    let meet = theirs + (offer - theirs) * (insult ? clRand(0.08, 0.18) : clRand(0.25, 0.45));
     meet = isBuy ? Math.min(meet, limit * 0.985) : Math.max(meet, limit * 1.015);
     if (isBuy) c.pct = Math.max(c.pct, meet / c.market - 1); else c.multi = Math.min(c.multi, meet / c.market);
     if (!c.life0) c.life0 = c.expiresAt - c.arrivedAt;
-    c.expiresAt = Date.now() + (c.expiresAt - Date.now()) * 0.7;
-    const np = money2(clPrice(c));
-    c.say = clPick(isBuy ? [`Uf, tanto no. Te doy ${np} y es mi última palabra… casi.`, `¿${money2(offer)}? Ni de broma. ${np}.`, `Mmm… ${np}, ¿hace?`] : [`¿${money2(offer)}? No, no. Te lo dejo en ${np}.`, `Venga, ${np} y es tuyo.`, `Eso es muy poco… ${np}.`]);
-    c.mood = 'meh';
+    c.expiresAt = Date.now() + (c.expiresAt - Date.now()) * (insult ? 0.4 : 0.7);
+    const vars = { oferta: money2(offer), precio: money2(clPrice(c)), carta: c.card.name };
+    c.say = insult ? fr('ofendido', vars) : fr(isBuy ? 'rechaza_compra' : 'rechaza_vende', vars);
+    // Si la frase no dice su precio, se lo añadimos para que sepas por dónde va
+    if (!c.say.includes(vars.precio)) c.say += ` (${isBuy ? 'te da' : 'pide'} ${vars.precio})`;
+    c.mood = insult ? 'angry' : 'meh';
     clSave(st);
     atState.offer = null;
     sfx.play('flip');
@@ -11918,7 +11931,7 @@ function clDeal(id) {
         sellCard(c.card.id, price, 1);
         try { achEvent('client', { kind: 'compra', name: c.name, haggled: !!c.haggled, long: (c.expiresAt - c.arrivedAt) > 61 * 60000 }); } catch (_) {}
         showToast(`${price >= 0 ? '+' : ''}$${price.toFixed(2)} — ${c.name} se lleva ${c.card.name}`, 'gold', 3500);
-        clFinish(id, { xp: 10 + Math.round(c.pct * 20), served: true, text: '¡Genial, muchas gracias!', mood: 'happy' });
+        clFinish(id, { xp: 10 + Math.round(c.pct * 20), served: true, text: c.sayDone || fr('gracias_compra'), mood: 'happy' });
     } else {
         const inv = getInventoryData();
         if (inv.wallet < price) { showToast(`Caja insuficiente: necesitas $${price.toFixed(2)}`, 'warning'); return; }
@@ -11927,7 +11940,7 @@ function clDeal(id) {
         addCardToInventory(c.card.id, c.market);
         try { achEvent('client', { kind: 'venta', name: c.name, ratio: c.market > 0 ? price / c.market : null }); } catch (_) {}
         showToast(`«${c.card.name}» guardada en el álbum`, 'success', 3500);
-        clFinish(id, { xp: 8, served: true, text: '¡Trato hecho! Que la disfrutes.', mood: 'happy' });
+        clFinish(id, { xp: 8, served: true, text: c.sayDone || fr('gracias_vende'), mood: 'happy' });
     }
     sfx.play('hit');
     refreshUI();
