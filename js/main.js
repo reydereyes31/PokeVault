@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.85';
+var APP_VERSION = '1.85.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -9229,14 +9229,18 @@ function shopFill(o) {
     try { refreshUI(); } catch (_) {}
     return true;
 }
+// Mientras la vitrina está abierta, el índice de cartas se lee una sola vez (leerlo es lento)
+var _vtIdx = null;
+function vtIndex() { return _vtIdx || (_vtIdx = slabCardIndex()); }
+function freeOf(d, id) { const it = d.owned_cards?.[id]; return it ? Math.max(0, (it.quantity || 0) - (it.locked ? 1 : 0)) : 0; }
 // Poner y quitar de la vitrina
 function shopPut(kind, ref, pct = 0.05) {
     const d = getInventoryData(), sh = shopData(d);
     if (sh.vit.length >= shopSlots()) { showToast('La vitrina está llena: sube de reputación para destapar otra balda', 'info', 3000); return false; }
-    const idx = slabCardIndex();
+    const idx = vtIndex();
     let it = null;
     if (kind === 'card') {
-        if (freeCopies(ref) <= 0) { showToast('🔒 No tienes una copia libre de esa carta', 'warning', 2500); return false; }
+        if (freeOf(d, ref) <= 0) { showToast('🔒 No tienes una copia libre de esa carta', 'warning', 2500); return false; }
         const c = idx.get(ref); const own = d.owned_cards[ref];
         const market = Math.max(0.1, (c ? getBestPrice(c) : 0) || own.lastPrice || 0.1);
         own.quantity -= 1; if (own.quantity <= 0) delete d.owned_cards[ref];
@@ -9253,7 +9257,6 @@ function shopPut(kind, ref, pct = 0.05) {
     it.at = Date.now();
     sh.vit.push(it);
     saveInventoryData(d);
-    try { refreshUI(); } catch (_) {}
     return true;
 }
 function shopTake(id) {
@@ -9264,7 +9267,6 @@ function shopTake(id) {
     if (it.kind === 'slab') { d.psa_cards = d.psa_cards || []; d.psa_cards.push(it.slab); }
     else { const o = d.owned_cards[it.cardId]; if (o) o.quantity += 1; else d.owned_cards[it.cardId] = { quantity: 1, lastPrice: it.market }; }
     saveInventoryData(d);
-    try { refreshUI(); } catch (_) {}
 }
 function shopReprice(id, pct) {
     const d = getInventoryData(), sh = shopData(d);
@@ -9283,7 +9285,19 @@ function openVitrina() {
     document.querySelector('.vt-ov')?.remove();
     const ov = document.createElement('div');
     ov.className = 'vt-ov';
-    let sel = null, q = '';
+    let sel = null, q = '', cache = null;
+    _vtIdx = null;
+    // La lista de lo que se puede poner solo se recalcula cuando pones o quitas algo
+    const candidates = d => {
+        if (cache) return cache;
+        const idx = vtIndex();
+        cache = [
+            ...Object.entries(d.owned_cards || {}).map(([id, it]) => { const n = freeOf(d, id); if (n <= 0) return null; const c = idx.get(id); return c ? { kind: 'card', ref: id, name: c.name, set: c.set?.name || '', img: c.images?.small, v: getBestPrice(c) || it.lastPrice || 0, n } : null; }).filter(Boolean),
+            ...(d.psa_cards || []).filter(s => !s.locked).map(s => ({ kind: 'slab', ref: s.certNumber, name: `${s.cardDetails?.name || s.cardId} · VG ${s.grade}${s.black && s.grade >= 10 ? ' Black' : ''}`, set: s.cardDetails?.setName || '', img: s.cardDetails?.images?.small, v: (s.basePrice || 0) * slabMult(s) })),
+        ].filter(x => x.v >= 0.5).sort((a, b) => b.v - a.v);
+        cache.forEach(x => { x.key = `${x.name} ${x.set}`.toLowerCase(); });
+        return cache;
+    };
     const draw = () => {
         const d = getInventoryData(), sh = shopData(d);
         const lvl = shopLevel(), shelves = shopShelves(lvl), slots = shopSlots(lvl);
@@ -9293,11 +9307,7 @@ function openVitrina() {
             rows.push(`<div class="vt-shelf">${items.map(it => vitItemHtml(it, true)).join('')}${items.length < 4 ? `<button type="button" class="vt-free">+ poner<br>algo</button>` : ''}</div>`);
         }
         if (shelves < 6) rows.push(`<div class="vt-shelf is-locked"><span>🔒 balda ${shelves + 1} · se destapa con reputación ★${lvl + 1}</span></div>`);
-        const idx = slabCardIndex();
-        const cands = [
-            ...Object.entries(d.owned_cards || {}).filter(([id]) => freeCopies(id) > 0).map(([id, it]) => { const c = idx.get(id); return c ? { kind: 'card', ref: id, name: c.name, set: c.set?.name || '', img: c.images?.small, v: getBestPrice(c) || it.lastPrice || 0, n: freeCopies(id) } : null; }).filter(Boolean),
-            ...(d.psa_cards || []).filter(s => !s.locked).map(s => ({ kind: 'slab', ref: s.certNumber, name: `${s.cardDetails?.name || s.cardId} · VG ${s.grade}${s.black && s.grade >= 10 ? ' Black' : ''}`, set: s.cardDetails?.setName || '', img: s.cardDetails?.images?.small, v: (s.basePrice || 0) * slabMult(s) })),
-        ].filter(x => x.v >= 0.5 && (!q || `${x.name} ${x.set}`.toLowerCase().includes(q))).sort((a, b) => b.v - a.v).slice(0, 40);
+        const cands = candidates(d).filter(x => !q || x.key.includes(q)).slice(0, 40);
         const cur = sel && sh.vit.find(x => x.id === sel);
         ov.innerHTML = `
           <div class="vt-case">
@@ -9319,22 +9329,24 @@ function openVitrina() {
               <div class="vt-list">${cands.map(x => `<button type="button" class="vt-cand" data-kind="${x.kind}" data-ref="${escapeHtml(String(x.ref))}"><span class="vt-ci" style="background-image:url('${x.img || ''}')"></span><span class="vt-cn"><b>${escapeHtml(x.name)}</b><small>${escapeHtml(x.set)} · mercado ${money2(x.v)}${x.n > 1 ? ` · ×${x.n}` : ''}</small></span><em>poner</em></button>`).join('') || '<p class="vt-help">No hay nada que poner (o está todo protegido).</p>'}</div>
               <p class="vt-tip">Truco: a precio de mercado se vende en menos de un día; con +5–10 % ganas más pero tarda un par de días. Muy caro (+30 %), casi nadie lo compra.</p>`}
           </div>`;
-        ov.querySelector('.vt-close').onclick = () => { ov.remove(); if (homeVisible()) renderHome(); };
+        ov.querySelector('.vt-close').onclick = closeVt;
         ov.querySelectorAll('.vt-item').forEach(b => b.onclick = () => { sel = b.dataset.id; draw(); });
         ov.querySelectorAll('.vt-free').forEach(b => b.onclick = () => { sel = null; draw(); ov.querySelector('.vt-q')?.focus(); });
         ov.querySelector('.vt-back')?.addEventListener('click', () => { sel = null; draw(); });
-        ov.querySelector('.vt-take')?.addEventListener('click', () => { shopTake(sel); sfx.play('flip'); showToast('Vuelve a tu álbum', 'info', 1800); sel = null; draw(); });
+        ov.querySelector('.vt-take')?.addEventListener('click', () => { shopTake(sel); cache = null; sfx.play('flip'); showToast('Vuelve a tu álbum', 'info', 1800); sel = null; draw(); });
         ov.querySelectorAll('.vt-prices [data-m]').forEach(b => b.onclick = () => { shopReprice(sel, +b.dataset.m); sfx.play('flip'); draw(); });
         const qi = ov.querySelector('.vt-q');
         if (qi) qi.oninput = () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; draw(); const n = ov.querySelector('.vt-q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} };
         ov.querySelectorAll('.vt-cand').forEach(b => b.onclick = () => {
             const ok = shopPut(b.dataset.kind, b.dataset.kind === 'slab' ? +b.dataset.ref : b.dataset.ref);
-            if (ok) { sfx.play('flip'); const sh2 = shopData(); sel = sh2.vit[sh2.vit.length - 1]?.id || null; }
+            if (ok) { cache = null; sfx.play('flip'); const sh2 = shopData(); sel = sh2.vit[sh2.vit.length - 1]?.id || null; }
             draw();
         });
     };
+    // Al cerrar se actualiza lo demás (álbum, caja, logros) una sola vez
+    function closeVt() { ov.remove(); _vtIdx = null; try { refreshUI(); } catch (_) {} if (homeVisible()) renderHome(); }
     draw();
-    ov.addEventListener('click', e => { if (e.target === ov) { ov.remove(); if (homeVisible()) renderHome(); } });
+    ov.addEventListener('click', e => { if (e.target === ov) closeVt(); });
     document.body.appendChild(ov);
 }
 // ── Un encargo del corcho ──

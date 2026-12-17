@@ -1,7 +1,8 @@
 {
-  "version": "1.85",
+  "version": "1.85.1",
   "date": "2026-12-17",
   "notes": [
+    "Vitrina mucho más rápida: cada clic (abrir el menú de precio, cambiar la etiqueta, poner o retirar una carta) tardaba hasta 2 segundos con colecciones grandes porque volvía a leer todas tus cartas una y otra vez. Ahora las lee una sola vez al abrir la vitrina y cada clic es instantáneo",
     "2.0 · fase 5 (remates): el libro de cuentas se abre. Toca el libro del mostrador y verás lo que tienes en caja, cuántas cosas hay en la vitrina, los encargos y la fama, y en la página de al lado, día a día, todo lo que ha vendido la vitrina y los encargos cumplidos o caducados",
     "Logros en la pared: junto al cartel de la tienda cuelgan enmarcados como diplomas tus dos últimos logros (al tocarlos se abre el Libro de logros). El cuadro de Logros del mostrador te dice cuántos llevas",
     "Móvil: las barras flotantes que dejaban hueco para la antigua barra de abajo (albarán del álbum, Trastienda…) vuelven a pegarse al borde de la pantalla",
