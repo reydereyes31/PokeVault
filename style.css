@@ -7012,3 +7012,10 @@ body.pv-slim #pack-container, body.pv-slim #album-screen, body.pv-slim #shop-scr
 .hm-post.is-special { position: relative; background: linear-gradient(#F4C98Bee, #F4C98Bee), var(--tx-papel); }
 .hm-post.is-special.is-blue { background: linear-gradient(#BFE3F2ee, #BFE3F2ee), var(--tx-papel); }
 .hm-post em.hm-esp { display: inline-block; margin-bottom: 3px; padding: 0 6px; border: 2px solid #8E2A1F; border-radius: 3px; font: 400 11px/1.5 var(--f-maquina); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: #8E2A1F; transform: rotate(-3deg); }
+
+/* ══════════ 2.0 · O · El tapete se acerca ══════════ */
+.mat-zoom { position: fixed; z-index: 9000; transform-origin: 0 0; border-radius: 10px; background: var(--tx-tapete); box-shadow: 0 20px 50px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.12); pointer-events: none; will-change: transform; }
+/* Mientras se comprueban los precios, el tapete ya está puesto */
+#pack-container:has(> .idle-preparing) { align-items: stretch; justify-content: stretch; padding: 14px 18px; }
+#pack-container > .idle-preparing { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 36px; margin: 0; border-radius: 10px; background: var(--tx-tapete); box-shadow: 0 14px 30px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }
+@media (max-width: 760px) { #pack-container:has(> .idle-preparing) { padding: 10px 8px; } #pack-container > .idle-preparing { gap: 18px; } }

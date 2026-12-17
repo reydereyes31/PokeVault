@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.85.4';
+var APP_VERSION = '1.86.0';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -583,6 +583,8 @@ function setActiveNav(id) {
 }
 const isStoreVisible = () => document.getElementById('store-screen')?.style.display === 'block';
 function showCounter() {
+    // 2.0 · O · El Mostrador ya no es un sitio: si no hay nada sobre el tapete, vuelves a la tienda
+    if (!packSessionActive && !packOpenInProgress && !packContainer.querySelector('.pv-open, .mo, .bxc-view, .idle-preparing')) { showHome(); return; }
     albumScreen.style.display = 'none';
     shopScreen.style.display  = 'none';
     packContainer.style.display = 'flex';
@@ -1437,8 +1439,8 @@ let packOpenInProgress = false;
 var packSessionActive = false;
 function blockIfPackPending() {
     if (!packSessionActive && !packOpenInProgress) return false;
-    showToast('Termina primero el sobre que tienes en el Mostrador', 'warning', 3500);
-    showCounter();
+    showToast('Termina primero el sobre que tienes en el tapete', 'warning', 3500);
+    goToMat();
     return true;
 }
 
@@ -1476,7 +1478,7 @@ async function doOpenPacksInner(cantidad) {
 
     // Confirmación para x5 y x10 (anti-missclick)
     if (cantidad > 1) {
-        if (!(await pvAsk({ k: 'Mostrador', title: `¿Abrir ${cantidad} sobres?`, text: `${cantidad} sobres de ${currentSetInfo?.name || 'esta colección'} (${cartasTxt(packN())} cada uno, ${cantidad * packN()} en total) por $${totalCost.toFixed(2)}.`, ok: `Abrir ${cantidad} sobres · $${totalCost.toFixed(2)}`, cancel: 'Ahora no' }))) return;
+        if (!(await pvAsk({ k: 'El tapete', title: `¿Abrir ${cantidad} sobres?`, text: `${cantidad} sobres de ${currentSetInfo?.name || 'esta colección'} (${cartasTxt(packN())} cada uno, ${cantidad * packN()} en total) por $${totalCost.toFixed(2)}.`, ok: `Abrir ${cantidad} sobres · $${totalCost.toFixed(2)}`, cancel: 'Ahora no' }))) return;
     }
 
     // Bloquear TODOS los controles
@@ -1495,11 +1497,12 @@ async function doOpenPacksInner(cantidad) {
     if (profitDisplay) profitDisplay.innerText = "0.00";
 
     const setId = document.getElementById('set-selector').value;
+    renderIdle('preparing', { count: cantidad });
+    if (homeVisible()) await matZoom('in');
     albumScreen.style.display = 'none';
     shopScreen.style.display  = 'none';
     packContainer.style.display = 'flex';
     setActiveNav('nav-counter');
-    renderIdle('preparing', { count: cantidad });
 
     if (cantidad === 1) {
         // Apertura normal con animación carta a carta
@@ -1789,6 +1792,7 @@ function renderMultiPackSummary(resumen, cantidad, totalCost) {
     if (continueBtn) {
         continueBtn.onclick = () => {
             renderIdle(currentSetData ? 'ready' : 'choose');
+            backToShop();
             updateOpenButton();
             setSelector.disabled = false;
             orderSelector.disabled = false;
@@ -2461,9 +2465,9 @@ function renderPack(pack, opts = {}) {
         );
         const actions = el('div', 'pv-sum-actions');
         // Las cartas ya están en el álbum: un botón lleva al ticket (con todas las opciones) y el otro abre otro
-        const saveBtn = el('button', 'pv-btn-secondary', boxCtx ? '📦 Volver a la caja' : 'Guardar y ver ticket');
+        const saveBtn = el('button', 'pv-btn-secondary', boxCtx ? '📦 Volver a la caja' : '← Volver a la tienda');
         saveBtn.type = 'button';
-        const againBtn = el('button', 'pv-btn-primary', boxCtx ? boxCtx.nextLabel() : `Guardar y abrir otro · $${packCost.toFixed(2)}`);
+        const againBtn = el('button', 'pv-btn-primary', boxCtx ? boxCtx.nextLabel() : `Otro sobre · $${packCost.toFixed(2)}`);
         againBtn.type = 'button';
         const qs = quickSellBtn(() => items.map((it, k) => ({ it, stamp: kind => { goneStamp(slots[k], kind); if (stageIndex === k) goneStamp(stageCard, kind); } })), { label: 'Venta rápida', cls: 'pv-btn-secondary' });
         actions.append(qs, saveBtn, againBtn);
@@ -2492,8 +2496,8 @@ function renderPack(pack, opts = {}) {
             root.classList.add('pv-saving');
             setTimeout(() => {
                 if (!root.isConnected) return;
-                renderIdle('saved', { count: items.length, best, total: currentPackProfit, net, god: isGod });
-            }, 700);
+                backToShop();
+            }, 250);
         };
         againBtn.onclick = async () => {
             if (againBtn.disabled || packOpenInProgress) return;
@@ -2508,7 +2512,7 @@ function renderPack(pack, opts = {}) {
                 againBtn.disabled = false;
                 saveBtn.disabled = false;
                 actions.classList.remove('pv-busy');
-                againBtn.textContent = `Guardar y abrir otro · $${packCost.toFixed(2)}`;
+                againBtn.textContent = `Otro sobre · $${packCost.toFixed(2)}`;
             }
         };
 
@@ -4585,7 +4589,7 @@ function renderIdle(state, info = {}) {
     // mientras estás en el Álbum, la Ventanilla o la Trastienda, el Mostrador se prepara por
     // detrás sin aparecer encima (antes salía sobre el álbum y lo empujaba hacia abajo).
     const otherScreen = isStoreVisible() || albumScreen.style.display === 'block' || shopScreen.style.display === 'block'
-        || document.getElementById('clients-screen')?.style.display === 'block';
+        || document.getElementById('clients-screen')?.style.display === 'block' || homeVisible();
     packContainer.style.display = otherScreen ? 'none' : 'flex';
 
     const wrap = mk('div', `idle idle-${state}`);
@@ -5411,7 +5415,7 @@ async function renderShelf() {
             const p = document.createElement('p');
             p.className = 'placeholder-text shelf-empty';
             p.textContent = !started.length && !shelfShowAll
-                ? 'Todavía no tienes cartas. Abre tu primer sobre en el Mostrador y aparecerá aquí su colección.'
+                ? 'Todavía no tienes cartas. Abre tu primer sobre en el tapete de tu tienda y aparecerá aquí su colección.'
                 : 'Ninguna colección cumple estos filtros.';
             holder.appendChild(p);
             return;
@@ -5929,10 +5933,10 @@ async function renderProduct(setId) {
     // Cargar las cartas de la colección (pasa a ser la colección actual)
     buyBtns.forEach(b => { b.disabled = true; });
     if (packSessionActive || packOpenInProgress) {
-        status.textContent = 'Tienes un sobre a medio abrir en el Mostrador. Termínalo para poder comprar. ';
-        const go = mkEl('button', 'pr-link', 'Ir al Mostrador');
+        status.textContent = 'Tienes un sobre a medio abrir en el tapete. Termínalo para poder comprar. ';
+        const go = mkEl('button', 'pr-link', 'Ir al tapete');
         go.type = 'button';
-        go.onclick = () => showCounter();
+        go.onclick = () => goToMat();
         status.appendChild(go);
         status.classList.add('is-error');
         return;
@@ -6087,7 +6091,7 @@ async function buyBox() {
         showToast(`Saldo insuficiente: la caja cuesta ${money2(cost)}.`, 'warning');
         return;
     }
-    if (!(await pvAsk({ k: 'Mostrador', title: '¿Comprar la caja?', text: `Booster box de ${set.name}: ${BOX_PACKS} sobres por ${money2(cost)}.`, ok: `Comprar · ${money2(cost)}`, cancel: 'Ahora no' }))) return;
+    if (!(await pvAsk({ k: 'El tapete', title: '¿Comprar la caja?', text: `Booster box de ${set.name}: ${BOX_PACKS} sobres por ${money2(cost)}.`, ok: `Comprar · ${money2(cost)}`, cancel: 'Ahora no' }))) return;
     if (packOpenInProgress || getInventoryData().wallet < cost) return;
     updateWallet(-cost);
     refreshUI();
@@ -8320,12 +8324,12 @@ function renderMultiOpen(packs, ctx) {
     }
     function actionsEl() {
         const box = el('div', 'mo-actions');
-        const save = el('button', 'mo-btn-ghost', 'Guardar en álbum');
+        const save = el('button', 'mo-btn-ghost', '← Volver a la tienda');
         save.type = 'button';
         const again = el('button', 'mo-btn', `Abrir ${cantidad} más · ${money(currentPackPrice * cantidad)}`);
         again.type = 'button';
         const best = all.reduce((a, b) => (b.price > a.price ? b : a), all[0]);
-        save.onclick = () => renderIdle('saved', { count: totalCards, best, total: totalValue, net: totalValue - totalCost, god: !!ctx.godPacks });
+        save.onclick = () => backToShop();
         again.onclick = () => { if (!packOpenInProgress) doOpenPacks(cantidad); };
         const qs = quickSellBtn(() => all.map(it => ({ it, stamp: kind => (it._els || []).forEach(e => e.isConnected && goneStamp(e, kind)) })), { label: 'Venta rápida', cls: 'mo-btn-ghost mo-qs' });
         box.append(qs, save, again);
@@ -8968,7 +8972,7 @@ hdrHome.type = 'button';
 hdrHome.id = 'hdr-home';
 hdrHome.className = 'hdr-home';
 hdrHome.innerHTML = '← <span>Tu tienda</span>';
-hdrHome.addEventListener('click', () => showHome());
+hdrHome.addEventListener('click', () => { if (packContainer.style.display !== 'none' && packContainer.querySelector('.pv-open, .mo')) backToShop(); else showHome(); });
 const hdrClock = document.createElement('span');
 hdrClock.id = 'hdr-clock';
 hdrClock.className = 'hdr-clock';
@@ -9049,6 +9053,47 @@ function showHome() {
     renderHome();
     shopMorning();
     window.scrollTo({ top: 0 });
+}
+// ── 2.0 · O · El tapete se acerca: abrir sobres es inclinarse sobre el tapete de la tienda ──
+// Un tapete «fantasma» crece desde el de la tienda hasta ocupar la pantalla (o al revés al volver).
+function matZoom(dir) {
+    return new Promise(res => {
+        let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) {}
+        const src = document.querySelector('#home-screen .hm-mat');
+        if (reduce || !src || !src.getClientRects().length || !document.body.animate) return res();
+        const vw = innerWidth, vh = innerHeight;
+        const r = src.getBoundingClientRect();
+        const small = { left: Math.max(-40, r.left), top: Math.min(Math.max(-40, r.top), vh - 60), width: r.width, height: r.height };
+        const big = { left: 10, top: vw < 700 ? 50 : 14, width: vw - 20, height: vh - (vw < 700 ? 60 : 28) };
+        const z = document.createElement('div');
+        z.className = 'mat-zoom';
+        Object.assign(z.style, { left: big.left + 'px', top: big.top + 'px', width: big.width + 'px', height: big.height + 'px' });
+        document.body.appendChild(z);
+        const tf = a => `translate(${a.left - big.left}px, ${a.top - big.top}px) scale(${a.width / big.width}, ${a.height / big.height})`;
+        const from = dir === 'in' ? small : big, to = dir === 'in' ? big : small;
+        const anim = z.animate([
+            { transform: tf(from), borderRadius: '8px', opacity: dir === 'in' ? 1 : 1 },
+            { transform: tf(to), borderRadius: dir === 'in' ? '10px' : '8px', opacity: dir === 'in' ? 1 : .9 }
+        ], { duration: dir === 'in' ? 460 : 420, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+        if (dir === 'in') try { homeScreenEl().animate([{ opacity: 1 }, { opacity: .35 }], { duration: 460, fill: 'forwards' }); } catch (_) {}
+        try { sfx.play('flip'); } catch (_) {}
+        const done = () => {
+            res();
+            // Se funde con lo que hay debajo (el tapete de verdad o la tienda)
+            z.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }).onfinish = () => z.remove();
+            try { homeScreenEl().getAnimations().forEach(a => a.cancel()); } catch (_) {}
+        };
+        anim.onfinish = done;
+        setTimeout(() => { if (z.isConnected && anim.playState !== 'finished') { anim.finish(); } }, 1200);
+    });
+}
+// Desde la tienda, entrar al tapete (si hay un sobre a medias, para seguir abriéndolo)
+async function goToMat() { if (homeVisible()) await matZoom('in'); showCounter(); }
+// Terminar en el tapete y volver a la tienda con el tapete alejándose
+async function backToShop() {
+    showHome();
+    await new Promise(r => requestAnimationFrame(() => r()));
+    await matZoom('out');
 }
 function updateHomeClock() {
     const s = scGet(), el = document.querySelector('.hm-clock');
@@ -9149,9 +9194,9 @@ function renderHome() {
         <div class="hm-mat">
           <button type="button" class="hm-pack${ready ? '' : ' is-empty'}" title="Cambiar de sobre"></button>
           <div class="hm-mat-r">
-            <b class="hm-mat-t">${ready ? `${escapeHtml(cleanSetName(setName))} · ${money2(currentPackPrice)}` : 'Elige qué sobres abrir'}</b>
+            <b class="hm-mat-t">${packSessionActive ? 'Tienes un sobre a medio abrir' : ready ? `${escapeHtml(cleanSetName(setName))} · ${money2(currentPackPrice)}` : 'Elige qué sobres abrir'}</b>
             <div class="hm-open">
-              ${ready ? `<button type="button" class="pv-ticket is-gold" data-n="1">Abrir 1</button><button type="button" class="pv-ticket" data-n="5">×5</button><button type="button" class="pv-ticket" data-n="10">×10</button>${hasBox ? '<button type="button" class="pv-ticket" data-box="1">Caja</button>' : ''}` : '<button type="button" class="pv-ticket is-gold hm-pick">Ir a la Tienda de sobres</button>'}
+              ${packSessionActive ? '<button type="button" class="pv-ticket is-gold hm-resume">Seguir abriendo →</button>' : ready ? `<button type="button" class="pv-ticket is-gold" data-n="1">Abrir 1</button><button type="button" class="pv-ticket" data-n="5">×5</button><button type="button" class="pv-ticket" data-n="10">×10</button>${hasBox ? '<button type="button" class="pv-ticket" data-box="1">Caja</button>' : ''}` : '<button type="button" class="pv-ticket is-gold hm-pick">Ir a la Tienda de sobres</button>'}
             </div>
             <button type="button" class="hm-change">↻ cambiar de sobre</button>
           </div>
@@ -9182,6 +9227,7 @@ function renderHome() {
     el.querySelector('.hm-ledger').onclick = () => openLedger();
     el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => showStore(null));
     el.querySelectorAll('.hm-open [data-n]').forEach(b => b.onclick = () => doOpenPacks(+b.dataset.n));
+    el.querySelector('.hm-resume')?.addEventListener('click', () => goToMat());
     el.querySelector('.hm-open [data-box]')?.addEventListener('click', () => showStore(setSelector.value));
     el.querySelector('.hm-nextday').onclick = async () => {
         const open = scOpen(scGet());
