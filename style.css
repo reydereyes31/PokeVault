@@ -7202,3 +7202,6 @@ body.pv-slim #pack-container, body.pv-slim #album-screen, body.pv-slim #shop-scr
   .at-empty { grid-column: 1 / -1; }
 }
 .at-person .at-face { height: auto; }
+/* 1.88.1 · sello de qué acepta cada encargo */
+em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border: 1.5px solid #24508f; border-radius: 3px; font: 400 10px/1.6 var(--f-maquina); font-style: normal; letter-spacing: .05em; text-transform: uppercase; color: #24508f; transform: rotate(-2deg); white-space: nowrap; vertical-align: middle; }
+.hm-post em.hm-rule { display: table; margin: 3px 0 2px; }

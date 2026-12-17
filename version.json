@@ -1,10 +1,9 @@
 {
-  "version": "1.88.0",
+  "version": "1.88.1",
   "date": "2026-12-17",
   "notes": [
-    "Nuevo: atender en el mostrador (sustituye a la pantalla de la Ventanilla). Al pulsar la puerta de tu tienda, el cliente se planta delante del mostrador con su bocadillo y lo que trae va al tapete; en la ventana de la puerta ves la cola y puedes tocar a otro para atenderle antes",
-    "Regateo con papelito: escribes tu precio (o lo subes y bajas con los botones) y se lo deslizas. Si está dentro de lo que ese cliente aguanta, trato hecho; si no, te hace una contraoferta. Tienes 3 intentos: al tercer «no» se va enfadado y pierdes algo de fama. Los clientes fáciles ceden más que los duros",
-    "Vela de paciencia: se consume con el tiempo y cada oferta rechazada la gasta más deprisa. Los que tienen prisa lo avisan",
-    "Al cerrar trato cae el sello «TRATO HECHO» sobre el tapete y suena la caja. Las cartas que compras van a tu álbum; el papel de cuentas te dice cómo queda tu caja si aceptas. Los encargos siguen aparte, en el corcho"
+    "Más tipos de encargo especial, cada uno con un sello en su nota del corcho que dice qué acepta: «solo carta» (cartas sueltas de una colección), «solo VG 8+/9+/10» (slabs de esa colección con esa nota), «acepta VG» (de esa colección, suelta o gradeada), «VG · de lo que sea» (cualquier slab con esa nota) y «solo carta · de lo que sea» (cualquier carta suelta). Siguen los de carta concreta, suelta o en slab",
+    "En los encargos con slabs cuenta el valor del slab (carta × nota). Al entregar se da siempre lo más barato que cumpla, para que no regales lo mejor. Pagan distinto según lo difícil que sea: los de «solo VG» de una colección son los que más pagan",
+    "Los encargos de slabs salen a partir del nivel 3 de fama y la nota mínima sube con tu nivel (VG 8, luego 9, y 10 en los niveles altos)"
   ]
 }

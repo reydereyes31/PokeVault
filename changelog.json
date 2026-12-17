@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.88.1",
+    "date": "2026-12-17",
+    "notes": [
+      "Más tipos de encargo especial, cada uno con un sello en su nota del corcho que dice qué acepta: «solo carta» (cartas sueltas de una colección), «solo VG 8+/9+/10» (slabs de esa colección con esa nota), «acepta VG» (de esa colección, suelta o gradeada), «VG · de lo que sea» (cualquier slab con esa nota) y «solo carta · de lo que sea» (cualquier carta suelta). Siguen los de carta concreta, suelta o en slab",
+      "En los encargos con slabs cuenta el valor del slab (carta × nota). Al entregar se da siempre lo más barato que cumpla, para que no regales lo mejor. Pagan distinto según lo difícil que sea: los de «solo VG» de una colección son los que más pagan",
+      "Los encargos de slabs salen a partir del nivel 3 de fama y la nota mínima sube con tu nivel (VG 8, luego 9, y 10 en los niveles altos)"
+    ]
+  },
+  {
     "version": "1.88.0",
     "date": "2026-12-17",
     "notes": [
