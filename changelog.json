@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.87.1",
+    "date": "2026-12-17",
+    "notes": [
+      "Arreglado el catálogo de sobres y cajas: con todas las colecciones reales, la fila de épocas ensanchaba la página izquierda y la ficha de la derecha se quedaba fuera de la pantalla (parecía que no pasaba nada al elegir una colección). Ahora el libro cabe entero y las épocas bajan a varias filas",
+      "Atajo en el catálogo: la colección elegida muestra un botón rojo «al tapete →» en su fila (o doble clic en ella) para ponerla en el tapete y cerrar el catálogo de una vez"
+    ]
+  },
+  {
     "version": "1.87.0",
     "date": "2026-12-17",
     "notes": [

@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.87.0';
+var APP_VERSION = '1.87.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5662,8 +5662,10 @@ async function openCatalog(selId) {
             r.innerHTML = `<span class="cat-thumb">${s.images?.logo ? `<img class="cat-logo" src="${escapeHtml(s.images.logo)}" alt="" loading="lazy">` : ''}</span>
               <span class="cat-row-t"><b>${escapeHtml(s.name)}</b><small>${[s.releaseDate?.slice(0, 4), total ? `${total} cartas` : null, have ? `tienes ${have}${total ? `/${total}` : ''}` : 'sin empezar'].filter(Boolean).join(' · ')}</small>
               ${onMat ? '<em class="cat-flag">en el tapete</em>' : pending[s.id] ? '<em class="cat-flag is-box">caja a medias</em>' : total && have >= total ? '<em class="cat-flag is-done">completa</em>' : ''}</span>
-              <span class="cat-price">${money2(getPackPrice(s))}</span>`;
+              <span class="cat-price">${money2(getPackPrice(s))}<span class="cat-go" role="button" tabindex="0">${onMat ? '✓ en el tapete' : 'al tapete →'}</span></span>`;
             addPackArt(r.querySelector('.cat-thumb'), s.id);
+            r.querySelector('.cat-go').addEventListener('click', async e => { e.stopPropagation(); close(); await catPutOnMat(s); });
+            r.ondblclick = async () => { close(); await catPutOnMat(s); };
             r.onclick = () => { sel = s; catState.sel = s.id; list.querySelectorAll('.cat-row').forEach(x => x.classList.toggle('is-sel', x === r)); drawRight(); book.classList.add('is-detail'); };
             r.addEventListener('pointerenter', () => warmPackArt(s.id), { once: true });
             list.appendChild(r);
