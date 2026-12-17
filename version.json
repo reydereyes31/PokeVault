@@ -1,9 +1,9 @@
 {
-  "version": "1.86.0",
+  "version": "1.87.0",
   "date": "2026-12-17",
   "notes": [
-    "El Mostrador deja de ser un sitio: al pulsar «Abrir» en el tapete de tu tienda, el tapete se acerca y ocupa la pantalla (como inclinarte sobre la mesa). Al acabar, «← Volver a la tienda» y el tapete se aleja; «Otro sobre» abre el siguiente sin salir",
-    "Si sales a mitad de un sobre, el tapete de la tienda lo dice («Tienes un sobre a medio abrir») y con «Seguir abriendo» vuelves donde lo dejaste",
-    "La espera mientras se comprueban los precios ya ocurre sobre el tapete, y en ×5 / ×10 «Guardar en álbum» pasa a ser «← Volver a la tienda» (las cartas se guardan igual)"
+    "Nuevo catálogo del distribuidor: «↻ cambiar de sobre» (o tocar el sobre del tapete) abre un libro encima de tu tienda. A la izquierda, las colecciones por épocas en pestañas de colores, con buscador, precio y cuántas tienes; a la derecha la elegida: sobre, caja, cuánto sale el sobre en caja, probabilidades y su álbum. Sustituye a la antigua pantalla «Sobres»",
+    "«Poner en el tapete» deja esa colección lista en el mostrador sin salir de la tienda (el tapete dice «Poniendo … en el tapete…» mientras carga)",
+    "La caja ya no te saca a la pantalla vieja: «Caja» en el tapete la compra (o sigue la que tengas a medias) y el tapete se acerca igual que con los sobres; la caja se abre encima del tapete verde. «Seguir luego» te devuelve a la tienda. Las cajas a medias salen al pie del catálogo"
   ]
 }

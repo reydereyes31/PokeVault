@@ -51,7 +51,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.86.0';
+var APP_VERSION = '1.87.0';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -650,8 +650,8 @@ async function initSet() {
             <div style="font-size:0.9rem;">Cargando colección...</div>
         </div>
     `;
-    // Si se elige desde la Tienda, se carga en segundo plano sin cambiar de pantalla
-    if (!isStoreVisible()) {
+    // Si se elige desde la Tienda (o el catálogo), se carga en segundo plano sin cambiar de pantalla
+    if (!isStoreVisible() && !homeVisible()) {
         packContainer.style.display = 'flex';
         albumScreen.style.display = 'none';
         setActiveNav('nav-counter');
@@ -4158,7 +4158,7 @@ setSelector.addEventListener('change', initSet);
 
 async function startApp() {
     renderIdle('choose');
-    showStore();
+    showStoreOld();
     await loadSetsIntoSelector();
     refreshUI();
 
@@ -5570,6 +5570,12 @@ function updateSetChip() {
 }
 
 function showStore(productId) {
+    // 2.0 · P · La «Tienda de sobres» es ahora el catálogo del distribuidor, encima de tu tienda
+    let tour = true; try { tour = !!localStorage.getItem(TOUR_KEY); } catch (_) {}
+    if (tour) { openCatalog(productId || null); return; }
+    showStoreOld(productId);
+}
+function showStoreOld(productId) {
     if (productId !== undefined) storeState.product = productId;
     setActiveNav('nav-store');
     packContainer.style.display = 'none';
@@ -5582,6 +5588,144 @@ function showStore(productId) {
 }
 document.getElementById('nav-store')?.addEventListener('click', () => showStore(null));
 document.getElementById('current-set-chip')?.addEventListener('click', () => showStore(null));
+
+// ══════════ 2.0 · P · El catálogo del distribuidor ══════════
+// Un libro abierto encima de la tienda: a la izquierda las colecciones por épocas, a la derecha la elegida.
+var catState = { era: null, q: '', sel: null };
+var _matLoading = null;
+var CAT_TAB_COLS = ['#F2D27A', '#A9D3EC', '#B5DDB0', '#F2BCD3', '#CDBCE8', '#F5C99A', '#D9D2C2'];
+function catSeason() { const m = new Date().getMonth(); return m < 2 || m === 11 ? 'invierno' : m < 5 ? 'primavera' : m < 8 ? 'verano' : 'otoño'; }
+// Pone una colección en el tapete de la tienda (la carga si hace falta)
+async function catPutOnMat(set) {
+    if (setSelector.value === set.id && currentSetData) return true;
+    if (packSessionActive || packOpenInProgress) { blockIfPackPending(); return false; }
+    setSelector.value = set.id;
+    _matLoading = cleanSetName(set.name);
+    if (homeVisible()) renderHome();
+    try { await initSet(); } finally { _matLoading = null; }
+    if (homeVisible()) renderHome();
+    const ok = setSelector.value === set.id && !!currentSetData;
+    if (!ok) showToast('No se pudo cargar la colección ahora mismo. Inténtalo de nuevo.', 'warning');
+    return ok;
+}
+async function openCatalog(selId) {
+    if (!homeVisible()) showHome();
+    document.querySelector('.cat-ov')?.remove();
+    const ov = mkEl('div', 'cat-ov');
+    ov.innerHTML = `<div class="cat-book">
+        <button type="button" class="cat-close">✕ cerrar</button>
+        <section class="cat-l">
+          <div class="cat-k">Distribuidora Poké-Papel · catálogo de ${catSeason()}</div>
+          <h2 class="cat-h">Sobres y cajas</h2>
+          <div class="cat-tabs"></div>
+          <label class="cat-q"><span>🔍</span><input type="search" placeholder="buscar colección…" aria-label="Buscar colección"></label>
+          <div class="cat-list"><p class="cat-wait">Abriendo el catálogo…</p></div>
+          <div class="cat-pend"></div>
+        </section>
+        <section class="cat-r"></section>
+      </div>`;
+    document.body.appendChild(ov);
+    const book = ov.querySelector('.cat-book'), tabs = ov.querySelector('.cat-tabs'), list = ov.querySelector('.cat-list'), right = ov.querySelector('.cat-r'), q = ov.querySelector('.cat-q input');
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.querySelector('.cat-close').onclick = close;
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    try { book.animate([{ transform: 'translateY(30px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'ease-out' }); } catch (_) {}
+    sfx.play('flip');
+
+    const sets = (await getSetsList()).slice().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)));
+    if (!ov.isConnected) return;
+    if (!sets.length) { list.innerHTML = '<p class="cat-wait">No se pudo abrir el catálogo (el servidor de cartas no contesta). Prueba en unos segundos.</p>'; return; }
+    const owned = ownedBySet();
+    const pending = {}; loadBoxes().forEach(b => { if (b.packs.some(p => !p.opened)) pending[b.setId] = b; });
+    const eras = []; sets.forEach(s => { if (s.series && !eras.includes(s.series)) eras.push(s.series); });
+    catState.sel = selId || setSelector.value || catState.sel || sets[0].id;
+    let sel = sets.find(s => s.id === catState.sel) || sets[0];
+    catState.era = sel.series || eras[0];
+    q.value = catState.q = '';
+
+    const drawTabs = () => {
+        tabs.innerHTML = eras.map((e, i) => `<button type="button" class="cat-tab${!catState.q && e === catState.era ? ' is-on' : ''}" style="--c:${CAT_TAB_COLS[i % CAT_TAB_COLS.length]}" data-era="${escapeHtml(e)}">${escapeHtml(eraName(e))}</button>`).join('');
+        tabs.querySelectorAll('.cat-tab').forEach(b => b.onclick = () => { catState.era = b.dataset.era; catState.q = q.value = ''; drawTabs(); drawList(); list.scrollTop = 0; });
+        tabs.querySelector('.is-on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    const drawList = () => {
+        const term = norm(catState.q.trim());
+        const rows = sets.filter(s => term ? norm(`${s.name} ${s.series} ${eraName(s.series)} ${s.id}`).includes(term) : s.series === catState.era);
+        list.innerHTML = rows.length ? '' : '<p class="cat-wait">No hay ninguna colección con ese nombre.</p>';
+        rows.forEach(s => {
+            const total = s.total || s.printedTotal || 0, have = owned[s.id]?.size || 0;
+            const onMat = s.id === setSelector.value && currentSetData;
+            const r = mkEl('button', `cat-row${s.id === sel.id ? ' is-sel' : ''}`);
+            r.type = 'button';
+            r.innerHTML = `<span class="cat-thumb">${s.images?.logo ? `<img class="cat-logo" src="${escapeHtml(s.images.logo)}" alt="" loading="lazy">` : ''}</span>
+              <span class="cat-row-t"><b>${escapeHtml(s.name)}</b><small>${[s.releaseDate?.slice(0, 4), total ? `${total} cartas` : null, have ? `tienes ${have}${total ? `/${total}` : ''}` : 'sin empezar'].filter(Boolean).join(' · ')}</small>
+              ${onMat ? '<em class="cat-flag">en el tapete</em>' : pending[s.id] ? '<em class="cat-flag is-box">caja a medias</em>' : total && have >= total ? '<em class="cat-flag is-done">completa</em>' : ''}</span>
+              <span class="cat-price">${money2(getPackPrice(s))}</span>`;
+            addPackArt(r.querySelector('.cat-thumb'), s.id);
+            r.onclick = () => { sel = s; catState.sel = s.id; list.querySelectorAll('.cat-row').forEach(x => x.classList.toggle('is-sel', x === r)); drawRight(); book.classList.add('is-detail'); };
+            r.addEventListener('pointerenter', () => warmPackArt(s.id), { once: true });
+            list.appendChild(r);
+        });
+    };
+    const drawRight = () => {
+        const s = sel, total = s.total || s.printedTotal || 0, have = owned[s.id]?.size || 0;
+        const pp = getPackPrice(s), hasBox = boxAvailable(s), bp = hasBox ? getBoxPrice(s) : 0, pend = pending[s.id];
+        const onMat = s.id === setSelector.value && currentSetData;
+        const dots = (a, b) => `<div class="cat-line"><span>${a}</span><i></i><b>${b}</b></div>`;
+        right.innerHTML = `<button type="button" class="cat-back">← colecciones</button>
+          <h3 class="cat-name">${escapeHtml(s.name)}</h3>
+          <div class="cat-sub">${escapeHtml([eraName(s.series), s.releaseDate?.slice(0, 4)].filter(Boolean).join(' · '))}</div>
+          <div class="cat-body">
+            <div class="cat-pack">${s.images?.logo ? `<img class="cat-logo" src="${escapeHtml(s.images.logo)}" alt="">` : `<span>${escapeHtml(s.name)}</span>`}</div>
+            <div class="cat-lines">
+              ${dots('SOBRE', money2(pp))}
+              ${hasBox ? dots(`CAJA · ${BOX_PACKS} sobres`, money2(bp)) + `<div class="cat-deal">(la caja sale a ${money2(bp / BOX_PACKS)} el sobre)</div>` : '<div class="cat-nobox">sin caja: solo sobres sueltos</div>'}
+              ${dots('cartas por sobre', String(packSizeOf(s)))}
+              ${dots('tu colección', total ? `${have} / ${total}` : String(have))}
+              <div class="cat-acts">
+                <button type="button" class="cat-put">${onMat ? '✓ Ya está en el tapete' : 'Poner en el tapete'}</button>
+                ${pend ? `<button type="button" class="cat-kraft cat-cont">continuar tu caja · ${pend.packs.filter(p => p.opened).length}/${BOX_PACKS}</button>` : ''}
+                ${hasBox ? `<button type="button" class="cat-kraft cat-box">comprar caja · ${money2(bp)}</button>` : ''}
+                <button type="button" class="cat-kraft cat-odds-b">ver probabilidades</button>
+                <button type="button" class="cat-kraft cat-alb">ver álbum →</button>
+              </div>
+            </div>
+          </div>
+          <div class="cat-odds"></div>
+          <p class="cat-note">«Poner en el tapete» deja este sobre listo en tu mostrador. ${hasBox ? 'Las cajas se abren igual, sobre a sobre, en el tapete.' : ''}</p>`;
+        addPackArt(right.querySelector('.cat-pack'), s.id);
+        right.querySelector('.cat-back').onclick = () => book.classList.remove('is-detail');
+        right.querySelector('.cat-put').onclick = async () => { close(); await catPutOnMat(s); };
+        right.querySelector('.cat-cont')?.addEventListener('click', () => { close(); showBoxView(pend.id); });
+        right.querySelector('.cat-box')?.addEventListener('click', async e => {
+            e.currentTarget.disabled = true; e.currentTarget.textContent = 'preparando la caja…';
+            if (await catPutOnMat(s)) { close(); buyBox(); } else drawRight();
+        });
+        right.querySelector('.cat-alb').onclick = () => { close(); viewAlbumBtn.click(); openAlbumSet(s.id); };
+        right.querySelector('.cat-odds-b').onclick = async e => {
+            const box = right.querySelector('.cat-odds');
+            if (box.firstChild) { box.innerHTML = ''; return; }
+            e.currentTarget.textContent = 'cargando…';
+            if (!(await catPutOnMat(s))) { drawRight(); return; }
+            if (!ov.isConnected || sel !== s) return;
+            drawRight(); drawList();
+            const o = buildOddsBox(); o.open = true; right.querySelector('.cat-odds').appendChild(o);
+        };
+    };
+    const pendList = Object.values(pending);
+    if (pendList.length) {
+        const pd = ov.querySelector('.cat-pend');
+        pd.innerHTML = `<b>${pendList.length === 1 ? 'Tienes una caja a medias' : `Tienes ${pendList.length} cajas a medias`}:</b> ` + pendList.map(b => `<button type="button" data-box="${escapeHtml(b.id)}">${escapeHtml(b.setName)} · ${b.packs.filter(p => p.opened).length}/${BOX_PACKS}</button>`).join('');
+        pd.querySelectorAll('[data-box]').forEach(b => b.onclick = () => { close(); showBoxView(b.dataset.box); });
+    }
+    let t = null;
+    q.addEventListener('input', () => { catState.q = q.value; clearTimeout(t); t = setTimeout(() => { drawTabs(); drawList(); }, 120); });
+    drawTabs(); drawList(); drawRight();
+    list.querySelector('.is-sel')?.scrollIntoView({ block: 'center' });
+    if (selId) book.classList.add('is-detail');
+}
 
 // ── Lista de colecciones ─────────────────────────────────────────────
 async function renderStoreList() {
@@ -6134,6 +6278,8 @@ async function showBoxView(id, opts = {}) {
     if (blockIfPackPending()) return;
     const box = getBox(id);
     if (!box) { showStore(null); return; }
+    document.querySelector('.cat-ov')?.remove();
+    if (homeVisible()) await matZoom('in');
     setActiveNav('nav-counter');
     albumScreen.style.display = 'none';
     shopScreen.style.display = 'none';
@@ -6270,7 +6416,7 @@ function renderBoxView(box, opts = {}) {
         all.onclick = () => openAllBox(box.id);
         const later = mkEl('button', 'pr-btn-ghost', 'Seguir luego');
         later.type = 'button';
-        later.onclick = () => showStore(null);
+        later.onclick = () => backToShop();
         const row = mkEl('div', 'pr-multi');
         row.append(all, later);
         actions.append(next, row);
@@ -9194,9 +9340,9 @@ function renderHome() {
         <div class="hm-mat">
           <button type="button" class="hm-pack${ready ? '' : ' is-empty'}" title="Cambiar de sobre"></button>
           <div class="hm-mat-r">
-            <b class="hm-mat-t">${packSessionActive ? 'Tienes un sobre a medio abrir' : ready ? `${escapeHtml(cleanSetName(setName))} · ${money2(currentPackPrice)}` : 'Elige qué sobres abrir'}</b>
+            <b class="hm-mat-t">${packSessionActive ? 'Tienes un sobre a medio abrir' : _matLoading ? `Poniendo ${escapeHtml(_matLoading)} en el tapete…` : ready ? `${escapeHtml(cleanSetName(setName))} · ${money2(currentPackPrice)}` : 'Elige qué sobres abrir'}</b>
             <div class="hm-open">
-              ${packSessionActive ? '<button type="button" class="pv-ticket is-gold hm-resume">Seguir abriendo →</button>' : ready ? `<button type="button" class="pv-ticket is-gold" data-n="1">Abrir 1</button><button type="button" class="pv-ticket" data-n="5">×5</button><button type="button" class="pv-ticket" data-n="10">×10</button>${hasBox ? '<button type="button" class="pv-ticket" data-box="1">Caja</button>' : ''}` : '<button type="button" class="pv-ticket is-gold hm-pick">Ir a la Tienda de sobres</button>'}
+              ${packSessionActive ? '<button type="button" class="pv-ticket is-gold hm-resume">Seguir abriendo →</button>' : _matLoading ? '<span class="loader hm-mat-load"></span>' : ready ? `<button type="button" class="pv-ticket is-gold" data-n="1">Abrir 1</button><button type="button" class="pv-ticket" data-n="5">×5</button><button type="button" class="pv-ticket" data-n="10">×10</button>${hasBox ? '<button type="button" class="pv-ticket" data-box="1">Caja</button>' : ''}` : '<button type="button" class="pv-ticket is-gold hm-pick">Ir a la Tienda de sobres</button>'}
             </div>
             <button type="button" class="hm-change">↻ cambiar de sobre</button>
           </div>
@@ -9225,10 +9371,13 @@ function renderHome() {
     el.querySelector('.hm-backdoor').onclick = () => showAlley('alley');
     el.querySelector('.hm-settings').onclick = () => document.getElementById('settings-btn')?.click();
     el.querySelector('.hm-ledger').onclick = () => openLedger();
-    el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => showStore(null));
+    el.querySelectorAll('.hm-pack, .hm-change, .hm-pick').forEach(b => b.onclick = () => openCatalog(null));
     el.querySelectorAll('.hm-open [data-n]').forEach(b => b.onclick = () => doOpenPacks(+b.dataset.n));
     el.querySelector('.hm-resume')?.addEventListener('click', () => goToMat());
-    el.querySelector('.hm-open [data-box]')?.addEventListener('click', () => showStore(setSelector.value));
+    el.querySelector('.hm-open [data-box]')?.addEventListener('click', () => {
+        const pend = loadBoxes().find(b => b.setId === setSelector.value && b.packs.some(p => !p.opened));
+        if (pend) showBoxView(pend.id); else buyBox();
+    });
     el.querySelector('.hm-nextday').onclick = async () => {
         const open = scOpen(scGet());
         if (open && !(await pvAsk({ k: 'Tu tienda', title: '¿Cerrar por hoy?', text: 'Bajas la persiana y empiezas el día siguiente a las 8:00.', ok: `Cerrar · pasar al día ${scGet().day + 1}`, cancel: 'Seguir abierto' }))) return;
