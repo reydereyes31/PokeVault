@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.93.2",
+    "date": "2026-12-18",
+    "notes": [
+      "Arreglo: la etiqueta «PROMO · NO SALE EN SOBRES» de la búsqueda global salía en el modo álbum pero no en la cuadrícula. Ahora sale en los dos"
+    ]
+  },
+  {
     "version": "1.93.1",
     "date": "2026-12-18",
     "notes": [

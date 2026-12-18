@@ -7487,3 +7487,6 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 /* 1.93.1 · promos */
 .alb-promo-tag { position: absolute; left: 8%; right: 8%; top: 6px; z-index: 6; box-sizing: border-box; text-align: center; white-space: normal !important; line-height: 1.15; filter: none !important; opacity: 1 !important; transform: rotate(-3deg); padding: 2px 6px; border: 2px solid #B3322A; border-radius: 2px; background: rgba(251,244,226,.95); color: #B3322A; font: 800 9px Archivo, sans-serif; letter-spacing: .3px; text-transform: uppercase; cursor: help; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .binder-pocket .alb-promo-tag { top: 4px; }
+
+/* 1.93.2 · la etiqueta de promo también en la cuadrícula */
+#album-grid .album-card-slot { position: relative; }
