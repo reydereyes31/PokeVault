@@ -7354,3 +7354,14 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
   .call-mat { flex-direction: column; }
   .call-deal { flex-direction: column; align-items: stretch; }
 }
+
+/* 1.92.2 · ¿la tienes? cuando un cliente te vende una carta */
+.at-label em.is-have, .call-own.is-have { color: #6B5B45; }
+.at-label em.is-new, .call-own.is-new { color: #2E7D4F; }
+.call-own { font: 700 14px var(--f-mano); margin-top: 4px; }
+
+/* 1.92.2 · textos legibles sobre papel: buscador del álbum y selectores de la Cámara */
+#album-screen .alb-search input, #album-search { color: var(--pv-ink, #2B2118) !important; caret-color: var(--pv-ink, #2B2118); }
+#album-screen .alb-search input::placeholder { color: #8a7556 !important; }
+#album-screen #psa-filters .alb-sort-l select { color: var(--pv-ink, #2B2118) !important; font: 700 15px var(--f-mano) !important; }
+#album-screen #psa-filters .alb-sort-l select option { background: #FBF3DC; color: #2B2118; }

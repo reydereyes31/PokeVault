@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.92.1';
+var APP_VERSION = '1.92.2';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -6095,6 +6095,7 @@ function catCall(ov, close) {
               <span class="call-name">${escapeHtml(o.kind === 'carta' || o.kind === 'vg10' ? `${o.card.name}${o.kind === 'vg10' ? ' · VG 10' : ''}` : o.setName)}</span>
               ${o.kind === 'godpack' ? mk('SI ES GOD PACK, VALE', `~${money2(o.market)}`) + mk('UN SOBRE NORMAL', money2(o.packPrice)) : mk(o.kind === 'caja' ? 'LA CAJA VALE' : 'MERCADO', money2(o.market))}
               ${mk('TE PIDE', money2(theirs), 'is-big')}
+              ${o.kind === 'carta' ? (n => `<div class="call-own ${n ? 'is-have' : 'is-new'}">${n ? `ya tienes ${n} ${n === 1 ? 'copia' : 'copias'} en el álbum` : '★ no la tienes · sería nueva'}</div>`)(clOwned(o.card.id)) : ''}
               ${o.kind !== 'godpack' && pct > 0 ? `<div class="cat-deal">${pct} % por debajo del mercado</div>` : ''}
               ${o.kind === 'godpack' ? '<div class="call-doubt">¿Es de verdad? Nadie lo sabe hasta abrirlo.</div>' : ''}
             </div></div>
@@ -12308,7 +12309,7 @@ function renderAttend() {
           <div class="at-label"><b>${shopEsc(c.card.name)}</b><small>${shopEsc([c.card.set?.name, c.card.rarity].filter(Boolean).join(' · '))}</small>
             <span>mercado ${checking ? '…' : money2(c.market)}</span>
             <span class="at-want">${isBuy ? 'te paga' : 'te pide'} <b>${money2(theirs)}</b></span>
-            ${isBuy ? `<em class="${free > 0 ? '' : 'is-bad'}">${own > 0 ? `tienes ${own}${free < own ? ` · ${free} libre${free === 1 ? '' : 's'}` : ''}` : 'no la tienes'}</em>` : ''}</div>
+            ${isBuy ? `<em class="${free > 0 ? '' : 'is-bad'}">${own > 0 ? `tienes ${own}${free < own ? ` · ${free} libre${free === 1 ? '' : 's'}` : ''}` : 'no la tienes'}</em>` : `<em class="${own > 0 ? 'is-have' : 'is-new'}">${own > 0 ? `ya tienes ${own} ${own === 1 ? 'copia' : 'copias'} en el álbum` : '★ no la tienes · sería nueva'}</em>`}</div>
           <div class="at-slip">
             <span class="at-slip-k">tu ${isBuy ? 'precio' : 'oferta'}</span>
             <label class="at-slip-v">$<input type="number" inputmode="decimal" min="0.01" step="0.01" value="${offer.toFixed(2)}" aria-label="Tu oferta en dólares" ${canOffer || !checking ? '' : 'disabled'}></label>

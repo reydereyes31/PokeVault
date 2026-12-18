@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.92.2",
+    "date": "2026-12-18",
+    "notes": [
+      "Ventanilla: cuando un cliente te vende una carta, la etiqueta ahora dice si ya la tienes («ya tienes 3 copias en el álbum») o si sería nueva («★ no la tienes · sería nueva»)",
+      "Lo mismo en las llamadas entrantes cuando te ofrecen una carta suelta",
+      "Se leen mejor: lo que escribes en el buscador del álbum y los desplegables «Colección» y «Orden» de la Cámara de gradeos ya no salen en blanco sobre el papel, sino en tinta oscura"
+    ]
+  },
+  {
     "version": "1.92.1",
     "date": "2026-12-18",
     "notes": [
