@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.93.4",
+    "date": "2026-12-18",
+    "notes": [
+      "Arreglo de encargos y llamadas: se creaban con el precio que el juego tenía guardado de la colección, que a veces era estimado o viejo (por ejemplo, un encargo decía «mercado $3.28» y el Sr. Anselmo la tenía a $8.13 de verdad). Ahora, al empezar el día y al abrir un encargo o una llamada, se comprueba el precio real (el mismo que usa el Sr. Anselmo) y se ajusta en la misma proporción lo que paga el encargo o lo que pide el cliente. Si una llamada ya está a medio regatear, no se toca"
+    ]
+  },
+  {
     "version": "1.93.3",
     "date": "2026-12-18",
     "notes": [

@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.3';
+var APP_VERSION = '1.93.4';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -6230,6 +6230,8 @@ function catCall(ov, close) {
         $('.at-tasar')?.addEventListener('click', () => callTasar(draw));
     };
     draw();
+    const c0 = shopData().calls?.cur;
+    if (c0 && !c0.pChk && !c0.done && (c0.kind === 'carta' || c0.kind === 'vg10')) priceFixPending(ch => { if (ch && ov.isConnected) draw(); }).catch(() => {});
 }
 // ── 1.93.1 · Promos: no salen en ningún sobre (eventos, cajas especiales, revistas…) ──
 var PROMO_SET_IDS = new Set(['svp', 'swshp', 'smp', 'xyp', 'bwp', 'hsp', 'dpp', 'np', 'basep']);
@@ -10272,6 +10274,52 @@ function shopRun(hours, when) {
     }
     return sold;
 }
+// 1.93.4 · Los encargos y las llamadas se crean con el precio que el juego tiene guardado de la
+// colección (a veces estimado o viejo). En cuanto se puede se comprueba el precio de verdad —el
+// mismo que usa el Sr. Anselmo— y se ajusta lo que pagan / lo que piden, en la misma proporción
+var _pfBusy = false;
+async function priceFixPending(onDone = null) {
+    if (_pfBusy) return false;
+    const d0 = getInventoryData(), sh0 = shopData(d0), idx = shopIdx();
+    const cur0 = sh0.calls?.cur;
+    const ids = new Set((sh0.orders || []).filter(o => o.cardId && !o.pChk && !shopFlexOrder(o)).map(o => o.cardId));
+    if (cur0 && !cur0.pChk && !cur0.done && (cur0.kind === 'carta' || cur0.kind === 'vg10') && !(cur0.tries > 0)) ids.add(cur0.cardId);
+    const cards = [...ids].map(id => idx.get(id)).filter(Boolean);
+    if (!cards.length) return false;
+    _pfBusy = true;
+    try { await supCheck(cards); } catch (_) {}
+    _pfBusy = false;
+    const real = new Map(cards.map(c => [c.id, supMarket(c)]));
+    const d = getInventoryData(), sh = shopData(d);
+    let changed = false;
+    (sh.orders || []).forEach(o => {
+        if (!o.cardId || o.pChk || shopFlexOrder(o) || !real.has(o.cardId)) return;
+        const r = real.get(o.cardId);
+        o.pChk = 1;
+        if (r > 0 && o.market > 0 && Math.abs(r - o.market) / o.market > 0.05) {
+            o.reward = Math.round(o.reward * (r / o.market) * 100) / 100;
+            o.market = Math.round(r * 100) / 100;
+            changed = true;
+        }
+    });
+    const c = sh.calls?.cur;
+    if (c && !c.pChk && !c.done && real.has(c.cardId) && !(c.tries > 0)) {
+        const r = real.get(c.cardId), base = c.kind === 'vg10' ? (c.base || c.market / psaMult(10)) : c.market;
+        c.pChk = 1;
+        if (r > 0 && base > 0 && Math.abs(r - base) / base > 0.05) {
+            const k = r / base;
+            c.price = Math.max(0.5, Math.round(c.price * k * 100) / 100);
+            c.market = Math.round(c.market * k * 100) / 100;
+            if (c.kind === 'vg10') c.base = r;
+            if (c.card) c.card.price = r;
+            changed = true;
+        }
+    }
+    saveInventoryData(d);
+    if (changed) { try { if (homeVisible()) renderHome(); } catch (_) {} }
+    try { onDone && onDone(changed); } catch (_) {}
+    return changed;
+}
 // Empieza un día nuevo: caducan encargos, llegan encargos nuevos y se prepara el ticket de la mañana
 function shopNewDay(day, why) {
     try { promoWarm(day); } catch (_) {}
@@ -10295,6 +10343,7 @@ function shopNewDay(day, why) {
     }
     sh.morning = { day, why, from: sh.lastShown ?? 0, expired: expired.length, fresh };
     saveInventoryData(d);
+    setTimeout(() => { priceFixPending().catch(() => {}); }, 1500);
 }
 // Encargos especiales según la fama: [mínimo, máximo] del precio de lo que piden (null = sin tope).
 // Para añadir niveles de fama: una fila más aquí y un umbral más en CL_FAME.
@@ -10606,6 +10655,8 @@ function openOrder(id) {
     const d = getInventoryData(), sh = shopData(d);
     const o = sh.orders.find(x => x.id === id);
     if (!o) return;
+    // Si aún no se ha comprobado el precio de verdad, se comprueba y se vuelve a pintar
+    if (o.cardId && !o.pChk && !shopFlexOrder(o)) priceFixPending(ch => { const ov = document.querySelector('.vt-ov'); if (ch && ov && ov.dataset.order === id) openOrder(id); }).catch(() => {});
     const day = (d.shopclock || {}).day || 1;
     const left = o.due - day;
     const can = shopCanFill(o, d), isSet = shopFlexOrder(o), rule = isSet ? shopOrderRule(o) : null;
@@ -10613,6 +10664,7 @@ function openOrder(id) {
     document.querySelector('.vt-ov')?.remove();
     const ov = document.createElement('div');
     ov.className = 'vt-ov or-ov';
+    ov.dataset.order = id;
     ov.innerHTML = `<div class="or-card">
         <i class="hm-pin" style="--c:#C0392B;left:50%;top:-8px"></i>
         <div class="or-top"><span class="hm-pola">${o.look ? `<img src="${escapeHtml(o.look)}" alt="">` : '<span class="hm-pola-ph">?</span>'}<small>${escapeHtml(o.client)}</small></span>
