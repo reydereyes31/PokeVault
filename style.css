@@ -7379,3 +7379,12 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 
 /* 1.92.3 · sello «En la vitrina» en los resúmenes */
 .gone-stamp.is-vit{color:#7EC8E3}
+
+/* 1.92.5 · apertura de cajas: las columnas no crecen con los nombres largos (el panel de velocidad no se mueve) */
+.bxc-view { grid-template-columns: minmax(0, 1fr) 330px; }
+.bxc-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.bxc-tile { min-width: 0; }
+@media (max-width: 900px) {
+    .bxc-view { grid-template-columns: minmax(0, 1fr); }
+    .bxc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.92.4';
+var APP_VERSION = '1.92.5';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5837,10 +5837,18 @@ async function supOrder(c, forOrder = null) {
     const price = supPrice(market);
     if ((d.wallet || 0) < price) { showToast(`Te faltan ${money2(price - (d.wallet || 0))} para pedirla`, 'warning'); return false; }
     const arrive = day + supDelay(market);
-    d.wallet -= price;
-    sh.sup.push({ id: shopUid(), cardId: c.id, name: c.name, set: c.set?.name || '', img: c.images?.small || '', market, price, day, arrive, forOrder });
-    sh.log.push({ t: 'supbuy', day, name: c.name, price: -price });
-    saveInventoryData(d);
+    // Siempre se confirma: un clic sin querer puede costar mucho dinero
+    const ord = forOrder && (sh.orders || []).find(x => x.id === forOrder);
+    const ok = await pvAsk({ k: 'Proveedor', title: `¿Pedir ${c.name}?`,
+        text: `El Sr. Anselmo te la consigue por ${money2(price)} (mercado ${money2(market)} + su ${Math.round(SUP_FEE * 100)} %). Se paga ahora y llega ${supDayTxt(arrive, day)}.${ord && !shopFlexOrder(ord) ? ` El encargo de ${ord.client} te paga ${money2(ord.reward)}.` : ''} Te quedarían ${money2((d.wallet || 0) - price)} en caja.`,
+        ok: `Pedir por ${money2(price)}`, cancel: 'No, déjalo' });
+    if (!ok) return false;
+    { const d2 = getInventoryData(); if ((d2.wallet || 0) < price || shopData(d2).sup.length >= SUP_MAX) { showToast('Ya no se puede hacer ese pedido', 'warning'); return false; } }
+    const d3 = getInventoryData(), sh3 = shopData(d3);
+    d3.wallet -= price;
+    sh3.sup.push({ id: shopUid(), cardId: c.id, name: c.name, set: c.set?.name || '', img: c.images?.small || '', market, price, day, arrive, forOrder });
+    sh3.log.push({ t: 'supbuy', day, name: c.name, price: -price });
+    saveInventoryData(d3);
     try { sfx.play('hit'); } catch (_) {}
     showToast(`📞 Pedido al Sr. Anselmo: ${c.name} · llega ${supDayTxt(arrive, day)}`, 'gold', 3500);
     try { refreshUI(); } catch (_) {}
@@ -10429,7 +10437,7 @@ function openOrder(id) {
     ov.querySelector('.or-close').onclick = close;
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); s2.log.push({ t: 'expired', day, name: o.name, client: o.client, rejected: true }); saveInventoryData(d2); close(); shopXp(famePen('rechazarEncargo'), '#home-screen .hm-cork'); };
-    ov.querySelector('[data-sup="card"]')?.addEventListener('click', async e => { const c = shopIdx().get(o.cardId); e.currentTarget.disabled = true; if (c && await supOrder(c, o.id)) { ov.remove(); openOrder(id); } });
+    ov.querySelector('[data-sup="card"]')?.addEventListener('click', async e => { const c = shopIdx().get(o.cardId); e.currentTarget.disabled = true; const btn = e.currentTarget; if (c && await supOrder(c, o.id)) { ov.remove(); openOrder(id); } else btn.disabled = false; });
     ov.querySelector('[data-sup="find"]')?.addEventListener('click', () => { ov.remove(); openCatalog(null, 'sueltas'); });
     ov.querySelectorAll('.or-opt').forEach(b => b.onclick = () => { _orPick[o.id] = b.dataset.k; sfx.play('flip'); openOrder(id); });
     ov.querySelector('.or-give').onclick = () => { const paid = shopFill(o); if (paid) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(paid)} · +reputación`, 'gold', 4000); } close(); };

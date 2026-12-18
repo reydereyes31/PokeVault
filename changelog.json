@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.92.5",
+    "date": "2026-12-18",
+    "notes": [
+      "Proveedor: antes de pedirle una carta al Sr. Anselmo (desde un encargo o desde «Cartas sueltas») ahora sale siempre una confirmación con lo que cuesta, cuándo llega, lo que paga el encargo y el dinero que te quedaría. Nada de gastar $2.000 por un clic sin querer",
+      "Cajas (PC): al abrir una caja, el panel de la derecha (velocidad ×1 ×2 ×4 y «Saltar al final») ya no se desplaza cuando salen cartas con nombres largos"
+    ]
+  },
+  {
     "version": "1.92.4",
     "date": "2026-12-18",
     "notes": [
