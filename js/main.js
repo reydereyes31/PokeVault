@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.4';
+var APP_VERSION = '1.93.5';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -10129,7 +10129,7 @@ function renderHome() {
           </button>
           <span class="hm-hang">La puerta<small>${clients.length ? `${clients.length} ${clients.length === 1 ? 'cliente' : 'clientes'}` : 'sin clientes'}</small></span>
           ${(() => { const ring = callRinging(sh, s.day); return `<button type="button" class="hm-phone${ring ? ' is-ringing' : ''}" title="${ring ? '¡Llamada entrante!' : 'Llamar al proveedor de cartas sueltas'}"><span class="hm-phone-body" aria-hidden="true"><i class="hm-phone-dial"></i><i class="hm-phone-hs"></i><i class="hm-phone-cord"></i></span>${ring ? '<em class="hm-phone-n is-ring">¡RING!</em>' : supCount(sh) ? `<em class="hm-phone-n">${supCount(sh)} 📦</em>` : ''}<span class="hm-hang hm-phone-tag">El proveedor<small>${ring ? '📞 llamada entrante' : sh.sup.length ? `cartas sueltas · ${sh.sup.length} en camino` : 'cartas sueltas'}</small></span></button>`; })()}
-          <button type="button" class="hm-nextday">🌙 ${scOpen(s) ? 'cerrar y pasar' : 'pasar'} al día ${s.day + 1}</button>
+          <button type="button" class="hm-nextday">🌙 ${scOpen(s) ? 'Cerrar y pasar' : 'Pasar'} al día ${s.day + 1}</button>
         </section>
       </div>
       <div class="hm-wallnav" role="tablist" aria-label="La pared">${['Encargos', 'Vitrina', 'Puerta'].map((t, i) => `<button type="button" data-i="${i}"${i === 0 ? ' class="is-on"' : ''}>${t}${i === 2 && clients.length ? ` (${clients.length})` : i === 0 && orders.length ? ` (${orders.length})` : i === 1 && vit.length ? ` (${vit.length})` : ''}</button>`).join('')}<small>desliza la pared ⇆</small></div>
@@ -10836,7 +10836,7 @@ function shopMorning() {
         <div class="rc-h">${m.why === 'away' ? 'MIENTRAS NO ESTABAS' : 'CIERRE DE CAJA'}</div>
         <div class="rc-sub">buenos días · empieza el día ${m.day}</div>
         <div class="rc-sep"></div>
-        ${sales.length ? `<div class="rc-l"><span>VITRINA · vendido</span></div>${sales.map(e => `<div class="rc-l"><span>${escapeHtml(e.name)}${e.grade ? ` VG ${e.grade}` : ''}</span><i></i><b>${e.price.toFixed(2).replace('.', ',')}</b></div>`).join('')}<div class="rc-sep"></div><div class="rc-net is-pos"><div class="rc-l"><span>INGRESOS</span><i></i><b>+${tot.toFixed(2).replace('.', ',')}</b></div></div>` : '<div class="rc-l"><span>La vitrina no vendió nada</span></div>'}
+        ${sales.length ? `<div class="rc-l"><span>VITRINA · vendido${sales.length > 12 ? ` · ${sales.length} ventas` : ''}</span></div><div class="rc-list${sales.length > 12 ? ' is-long' : ''}">${sales.map(e => `<div class="rc-l"><span>${escapeHtml(e.name)}${e.grade ? ` VG ${e.grade}` : ''}</span><i></i><b>${e.price.toFixed(2).replace('.', ',')}</b></div>`).join('')}</div>${sales.length > 12 ? '<div class="rc-more">↕ desliza para ver todas</div>' : ''}<div class="rc-sep"></div><div class="rc-net is-pos"><div class="rc-l"><span>INGRESOS</span><i></i><b>+${tot.toFixed(2).replace('.', ',')}</b></div></div>` : '<div class="rc-l"><span>La vitrina no vendió nada</span></div>'}
         ${auc.length ? `<div class="rc-sep"></div><div class="rc-l"><span>🔨 CASA DE SUBASTAS</span></div>${auc.map(e => `<div class="rc-l"><span>${escapeHtml(e.name)}${e.outcome === 'jackpot' ? ' ¡guerra de pujas!' : e.outcome === 'bajo' ? ' (por debajo)' : ''}</span><i></i><b>${e.price.toFixed(2).replace('.', ',')}</b></div>`).join('')}<div class="rc-l"><span>&nbsp;&nbsp;(ya sin la comisión del ${aucPct(AUC_FEE)})</span></div><button type="button" class="mn-auc">ver la liquidación</button>` : ''}
         ${parc.length ? `<div class="rc-sep"></div><div class="rc-l"><span>📦 LLEGÓ DEL PROVEEDOR</span></div>${parc.map(e => `<div class="rc-l"><span>&nbsp;&nbsp;${escapeHtml(e.name)}</span></div>`).join('')}<div class="rc-l"><span>(el paquete está en el tapete)</span></div>` : ''}
         ${exp.length ? `<div class="rc-sep"></div>${exp.map(e => `<div class="rc-l"><span>✕ caducó: ${escapeHtml(e.name)} (${escapeHtml(e.client || '')})</span></div>`).join('')}` : ''}

@@ -7511,3 +7511,16 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 .pd-past small { font: 12px 'Courier New', monospace; color: #6B5B45; }
 .pd-sheet .sup-line span { font-weight: 700; }
 .pd-go { margin-top: 16px; }
+
+/* 1.93.5 · etiqueta de la caja (arriba a la derecha): el agujero, «CAJA» y el dinero ya no se pisan */
+.pv-float #wallet-display.cash-tag, #wallet-display.cash-tag { display: inline-flex !important; align-items: baseline; gap: 8px; padding: 8px 16px 8px 30px !important; }
+.pv-float #wallet-display .tag-label, #wallet-display .tag-label { display: inline-block; font: 700 11px Archivo, sans-serif !important; letter-spacing: 1.5px !important; text-transform: uppercase; color: #6B5B45 !important; line-height: 1; white-space: nowrap; }
+.pv-float #wallet-display .tag-value, #wallet-display .tag-value { white-space: nowrap; }
+@media (max-width: 700px) {
+  .pv-float #wallet-display.cash-tag, #wallet-display.cash-tag { padding: 6px 12px 6px 24px !important; gap: 6px; }
+  .pv-float #wallet-display .tag-label, #wallet-display .tag-label { font-size: 9px !important; letter-spacing: 1px !important; }
+}
+/* 1.93.5 · el ticket de la mañana nunca se sale de la pantalla */
+.mn-ov .mn-rcpt { max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; }
+.mn-rcpt .rc-list.is-long { max-height: 38vh; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; margin: 2px 0; border-top: 1px dashed rgba(60,40,20,.3); border-bottom: 1px dashed rgba(60,40,20,.3); }
+.mn-rcpt .rc-more { text-align: center; font: 11px 'Courier New', monospace; color: #6B5B45; margin: 2px 0 4px; }

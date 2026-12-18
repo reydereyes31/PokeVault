@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.93.5",
+    "date": "2026-12-19",
+    "notes": [
+      "Arreglo: la etiqueta de la caja de arriba a la derecha (el agujero, «CAJA» y el dinero) salía todo pisado. Ahora cada cosa tiene su sitio y «CAJA» se lee bien",
+      "Arreglo: el ticket de la mañana (cierre de caja) se salía de la pantalla cuando la vitrina vendía muchas cartas. Ahora, si hay más de 12 ventas, la lista va en una ventanita que se desliza, con el número de ventas arriba. El total de ingresos y el botón «Abrir la tienda» siempre se ven",
+      "El botón de la tienda ahora pone «Cerrar y pasar al día N», con la C en mayúscula"
+    ]
+  },
+  {
     "version": "1.93.4",
     "date": "2026-12-18",
     "notes": [
