@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.92.0",
+    "date": "2026-12-18",
+    "notes": [
+      "Nuevo: llamadas entrantes. Los clientes especiales de js/especiales.js te llaman por teléfono de vez en cuando (como mínimo cada 3 días de juego; con más fama, algo más a menudo). Cuando llaman, el teléfono de la pared vibra, suena «ring ring» y pone «¡RING!». Si no lo coges ese día, la oferta se pierde",
+      "Al descolgar se abre la pestaña «Llamadas entrantes» (con su 1 rojo): la foto del cliente, su saludo, la vela de paciencia y lo que te ofrece sobre el tapete, siempre por debajo del mercado: una carta rara, un slab VG 10, una caja precintada o un sobre que «dicen» que es God Pack (si es de verdad vale lo que las mejores cartas de la colección… y si no, es un sobre normal)",
+      "Se regatea igual que en el mostrador (papelito, 3 intentos, se ofenden), con las frases propias de cada cliente si las tiene. La carta va a tu álbum, el VG 10 a tu Cámara, la caja a tus cajas (se abre en el tapete) y el «God Pack» se abre en el momento. Comprar da algo de fama; colgar o que te cuelguen enfadado, la quita",
+      "Hasta la 1.93 todo lo que traen es auténtico; las falsificaciones y la tasación llegan después. Cada compra por teléfono se apunta en el libro de cuentas"
+    ]
+  },
+  {
     "version": "1.91.3",
     "date": "2026-12-18",
     "notes": [

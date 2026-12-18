@@ -1,9 +1,10 @@
 {
-  "version": "1.91.3",
+  "version": "1.92.0",
   "date": "2026-12-18",
   "notes": [
-    "El proveedor comprueba el precio de verdad de cada carta antes de vendértela (igual que al abrir sobres). Antes, si la colección solo tenía una estimación por rareza, podía ofrecerte por $2 una carta que vale $20. Mientras lo comprueba, el botón dice «comprobando el precio…»",
-    "En la ficha de una carta del álbum y en la de un slab, el botón ahora dice «🏷️ Vender en la vitrina», para que quede claro que es para ponerla a la venta",
-    "El libro de cuentas de la tienda enseña siempre el dinero total que tienes, actualizado al momento (antes podía quedarse con una cifra antigua hasta volver a la tienda). Debajo pone lo que llevas hoy: «dinero total · hoy +$45,20 · día 8»"
+    "Nuevo: llamadas entrantes. Los clientes especiales de js/especiales.js te llaman por teléfono de vez en cuando (como mínimo cada 3 días de juego; con más fama, algo más a menudo). Cuando llaman, el teléfono de la pared vibra, suena «ring ring» y pone «¡RING!». Si no lo coges ese día, la oferta se pierde",
+    "Al descolgar se abre la pestaña «Llamadas entrantes» (con su 1 rojo): la foto del cliente, su saludo, la vela de paciencia y lo que te ofrece sobre el tapete, siempre por debajo del mercado: una carta rara, un slab VG 10, una caja precintada o un sobre que «dicen» que es God Pack (si es de verdad vale lo que las mejores cartas de la colección… y si no, es un sobre normal)",
+    "Se regatea igual que en el mostrador (papelito, 3 intentos, se ofenden), con las frases propias de cada cliente si las tiene. La carta va a tu álbum, el VG 10 a tu Cámara, la caja a tus cajas (se abre en el tapete) y el «God Pack» se abre en el momento. Comprar da algo de fama; colgar o que te cuelguen enfadado, la quita",
+    "Hasta la 1.93 todo lo que traen es auténtico; las falsificaciones y la tasación llegan después. Cada compra por teléfono se apunta en el libro de cuentas"
   ]
 }

@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.91.3';
+var APP_VERSION = '1.92.0';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -454,6 +454,32 @@ const sfx = {
         this._unlocked = true;
     },
 
+    // «Ring ring» de teléfono antiguo (dos ráfagas de dos tonos; se genera, no es un mp3)
+    playRing() {
+        if (!sfxVol()) return;
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            this._ctx = this._ctx || new Ctx();
+            const ctx = this._ctx;
+            if (ctx.state === 'suspended') ctx.resume();
+            const t0 = ctx.currentTime, vol = 0.07 * sfxVol();
+            [0, 0.55].forEach(st => {
+                [440, 480].forEach(f => {
+                    const o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+                    o.type = 'sine'; o.frequency.value = f;
+                    lfo.frequency.value = 22; lg.gain.value = vol * 0.6;
+                    lfo.connect(lg); lg.connect(g.gain);
+                    g.gain.setValueAtTime(0, t0 + st);
+                    g.gain.linearRampToValueAtTime(vol, t0 + st + 0.02);
+                    g.gain.setValueAtTime(vol, t0 + st + 0.38);
+                    g.gain.linearRampToValueAtTime(0, t0 + st + 0.42);
+                    o.connect(g); g.connect(ctx.destination);
+                    o.start(t0 + st); lfo.start(t0 + st); o.stop(t0 + st + 0.45); lfo.stop(t0 + st + 0.45);
+                });
+            });
+        } catch (_) {}
+    },
     // «Tilín» suave de dos notas para una carta NUEVA sin valor (se genera, no es un mp3)
     _ctx: null,
     playNew() {
@@ -5650,8 +5676,8 @@ async function openCatalog(selId, tab = 'sobres') {
     document.querySelector('.cat-ov')?.remove();
     const ov = mkEl('div', 'cat-ov');
     ov.innerHTML = `<div class="cat-book">
-        ${tab === 'sueltas' ? '<div class="cat-booktabs"><button type="button" data-tab="sueltas" class="is-on">Cartas sueltas</button></div>' : ''}
-        <button type="button" class="cat-close">${tab === 'sueltas' ? '✕ colgar' : '✕ cerrar'}</button>
+        ${tab === 'sueltas' || tab === 'llamada' ? `<div class="cat-booktabs"><button type="button" data-tab="sueltas"${tab === 'sueltas' ? ' class="is-on"' : ''}>Cartas sueltas</button>${callRinging(shopData(), scGet().day) || tab === 'llamada' ? `<button type="button" data-tab="llamada"${tab === 'llamada' ? ' class="is-on"' : ''}>Llamadas entrantes${callRinging(shopData(), scGet().day) ? '<em class="cat-tab-n">1</em>' : ''}</button>` : ''}</div>` : ''}
+        <button type="button" class="cat-close">${tab === 'sueltas' || tab === 'llamada' ? '✕ colgar' : '✕ cerrar'}</button>
         <section class="cat-l">
           <div class="cat-k">Distribuidora Poké-Papel · catálogo de ${catSeason()}</div>
           <h2 class="cat-h">Sobres y cajas</h2>
@@ -5664,7 +5690,7 @@ async function openCatalog(selId, tab = 'sobres') {
       </div>`;
     document.body.appendChild(ov);
     const book = ov.querySelector('.cat-book'), tabs = ov.querySelector('.cat-tabs'), list = ov.querySelector('.cat-list'), right = ov.querySelector('.cat-r'), q = ov.querySelector('.cat-q input');
-    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if (tab === 'sueltas' && homeVisible() && !openCatalog._quiet) renderHome(); };
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if ((tab === 'sueltas' || tab === 'llamada') && homeVisible() && !openCatalog._quiet) renderHome(); };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     ov.querySelector('.cat-close').onclick = close;
@@ -5674,6 +5700,7 @@ async function openCatalog(selId, tab = 'sobres') {
     sfx.play('flip');
     ov.querySelectorAll('.cat-booktabs button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab) return; close(); openCatalog._quiet = true; openCatalog(null, b.dataset.tab); });
     if (tab === 'sueltas') { catSupplier(ov, close, selId); return; }
+    if (tab === 'llamada') { ov.querySelector('.cat-book').classList.add('is-call'); catCall(ov, close); return; }
 
     const sets = (await getSetsList()).slice().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)));
     if (!ov.isConnected) return;
@@ -5942,6 +5969,271 @@ function catSupplier(ov, close, focusId) {
     if (focusId) { const c = shopIdx().get(focusId); if (c) sel = c; }
     draw();
     if (focusId) ov.querySelector('.cat-book').classList.add('is-detail');
+}
+
+// ══════════ 1.92 · Llamadas entrantes (clientes especiales) ══════════
+// Los clientes de js/especiales.js llaman por teléfono de vez en cuando (mínimo 3 días de juego
+// entre una llamada y otra) y ofrecen, por debajo del mercado, un sobre que «dicen» que es God Pack,
+// un slab VG 10, una caja o una carta rara. Se regatea igual que en el mostrador.
+// Hasta la 1.93 todo lo que traen es auténtico (el «God Pack» puede resultar un sobre normal).
+var ESPECIALES_LIST = [], ESPECIALES_ERR = null;
+import('./especiales.js').then(m => { ESPECIALES_LIST = Array.isArray(m.ESPECIALES) ? m.ESPECIALES : []; })
+    .catch(e => { ESPECIALES_ERR = e; console.warn('especiales.js no se pudo leer:', e); try { showToast('⚠️ No se pudo leer js/especiales.js (¿falta una coma o una comilla?). Los clientes especiales no llamarán hasta arreglarlo.', 'warning', 8000); } catch (_) {} });
+var CALL_GAP = 3;                       // días mínimos entre llamadas
+var CALL_KINDS = ['godpack', 'vg10', 'caja', 'carta'];
+function callData(sh) { sh.calls = sh.calls || {}; return sh.calls; }
+function callRinging(sh, day) { const c = sh?.calls?.cur; return !!(c && c.day === day && !c.done); }
+var _ringAt = 0;
+function callRingNow() { if (Date.now() - _ringAt < 20000) return; _ringAt = Date.now(); try { sfx.playRing(); } catch (_) {} }
+function callSaludos(e, kind) { const g = e?.saludo; if (Array.isArray(g)) return g; return (g && Array.isArray(g[kind])) ? g[kind] : []; }
+function callKindsOf(e) { const g = e?.saludo; if (Array.isArray(g)) return ['carta', 'vg10']; return CALL_KINDS.filter(k => g && Array.isArray(g[k]) && g[k].length); }
+function callFill(t, v) { return String(t || '').replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : m); }
+// Frases del cliente especial (las suyas si las tiene; si no, las de js/frases.js)
+function frEsp(e, key, v = {}) { const own = e?.frases?.[key]; return Array.isArray(own) && own.length ? callFill(clPick(own), v) : fr(key, v); }
+function espById(id) { return ESPECIALES_LIST.find(e => e.id === id) || null; }
+// Al empezar cada día: ¿suena el teléfono?
+function callNewDay(sh, d, day) {
+    const cd = callData(sh);
+    if (cd.next == null) cd.next = day + 1;
+    if (cd.cur && cd.cur.day < day) {           // no la cogiste a tiempo
+        if (!cd.cur.done) sh.log.push({ t: 'callmiss', day: cd.cur.day, name: cd.cur.nombre });
+        cd.cur = null; cd.next = Math.max(cd.next, day + CALL_GAP - 1);
+    }
+    if (cd.cur || day < cd.next) return;
+    const late = day - cd.next;
+    if (!cd.ever || late >= 3 || Math.random() < 0.45 + shopLevel() * 0.03) {
+        const c = callMake(day);
+        if (c) { cd.cur = c; cd.ever = true; }
+    }
+}
+// Prepara la llamada: quién llama y qué trae
+function callMake(day) {
+    const lvl = shopLevel();
+    const who = ESPECIALES_LIST.filter(e => e && e.id && (e.famaMinima || 1) <= lvl && callKindsOf(e).length);
+    if (!who.length) return null;
+    const idx = [...shopIdx().values()].filter(c => c.images?.small);
+    if (idx.length < 20) return null;
+    const all = idx.map(c => ({ c, p: getBestPrice(c) || 0 })).filter(x => x.p > 0);
+    const b = shopBand(lvl);
+    for (let tries = 0; tries < 6; tries++) {
+        const e = clPick(who), kind = clPick(callKindsOf(e));
+        const hon = Math.max(0, Math.min(1, Number(e.honrado ?? 0.8)));
+        const disc = (lo, hi) => lo + Math.random() * (hi - lo) + (1 - hon) * 0.1;
+        const base = { id: shopUid(), day, esp: e.id, nombre: e.nombre || e.id, oficio: e.oficio || '', kind, cede: e.cede || 'normal', tries: 0 };
+        let o = null;
+        if (kind === 'carta') {
+            const pool = all.filter(x => x.p >= Math.max(8, b[0] * 0.3) && (b[1] == null || x.p <= b[1] * 2.5));
+            if (!pool.length) continue;
+            const x = shopPickW(pool, y => Math.sqrt(y.p));
+            o = { ...base, cardId: x.c.id, card: callSnap(x.c), market: x.p, setName: x.c.set?.name || '' };
+            o.price = Math.max(0.5, Math.round(x.p * (1 - Math.min(0.5, disc(0.25, 0.4))) * 100) / 100);
+        } else if (kind === 'vg10') {
+            const pool = all.filter(x => x.p * psaMult(10) >= b[0] * 0.5 && x.p * psaMult(10) <= Math.max(b[0], 100) * 5);
+            if (!pool.length) continue;
+            const x = shopPickW(pool, y => 1 / Math.sqrt(y.p));
+            o = { ...base, cardId: x.c.id, card: callSnap(x.c), base: x.p, market: x.p * psaMult(10), setName: x.c.set?.name || '' };
+            o.price = Math.round(o.market * (1 - Math.min(0.45, disc(0.2, 0.35))) * 100) / 100;
+        } else {
+            const sets = new Map(); all.forEach(x => { const k = shopSetOf(x.c); if (k && x.c.set && !sets.has(k)) sets.set(k, x.c.set); });
+            let list = [...sets.values()];
+            if (kind === 'caja') list = list.filter(st => { try { return boxAvailable(st); } catch (_) { return false; } });
+            if (!list.length) continue;
+            const st = clPick(list);
+            if (kind === 'caja') {
+                const bp = getBoxPrice(st);
+                o = { ...base, setId: st.id, setName: st.name, set: callSetSnap(st), market: bp };
+                o.price = Math.round(bp * (1 - Math.min(0.45, disc(0.2, 0.35))) * 100) / 100;
+            } else {
+                // «God Pack»: vale lo que las N cartas más caras de la colección… si lo es
+                const size = packSizeOf(st.id) || 10;
+                const top = all.filter(x => shopSetOf(x.c) === st.id).map(x => x.p).sort((a, z) => z - a).slice(0, size);
+                if (top.length < 3) continue;
+                const gp = top.reduce((a, v) => a + v, 0), pp = getPackPrice(st);
+                o = { ...base, setId: st.id, setName: st.name, set: callSetSnap(st), market: gp, packPrice: pp, god: Math.random() < 0.15 + 0.5 * hon };
+                o.price = Math.round((pp + gp * (0.35 + Math.random() * 0.15)) * 100) / 100;
+            }
+        }
+        if (!o) continue;
+        o.say = callFill(clPick(callSaludos(e, kind)) || '¿Te interesa? Te lo dejo bien.', { coleccion: o.setName || 'esta colección', carta: o.card?.name || 'carta' });
+        return o;
+    }
+    return null;
+}
+function callSnap(c) { return { id: c.id, name: c.name, number: c.number, rarity: c.rarity, images: c.images, set: c.set ? { id: c.set.id, name: c.set.name, images: c.set.images } : null }; }
+function callSetSnap(st) { return { id: st.id, name: st.name, series: st.series, releaseDate: st.releaseDate, total: st.total, printedTotal: st.printedTotal, images: st.images }; }
+var CALL_KIND_TXT = { godpack: 'Sobre sellado · «God Pack»', vg10: 'Slab VG 10', caja: 'Caja precintada', carta: 'Carta suelta' };
+// La pestaña «Llamadas entrantes»
+function catCall(ov, close) {
+    const left = ov.querySelector('.cat-l'), right = ov.querySelector('.cat-r');
+    const draw = () => {
+        const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1, o = sh.calls?.cur;
+        if (!o || o.day !== day || o.done) {
+            left.innerHTML = `<div class="cat-k">LLAMADAS ENTRANTES</div><h2 class="cat-h">Nadie al teléfono</h2><p class="cat-wait">${o?.done ? 'Esta llamada ya terminó.' : 'Ahora mismo no llama nadie.'} Los clientes especiales llaman de vez en cuando (como mínimo cada ${CALL_GAP} días): cuando suene, el teléfono vibra.</p>${ESPECIALES_ERR ? '<p class="cat-wait" style="color:#B3322A">No se pudo leer js/especiales.js: revisa comas y comillas.</p>' : ''}`;
+            right.innerHTML = '';
+            return;
+        }
+        const e = espById(o.esp) || { id: o.esp, nombre: o.nombre, oficio: o.oficio };
+        const left3 = 3 - (o.tries || 0);
+        const theirs = o.price;
+        if (o.offer == null) o.offer = Math.max(0.01, Math.round((theirs - atStep(theirs)) * 100) / 100);
+        const wallet = d.wallet || 0;
+        const pct = o.market > 0 ? Math.round((1 - theirs / o.market) * 100) : 0;
+        const mk = (a, b, cls = '') => `<div class="cat-line ${cls}"><span>${a}</span><i></i><b>${b}</b></div>`;
+        left.innerHTML = `<div class="cat-k">LLAMADA ENTRANTE · DÍA ${day}</div>
+          <h2 class="cat-h">${escapeHtml(e.nombre || o.nombre)}</h2>
+          <div class="call-job">${escapeHtml(e.oficio || o.oficio || '')}</div>
+          <div class="call-top">
+            <div class="call-pola"><span class="call-photo"><img alt="" src="assets/clients/especiales/${escapeHtml(o.esp)}.webp"></span><b>${escapeHtml(e.nombre || o.nombre)}</b></div>
+            <div class="call-candle-w"><span class="at-candle" style="--h:${(left3 / 3).toFixed(2)}"><i></i></span><b>paciencia</b><small>${left3} ${left3 === 1 ? 'intento' : 'intentos'} de regateo<br>la oferta acaba al cerrar hoy</small></div>
+          </div>
+          <div class="call-say">«${escapeHtml(o.say)}»</div>`;
+        const img = left.querySelector('.call-photo img');
+        img.onerror = () => { if (!img.dataset.png) { img.dataset.png = 1; img.src = `assets/clients/especiales/${o.esp}.png`; } else { img.remove(); left.querySelector('.call-photo').textContent = (e.nombre || '?').slice(0, 1); } };
+        right.innerHTML = `<div class="call-mat"><div class="call-item"></div>
+            <div class="call-ficha">
+              <b class="call-what">${escapeHtml(CALL_KIND_TXT[o.kind] || '')}</b>
+              <span class="call-name">${escapeHtml(o.kind === 'carta' || o.kind === 'vg10' ? `${o.card.name}${o.kind === 'vg10' ? ' · VG 10' : ''}` : o.setName)}</span>
+              ${o.kind === 'godpack' ? mk('SI ES GOD PACK, VALE', `~${money2(o.market)}`) + mk('UN SOBRE NORMAL', money2(o.packPrice)) : mk(o.kind === 'caja' ? 'LA CAJA VALE' : 'MERCADO', money2(o.market))}
+              ${mk('TE PIDE', money2(theirs), 'is-big')}
+              ${o.kind !== 'godpack' && pct > 0 ? `<div class="cat-deal">${pct} % por debajo del mercado</div>` : ''}
+              ${o.kind === 'godpack' ? '<div class="call-doubt">¿Es de verdad? Nadie lo sabe hasta abrirlo.</div>' : ''}
+            </div></div>
+          <div class="call-deal">
+            <div class="at-slip"><span class="at-slip-k">tu oferta</span>
+              <label class="at-slip-v">$<input type="number" inputmode="decimal" min="0.01" step="0.01" value="${o.offer.toFixed(2)}" aria-label="Tu oferta en dólares"></label>
+              <span class="at-slip-b"><button type="button" data-d="-1">−${atStep(theirs)}</button><button type="button" data-d="1">+${atStep(theirs)}</button></span>
+              <small>ofrécele menos y deslízale el papel</small></div>
+            <div class="at-acts">
+              <button type="button" class="at-offer" ${left3 > 0 && wallet >= o.offer ? '' : 'disabled'}>${left3 > 0 ? `Ofrecer ${money2(o.offer)}` : 'sin intentos'}</button>
+              <button type="button" class="at-take" ${wallet >= theirs ? '' : 'disabled'}>${wallet >= theirs ? `aceptar sus ${money2(theirs)}` : 'no te llega la caja'}</button>
+              <button type="button" class="at-no">no me interesa (colgar)</button>
+              <p class="at-help">${o.kind === 'caja' ? 'La caja va a tus cajas: la abres en el tapete cuando quieras.' : o.kind === 'godpack' ? 'Si lo compras, lo abres ahora mismo en el tapete.' : o.kind === 'vg10' ? 'El slab va a tu Cámara de gradeos.' : 'La carta va a tu álbum.'} Al tercer «no» cuelga enfadado.</p>
+            </div>
+          </div>`;
+        const item = right.querySelector('.call-item');
+        if (o.kind === 'carta') item.innerHTML = `<img class="call-card" src="${escapeHtml(o.card.images?.large || o.card.images?.small || '')}" alt="">`;
+        else if (o.kind === 'vg10') item.innerHTML = `<div class="call-slab"><span class="call-slab-l"><b>${escapeHtml(o.card.name)}</b><i>10</i></span><img src="${escapeHtml(o.card.images?.small || '')}" alt=""></div>`;
+        else if (o.kind === 'caja') { item.innerHTML = `<div class="call-box">${o.set?.images?.logo ? `<img src="${escapeHtml(o.set.images.logo)}" alt="">` : `<b>${escapeHtml(o.setName)}</b>`}<small>${BOX_PACKS} sobres</small></div>`; }
+        else { item.innerHTML = `<div class="call-pack cat-pack">${o.set?.images?.logo ? `<img class="cat-logo" src="${escapeHtml(o.set.images.logo)}" alt="">` : ''}</div><span class="call-gp">«¿God Pack?»</span>`; addPackArt(item.querySelector('.call-pack'), o.setId); }
+        const $ = q => right.querySelector(q);
+        const inp = $('.at-slip input');
+        const setOffer = v => { const sh2 = shopData(); const c2 = sh2.calls.cur; c2.offer = Math.max(0.01, Math.round(v * 100) / 100); inp.value = c2.offer.toFixed(2); const bt = $('.at-offer'); if (left3 > 0) { bt.textContent = `Ofrecer ${money2(c2.offer)}`; bt.disabled = getInventoryData().wallet < c2.offer; } o.offer = c2.offer; };
+        right.querySelectorAll('.at-slip-b button').forEach(bt => bt.onclick = () => setOffer((+inp.value || 0) + (+bt.dataset.d) * atStep(theirs)));
+        inp.addEventListener('input', () => setOffer(+inp.value || 0.01));
+        inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') $('.at-offer').click(); });
+        $('.at-offer').onclick = () => callTry(+inp.value || o.offer, draw, close);
+        $('.at-take').onclick = () => callBuy(theirs, false, close);
+        $('.at-no').onclick = () => callEnd('rechazar', frEsp(e, 'despedida'), close);
+    };
+    draw();
+}
+// Le haces una oferta por teléfono
+function callTry(offer, redraw, close) {
+    const d = getInventoryData(), sh = shopData(d), o = sh.calls?.cur;
+    if (!o) return;
+    const e = espById(o.esp) || {};
+    const theirs = o.price;
+    if (offer >= theirs) return callBuy(theirs, false, close);
+    if (o.flex == null) o.flex = clRand(...(AT_FLEX[o.cede] || AT_FLEX.normal));
+    if (o.base0 == null) o.base0 = theirs;
+    const limit = o.base0 * (1 - o.flex);
+    if (offer >= limit) { saveInventoryData(d); return callBuy(offer, true, close, frEsp(e, 'acepta', { oferta: money2(offer), precio: money2(offer) })); }
+    const gap = (limit - offer) / Math.max(0.01, theirs);
+    const insult = gap > 0.25;
+    o.tries = (o.tries || 0) + (insult ? 2 : 1);
+    const vars = { oferta: money2(offer), precio: money2(theirs), carta: o.card?.name || '', coleccion: o.setName || '' };
+    if (o.tries >= 3 || gap > 0.6) { saveInventoryData(d); return callEnd(gap > 0.6 ? 'ofendido' : 'seVa', `${gap > 0.6 ? frEsp(e, 'ofendido', vars) + ' ' : ''}${frEsp(e, 'se_va', vars)}`, close); }
+    let meet = theirs + (offer - theirs) * (insult ? clRand(0.08, 0.18) : clRand(0.25, 0.45));
+    meet = Math.max(meet, limit * 1.015);
+    o.price = Math.round(meet * 100) / 100; o.offer = null;
+    vars.precio = money2(o.price);
+    o.say = insult ? frEsp(e, 'ofendido', vars) : frEsp(e, 'rechaza_vende', vars);
+    if (!o.say.includes(vars.precio)) o.say += ` (pide ${vars.precio})`;
+    saveInventoryData(d);
+    try { sfx.play('flip'); } catch (_) {}
+    redraw();
+}
+// Termina la llamada sin trato
+function callEnd(penKey, text, close) {
+    const d = getInventoryData(), sh = shopData(d), o = sh.calls?.cur;
+    if (!o) return;
+    o.done = true; sh.calls.next = ((d.shopclock || {}).day || 1) + CALL_GAP;
+    sh.log.push({ t: 'callend', day: o.day, name: o.nombre });
+    saveInventoryData(d);
+    showToast(`📞 ${o.nombre}: «${text}» · cuelga`, penKey === 'rechazar' ? 'info' : 'warning', 5000);
+    const pen = penKey === 'rechazar' ? -1 : famePen(penKey);
+    shopXp(pen, '.cat-book');
+    setTimeout(() => { close(); }, 400);
+}
+// Trato hecho por teléfono
+async function callBuy(price, haggled, close, sayOk = null) {
+    let d = getInventoryData(), sh = shopData(d);
+    const o = sh.calls?.cur;
+    if (!o || o.done) return;
+    if ((d.wallet || 0) < price) { showToast(`Te faltan ${money2(price - d.wallet)}`, 'warning'); return; }
+    const e = espById(o.esp) || {};
+    if (o.kind === 'caja' || o.kind === 'godpack') {
+        if (packSessionActive || packOpenInProgress) { blockIfPackPending(); return; }
+        showToast('Preparando lo que te trae…', 'info', 2500);
+        const ok = await catPutOnMat(o.set || { id: o.setId, name: o.setName });
+        if (!ok) return;
+        d = getInventoryData(); sh = shopData(d);
+    }
+    const day = (d.shopclock || {}).day || 1;
+    d.wallet -= price;
+    const label = o.kind === 'carta' ? o.card.name : o.kind === 'vg10' ? `${o.card.name} · VG 10` : o.kind === 'caja' ? `Caja de ${o.setName}` : `Sobre «God Pack» de ${o.setName}`;
+    sh.log.push({ t: 'callbuy', day, name: label, price: -price, client: o.nombre });
+    sh.calls.cur.done = true; sh.calls.next = day + CALL_GAP;
+    if (o.kind === 'vg10') {
+        d.psa_cards = d.psa_cards || [];
+        d.psa_cards.push({ cardId: o.cardId, grade: 10, certNumber: Math.floor(Math.random() * 90000000) + 10000000, basePrice: o.base || (o.market / psaMult(10)), attempts: 1, from: o.nombre,
+            cardDetails: { name: o.card.name, setName: o.card.set?.name || o.setName || '', images: { small: o.card.images?.small, large: o.card.images?.large } } });
+    }
+    saveInventoryData(d);
+    if (o.kind === 'carta') addCardToInventory(o.cardId, o.market);
+    try { sfx.play('epic'); } catch (_) {}
+    showToast(`🤝 ${o.nombre}: «${sayOk || frEsp(e, 'gracias_vende')}» · ${label} por ${money2(price)}`, 'gold', 5000);
+    shopXp(haggled ? 6 : 4, '.cat-book');
+    try { refreshUI(); } catch (_) {}
+    setTimeout(async () => {
+        close();
+        if (o.kind === 'caja') {
+            const cards = getCardsArr();
+            const { packs, guarantees } = generateBoosterBox(cards, o.setId);
+            const box = { id: `${o.setId}-${Date.now()}`, setId: o.setId, setName: o.setName, logo: o.set?.images?.logo || '', cost: price, packCost: price / BOX_PACKS, createdAt: Date.now(), guarantees, from: o.nombre,
+                packs: packs.map(p => ({ ids: p.map(c => c.id), god: !!p.isGodPack, opened: false, value: 0, best: null, tiers: [] })) };
+            updateBox(box);
+            showBoxView(box.id, { intro: true });
+        } else if (o.kind === 'godpack') {
+            openCallPack(o, price);
+        } else if (homeVisible()) renderHome();
+    }, 500);
+}
+// Abre en el tapete el sobre que te han vendido por teléfono
+async function openCallPack(o, cost) {
+    if (packOpenInProgress || packSessionActive) return;
+    packOpenInProgress = true;
+    try {
+        const cards = getCardsArr();
+        if (!cards?.length) throw new Error('sin cartas');
+        let pack;
+        if (o.god) {
+            const size = packSizeOf(o.setId) || 10, seen = new Set();
+            pack = cards.filter(c => c?.id && !seen.has(c.id) && seen.add(c.id)).map(c => ({ c, p: getBestPrice(c) || 0 })).sort((a, z) => z.p - a.p).slice(0, size).map(x => x.c).sort(() => 0.5 - Math.random());
+            pack.isGodPack = true;
+        } else pack = generatePack(cards, o.setId);
+        renderIdle('preparing', { count: 1 });
+        if (homeVisible()) await matZoom('in');
+        albumScreen.style.display = 'none'; shopScreen.style.display = 'none';
+        packContainer.style.display = 'flex';
+        setActiveNav('nav-counter');
+        await Promise.all([refreshCardPrices(pack), ensurePrices(pack)]);
+        currentPackProfit = 0;
+        renderPack(pack, { cost });
+    } catch (err) {
+        console.error('Sobre de la llamada:', err);
+        showToast('No se pudo abrir el sobre ahora mismo', 'warning');
+    } finally { packOpenInProgress = false; }
 }
 
 // ── Lista de colecciones ─────────────────────────────────────────────
@@ -9410,7 +9702,7 @@ function scNextDay() {
 }
 function scHHMM(min) { const m = Math.floor(min); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
 function scOpen(s) { return s.min < SC_CLOSE; }
-setInterval(() => { scTick(); updateHdrClock(); if (homeVisible()) updateHomeClock(); }, 6000);
+setInterval(() => { scTick(); updateHdrClock(); if (homeVisible()) { updateHomeClock(); try { if (callRinging(shopData(), scGet().day) && !document.querySelector('.cat-ov')) callRingNow(); } catch (_) {} } }, 6000);
 setTimeout(updateHdrClock, 0);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { scTick(); if (homeVisible()) renderHome(); } });
 
@@ -9565,7 +9857,7 @@ function renderHome() {
             ${first ? `<span class="hm-bubble">«${first.kind === 'compra' ? `¿Tienes ${escapeHtml(first.card.name)}?` : `Te vendo ${escapeHtml(first.card.name)}.`}»</span>` : ''}
           </button>
           <span class="hm-hang">La puerta<small>${clients.length ? `${clients.length} ${clients.length === 1 ? 'cliente' : 'clientes'}` : 'sin clientes'}</small></span>
-          <button type="button" class="hm-phone" title="Llamar al proveedor de cartas sueltas"><span class="hm-phone-body" aria-hidden="true"><i class="hm-phone-dial"></i><i class="hm-phone-hs"></i><i class="hm-phone-cord"></i></span>${supCount(sh) ? `<em class="hm-phone-n">${supCount(sh)} 📦</em>` : ''}<span class="hm-hang hm-phone-tag">El proveedor<small>${sh.sup.length ? `cartas sueltas · ${sh.sup.length} en camino` : 'cartas sueltas'}</small></span></button>
+          ${(() => { const ring = callRinging(sh, s.day); return `<button type="button" class="hm-phone${ring ? ' is-ringing' : ''}" title="${ring ? '¡Llamada entrante!' : 'Llamar al proveedor de cartas sueltas'}"><span class="hm-phone-body" aria-hidden="true"><i class="hm-phone-dial"></i><i class="hm-phone-hs"></i><i class="hm-phone-cord"></i></span>${ring ? '<em class="hm-phone-n is-ring">¡RING!</em>' : supCount(sh) ? `<em class="hm-phone-n">${supCount(sh)} 📦</em>` : ''}<span class="hm-hang hm-phone-tag">El proveedor<small>${ring ? '📞 llamada entrante' : sh.sup.length ? `cartas sueltas · ${sh.sup.length} en camino` : 'cartas sueltas'}</small></span></button>`; })()}
           <button type="button" class="hm-nextday">🌙 ${scOpen(s) ? 'cerrar y pasar' : 'pasar'} al día ${s.day + 1}</button>
         </section>
       </div>
@@ -9607,7 +9899,8 @@ function renderHome() {
     el.querySelector('.hm-vg').onclick = () => { activeAlbum = 'psa'; viewAlbumBtn.click(); };
     el.querySelector('.hm-frame').onclick = () => openLogros();
     el.querySelectorAll('.hm-diploma').forEach(b => b.onclick = () => openLogros());
-    el.querySelector('.hm-phone').onclick = () => { try { sfx.play('flip'); } catch (_) {} openCatalog(null, 'sueltas'); };
+    el.querySelector('.hm-phone').onclick = () => { try { sfx.play('flip'); } catch (_) {} openCatalog(null, callRinging(shopData(), scGet().day) ? 'llamada' : 'sueltas'); };
+    if (callRinging(sh, s.day)) callRingNow();
     el.querySelector('.hm-parcel')?.addEventListener('click', () => supOpenParcel());
     el.querySelector('.hm-settings').onclick = () => document.getElementById('settings-btn')?.click();
     el.querySelector('.hm-ledger').onclick = () => openLedger();
@@ -9780,6 +10073,7 @@ function shopNewDay(day, why) {
     const d = getInventoryData(), sh = shopData(d);
     supArrive(sh, day);
     aucResolve(sh, d, day);
+    callNewDay(sh, d, day);
     const expired = sh.orders.filter(o => o.due < day);
     sh.orders = sh.orders.filter(o => o.due >= day);
     expired.forEach(o => sh.log.push({ t: 'expired', day, name: o.name, client: o.client }));
@@ -10132,6 +10426,9 @@ function openLedger() {
         : e.t === 'order' ? `<div class="lg2-l"><span>Encargo de ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-pos">+${money2(e.price)}</b></div>`
         : e.t === 'supbuy' ? `<div class="lg2-l"><span>📞 Pedido al proveedor · ${escapeHtml(e.name)}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
         : e.t === 'parcel' ? `<div class="lg2-l"><span>📦 Llegó del proveedor · ${escapeHtml(e.name)}</span><b></b></div>`
+        : e.t === 'callbuy' ? `<div class="lg2-l"><span>📞 Compra por teléfono a ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
+        : e.t === 'callmiss' ? `<div class="lg2-l is-x"><span>📞 No cogiste la llamada de ${escapeHtml(e.name)}</span><b></b></div>`
+        : e.t === 'callend' ? `<div class="lg2-l is-x"><span>📞 ${escapeHtml(e.name)} colgó sin trato</span><b></b></div>`
         : e.t === 'auctin' ? `<div class="lg2-l"><span>🔨 Entregado a la casa de subastas · ${escapeHtml(e.name)}</span><b></b></div>`
         : e.t === 'auction' ? `<div class="lg2-l"><span>🔨 Subastado · ${escapeHtml(e.name)} (puja ${money2(e.bid)} − comisión ${money2(e.fee)})</span><b class="is-pos">+${money2(e.price)}</b></div>`
         : `<div class="lg2-l is-x"><span>✕ ${e.rejected ? 'rechazaste' : 'caducó'} el encargo de ${escapeHtml(e.client || '')} (${escapeHtml(e.name)})</span><b></b></div>`;
