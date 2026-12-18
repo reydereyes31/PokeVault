@@ -7,7 +7,7 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
 
 import { setGodPriceFn, packSizeOf, setOfCardId, getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
 import { FRASES } from './frases.js';
-import { fetchSetData, fetchAllSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
+import { fetchSetData, fetchAllSets, fetchPromoSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
 import { updateWallet, addCardToInventory as invAddCard, getInventoryData, sellCard as invSellCard, saveInventoryData, gradeCard } from './inventory.js';
@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.2';
+var APP_VERSION = '1.93.3';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1007,7 +1007,7 @@ function renderAlbum() {
                     const pt = document.createElement('span');
                     pt.className = 'alb-promo-tag';
                     pt.textContent = 'Promo · no sale en sobres';
-                    pt.title = 'Las promos no salen en ningún sobre ni caja. Se consiguen con el Sr. Anselmo (teléfono › Cartas sueltas: elige su colección), cuando un cliente especial te la ofrece por teléfono o en algún encargo.';
+                    pt.title = 'Las promos no salen en ningún sobre ni caja. Se consiguen con el Sr. Anselmo (teléfono › Cartas sueltas › en el desplegable, «★ Promos · todas»), cuando un cliente especial te la ofrece por teléfono o en algún encargo.';
                     slot.appendChild(pt);
                 }
             }
@@ -5932,7 +5932,7 @@ function supWanted(d = getInventoryData()) {
 }
 function catSupplier(ov, close, focusId) {
     const left = ov.querySelector('.cat-l'), right = ov.querySelector('.cat-r');
-    let onlyWanted = true, asc = false, term = '', sel = null, qty = 1, qtyFor = null;
+    let onlyWanted = true, asc = false, term = '', sel = null, qty = 1, qtyFor = null, promoSets = null;
     left.innerHTML = `<div class="cat-k">Sr. Anselmo · «lo que busques, te lo consigo»</div>
       <h2 class="cat-h">Cartas sueltas</h2>
       <label class="cat-q"><span>🔍</span><input type="search" placeholder="buscar carta (nombre, colección o número)…" aria-label="Buscar carta"></label>
@@ -5945,11 +5945,31 @@ function catSupplier(ov, close, focusId) {
         if (!ov.isConnected) return;
         const k = known();
         const sorted = sets.slice().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)));
-        setSel.innerHTML = '<option value="">colecciones que conoces</option>' + sorted.map(st => `<option value="${escapeHtml(st.id)}">${k.has(st.id) ? '' : '+ '}${escapeHtml(st.name)}</option>`).join('');
+        setSel.innerHTML = '<option value="">colecciones que conoces</option><option value="__promos">★ Promos · todas (no salen en sobres)</option>' + sorted.map(st => `<option value="${escapeHtml(st.id)}">${k.has(st.id) ? '' : '+ '}${escapeHtml(st.name)}</option>`).join('');
+        // Las promos no están en la tienda (no salen en sobres), pero el Sr. Anselmo sí las consigue
+        fetchPromoSets().then(ps => {
+            if (!ov.isConnected || !ps.length) return;
+            promoSets = ps.slice().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)));
+            const cur = setSel.value, k2 = known();
+            setSel.insertAdjacentHTML('beforeend', `<optgroup label="Promos (no salen en sobres)">${promoSets.map(st => `<option value="${escapeHtml(st.id)}">${k2.has(st.id) ? '' : '+ '}${escapeHtml(st.name)}</option>`).join('')}</optgroup>`);
+            setSel.value = cur;
+        }).catch(() => {});
     }).catch(() => {});
     setSel.onchange = async () => {
         const id = setSel.value; onlyWanted = false; left.querySelector('.sup-f').classList.remove('is-on');
-        if (id && !known().has(id)) {
+        sel = null;
+        if (id === '__promos') {
+            // Todas las promos: se traen las colecciones de promos que aún no conoce (una vez; luego quedan guardadas)
+            let ps = promoSets;
+            if (!ps) { try { ps = await fetchPromoSets(); } catch (_) { ps = []; } }
+            const k = known(), miss = (ps || []).filter(s => !k.has(s.id));
+            for (let i = 0; i < miss.length; i++) {
+                if (!ov.isConnected || setSel.value !== '__promos') return;
+                list.innerHTML = `<p class="cat-wait">El Sr. Anselmo revisa su archivo de promos… ${i + 1} de ${miss.length}</p>`;
+                try { await fetchSetData(miss[i].id); } catch (_) {}
+            }
+            _soIdx = null;
+        } else if (id && !known().has(id)) {
             list.innerHTML = '<p class="cat-wait">El Sr. Anselmo busca en su archivo…</p>';
             try { await fetchSetData(id); } catch (_) {}
             _soIdx = null;
@@ -5962,7 +5982,7 @@ function catSupplier(ov, close, focusId) {
         let rows;
         const ow = onlyWanted && !t;
         if (ow && !set) rows = [...want.values()].map(w => ({ c: w.c, p: supMarket(w.c) || 0 }));
-        else rows = [...shopIdx().values()].filter(c => c.images?.small && (!set || shopSetOf(c) === set) && (!t || norm(`${c.name} ${c.set?.name || ''} ${c.number || ''}`).includes(t)))
+        else rows = [...shopIdx().values()].filter(c => c.images?.small && (!set || (set === '__promos' ? isPromoCard(c) : shopSetOf(c) === set)) && (!t || norm(`${c.name} ${c.set?.name || ''} ${c.number || ''}`).includes(t)))
             .map(c => ({ c, p: supMarket(c) || 0 })).filter(x => x.p > 0 && (!ow || want.has(x.c.id)));
         rows.sort((a, z) => asc ? a.p - z.p : z.p - a.p);
         rows = rows.slice(0, 80);

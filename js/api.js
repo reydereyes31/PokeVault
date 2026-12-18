@@ -22,6 +22,14 @@ export async function fetchAllSets() {
     return Array.isArray(raw) ? curateSets(raw) : raw;
 }
 
+// 1.93.3 · Las colecciones de promos (no se vendían en sobres: fuera de la tienda, pero el
+// proveedor sí las consigue)
+export async function fetchPromoSets() {
+    const raw = await fetchAllSetsRaw();
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(s => /promo/i.test(String(s?.name || '')) || ['np', 'basep'].includes(s?.id));
+}
+
 async function fetchAllSetsRaw() {
     // 1. Memoria: la más rápida, sin parseo
     const now = Date.now();

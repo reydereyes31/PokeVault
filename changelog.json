@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.93.3",
+    "date": "2026-12-18",
+    "notes": [
+      "Proveedor: ahora se le pueden pedir promos al Sr. Anselmo. En «Cartas sueltas», el desplegable tiene «★ Promos · todas (no salen en sobres)», que trae todas las colecciones de promos y las enseña juntas (luego puedes buscar por nombre), y abajo cada colección de promos por separado. La primera vez tarda un poco porque las va trayendo una a una; después quedan guardadas",
+      "Al cambiar de colección en el proveedor ya no se queda a la derecha la carta que tenías elegida de antes"
+    ]
+  },
+  {
     "version": "1.93.2",
     "date": "2026-12-18",
     "notes": [
