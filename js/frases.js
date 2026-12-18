@@ -91,6 +91,16 @@ export const FRASES = {
         'Nada, otro día vuelvo.',
         'Vale, vale. Hasta luego.',
     ],
+    // ── Teléfono (1.93): la lupa le pilla una falsificación (y cuelga)
+    pillado: [
+        'Vaya… a mí me lo vendieron como bueno. Mejor cuelgo.',
+        '¿Falsa? Pues no lo sabía, de verdad. Adiós.',
+    ],
+    // ── Teléfono (1.93): tasas lo que trae y no le pillas nada
+    tasar_ok: [
+        '¿Lo ves? Todo en orden.',
+        'Mira lo que quieras, no tengo nada que esconder.',
+    ],
     no_la_tienes: [
         'Vaya… pues lo buscaré en otro sitio.',
         'Qué pena. Si te llega, guárdamela.',

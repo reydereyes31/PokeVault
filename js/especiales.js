@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
 //  CLIENTES ESPECIALES (los que llaman por teléfono)
-//  Todavía no se usan: llegarán con las «Llamadas entrantes» (1.92).
+//  Te llaman al teléfono de la tienda (pestaña «Llamadas entrantes»).
 //
 //  · id         → nombre corto, en minúsculas, sin espacios, tildes ni «ñ» (usa guiones).
 //                 Su FOTO se llama igual: assets/clients/especiales/<id>.png (o .webp)
@@ -22,12 +22,17 @@
 //                 Los clientes especiales venden POR DEBAJO del mercado (carta −25/40 %,
 //                 VG 10 y caja −20/35 %); cuanto menos honrado, más barato… y más riesgo.
 //  · famaMinima → no te llama hasta que tu tienda tenga este nivel de fama (1 a 7).
-//  · honrado    → de 0 a 1: probabilidad de que lo que trae sea auténtico
-//                 (las falsificaciones llegan en la 1.93; hasta entonces todo es auténtico).
+//  · honrado    → de 0 a 1: probabilidad de que lo que trae sea auténtico.
+//                 0.85 = de verdad el 85 % de las veces; 0.35 = solo el 35 %.
+//                 Si es falso: la carta o el slab van a «Falsificaciones» del álbum,
+//                 a la caja le faltan sobres y el «God Pack» es un sobre normal.
 //  · cede       → 'facil', 'normal' o 'duro': cuánto se deja regatear.
 //  · frases     → (opcional) sus propias frases para regatear, con los mismos grupos
 //                 que js/frases.js (rechaza_vende, ofendido, se_va, acepta, gracias_vende…).
 //                 Si no pones un grupo, usa las frases normales.
+//                 Dos grupos solo de teléfono (1.93):
+//                     pillado:  [ ... ]   cuando la lupa le pilla una falsificación (y cuelga)
+//                     tasar_ok: [ ... ]   cuando tasas lo que trae y no le pillas nada
 //
 //  CÓMO SE ESCRIBE
 //  · Cada frase entre comillas simples '…' y terminada en coma. Añade todas las que quieras.
@@ -95,6 +100,14 @@ export const ESPECIALES = [
         honrado: 0.85,
         cede: 'normal',
         frases: {
+            pillado: [
+                'Vaya... a mí me lo vendieron como bueno, te lo juro por mi camilla.',
+                'Uf, me han hecho una contractura en el orgullo. Mejor cuelgo.',
+            ],
+            tasar_ok: [
+                '¿Ves? Te dije que estaba sano como un roble.',
+                'Mira con lupa todo lo que quieras, aquí no hay lesión.',
+            ],
             se_va: ['En fin, paso.'],
             ofendido: ['Mira que he intentado ser amable...'],
         },
@@ -114,6 +127,16 @@ export const ESPECIALES = [
         famaMinima: 1,
         honrado: 0.95,
         cede: 'facil',
+        frases: {
+            pillado: [
+                '¡Ay, Dios mío! Mi hijo me dijo que era de verdad…',
+                'Qué vergüenza, hijo. Yo no sabía nada, de verdad.',
+            ],
+            tasar_ok: [
+                'Pues claro que es buena, era de mi hijo.',
+                'Mírela, mírela, que yo no tengo prisa.',
+            ],
+        },
     },
     {
         id: 'toni',
@@ -131,6 +154,14 @@ export const ESPECIALES = [
         honrado: 0.35,
         cede: 'facil',
         frases: {
+            pillado: [
+                'Eh, eh, tranqui… yo no sé nada, me la pasó un colega. Me piro.',
+                '¿Falsa? Bueno, bueno… ya te llamaré otro día.',
+            ],
+            tasar_ok: [
+                '¿Lo ves, jefe? Género del bueno.',
+                'Te lo dije: ni preguntas ni problemas.',
+            ],
             acepta: ['Hecho, jefe. Un placer hacer negocios.'],
             se_va: ['Tú te lo pierdes, colega.'],
         },
@@ -150,6 +181,16 @@ export const ESPECIALES = [
         famaMinima: 3,
         honrado: 0.7,
         cede: 'normal',
+        frases: {
+            pillado: [
+                'Caramba… me temo que el lote no era lo que parecía. Disculpe las molestias.',
+                'Una falsificación, ¿eh? Tendré que hablar con mi proveedor. Buenas tardes.',
+            ],
+            tasar_ok: [
+                'Como ve, todo en regla.',
+                'Me parece bien que lo compruebe: la confianza se gana.',
+            ],
+        },
     },
     {
         id: 'la-marquesa',
@@ -167,6 +208,14 @@ export const ESPECIALES = [
         honrado: 0.98,
         cede: 'duro',
         frases: {
+            pillado: [
+                'Esto es inaudito. Alguien va a tener que darme explicaciones.',
+                'Qué bochorno. Olvide que le he llamado.',
+            ],
+            tasar_ok: [
+                '¿Desconfía de mí? Entiendo… sea, compruébelo.',
+                'Por supuesto que es auténtico, querido.',
+            ],
             rechaza_vende: ['Querido, esto no es un mercadillo. {precio}.'],
             ofendido: ['Creo que me he equivocado de tienda.'],
         },

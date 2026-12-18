@@ -1,8 +1,12 @@
 {
-  "version": "1.92.5",
+  "version": "1.93.0",
   "date": "2026-12-18",
   "notes": [
-    "Proveedor: antes de pedirle una carta al Sr. Anselmo (desde un encargo o desde «Cartas sueltas») ahora sale siempre una confirmación con lo que cuesta, cuándo llega, lo que paga el encargo y el dinero que te quedaría. Nada de gastar $2.000 por un clic sin querer",
-    "Cajas (PC): al abrir una caja, el panel de la derecha (velocidad ×1 ×2 ×4 y «Saltar al final») ya no se desplaza cuando salen cartas con nombres largos"
+    "Nuevo: falsificaciones. Lo que te ofrecen por teléfono los clientes especiales puede ser falso. Cada uno tiene su «honrado» en js/especiales.js: es la probabilidad de que lo que trae sea de verdad (Guille 0,85 → auténtico el 85 % de las veces; Toni 0,35 → solo el 35 %). En la ventanilla, el proveedor, los sobres y las cajas de la tienda todo sigue siendo siempre auténtico",
+    "Tasación con lupa: en la llamada, antes de comprar, puedes pulsar «🔍 tasar con lupa». Cuesta el 5 % de lo que pide (mínimo $2) y gasta 1 intento de regateo, porque al cliente no le gusta que desconfíes. Sale un informe con su sello: AUTÉNTICA, DUDOSA o FALSIFICACIÓN. Lo auténtico nunca sale falso, pero no es infalible: un falso bueno puede salir como «DUDOSA». Si le pillas con una falsificación, cuelga y no pagas nada más que la tasación. Volverá a llamar otro día y tú decides si te fías. El «God Pack» no se puede tasar, porque es un sobre cerrado",
+    "Si compras sin tasar, lo sabes al momento: al terminar la compra lo miras con calma y sale el sello «AUTÉNTICA» o «FALSA». La carta o el slab falsos no van al álbum ni a la Cámara; van al sobre de Falsificaciones. Una caja falsa viene reprecintada: faltan sobres, pero los que quedan son de verdad. Un «God Pack» falso es un sobre normal",
+    "Álbum: nueva pestaña roja «Falsificaciones», que solo aparece cuando te han colado alguna. Es un sobre de papel kraft con cada falsificación en su funda y su nota: de quién, qué día y cuánto pagaste. No se pueden vender, gradear, subastar ni poner en la vitrina, y no cuentan para tus colecciones. Puedes tirarlas a la papelera",
+    "Las falsificaciones no cambian la fama. La tasación y lo que te cuelan se apuntan en el libro de cuentas",
+    "js/especiales.js y js/frases.js: dos grupos de frases nuevos para el teléfono, «pillado» (cuando la lupa le pilla) y «tasar_ok» (cuando tasas y no le pillas nada), con un par de frases de ejemplo para cada cliente"
   ]
 }

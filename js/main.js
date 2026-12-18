@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.92.5';
+var APP_VERSION = '1.93.0';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -859,6 +859,7 @@ function renderAlbum() {
     if (activeAlbum === 'normal' && !inSpecialView() && !getAlbumCards()) activeAlbum = 'shelf';
     syncAlbumTabs();
     if (activeAlbum === 'shelf') { renderShelf(); return; }
+    if (activeAlbum === 'fakes') { renderFakes(); return; }
 
     const psaFilters    = document.getElementById('psa-filters');
     const normalFilters = document.getElementById('normal-filters');
@@ -4311,6 +4312,7 @@ let activeAlbum = 'normal'; // Empezamos viendo el normal
 
 document.getElementById('btn-view-shelf').onclick = () => { activeAlbum = 'shelf'; renderAlbum(); };
 document.getElementById('btn-view-normal').onclick = () => { activeAlbum = 'normal'; renderAlbum(); };
+document.getElementById('btn-view-fakes')?.addEventListener('click', () => { activeAlbum = 'fakes'; renderAlbum(); });
 document.getElementById('btn-view-psa').onclick = () => { activeAlbum = 'psa'; renderAlbum(); };
 document.getElementById('btn-mode-binder').onclick = () => setAlbumMode('binder');
 document.getElementById('btn-mode-grid').onclick = () => setAlbumMode('grid');
@@ -4989,9 +4991,10 @@ document.getElementById('tour-btn')?.addEventListener('click', startTour);
 //  ÁLBUM: pestañas, ESTANTERÍA (todas las colecciones) y CARPETA (páginas 3×3)
 // ═══════════════════════════════════════════════════════════════════
 function syncAlbumTabs() {
-    const map = { shelf: 'btn-view-shelf', normal: 'btn-view-normal', psa: 'btn-view-psa' };
+    const map = { shelf: 'btn-view-shelf', normal: 'btn-view-normal', psa: 'btn-view-psa', fakes: 'btn-view-fakes' };
     Object.entries(map).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('is-active', activeAlbum === k));
-    albumScreen.classList.remove('album-mode-shelf', 'album-mode-normal', 'album-mode-psa');
+    fakesTabSync();
+    albumScreen.classList.remove('album-mode-shelf', 'album-mode-normal', 'album-mode-psa', 'album-mode-fakes');
     albumScreen.classList.add(`album-mode-${activeAlbum}`);
     albumScreen.classList.toggle('binder-on', activeAlbum === 'normal' && albumMode === 'binder');
     document.getElementById('btn-mode-binder')?.classList.toggle('is-active', albumMode === 'binder');
@@ -5351,6 +5354,45 @@ window.addEventListener('resize', () => {
 renderBinder._pages = binderPagesPerSpread();
 
 // ── Estantería ─────────────────────────────────────────────────────────
+// ── 1.93 · El sobre de Falsificaciones (lo que te han colado por teléfono) ──
+function fakesTabSync() {
+    const b = document.getElementById('btn-view-fakes');
+    if (!b) return;
+    const n = (getInventoryData().fakes || []).length;
+    b.hidden = !n && activeAlbum !== 'fakes';
+    const c = b.querySelector('.album-tab-n');
+    if (c) { c.textContent = n; c.hidden = !n; }
+}
+function renderFakes() {
+    const d = getInventoryData();
+    const list = (d.fakes || []).slice().reverse();
+    const lost = list.reduce((a, f) => a + (f.paid || 0), 0);
+    collectionProgress.innerHTML = `<div class="album-set-title"><span>Falsificaciones</span></div><div class="shelf-stats"><span><b>${list.length}</b> en el sobre</span><span>te costaron <b>${money2(lost)}</b></span></div>`;
+    albumGrid.innerHTML = `<div class="fk-wrap">
+        <div class="fk-head"><span class="fk-k">Tu sobre de falsificaciones</span><h2>Me la colaron</h2>
+          <span class="fk-sum">${list.length ? `<b>${list.length} dentro · te costaron ${money2(lost)}</b> · no cuentan para tus colecciones` : 'Vacío. De momento nadie te la ha colado.'}</span></div>
+        <div class="fk-env"><i class="fk-env-flap"></i><i class="fk-env-stamp">Falsificaciones</i>
+          <div class="fk-grid">${list.map(f => `<div class="fk-item" data-id="${escapeHtml(f.id)}">
+              <div class="fk-sleeve${f.kind === 'vg10' ? ' is-slab' : ''}">${f.kind === 'vg10' ? `<span class="fk-lab"><b>${escapeHtml(f.name)}</b><i>10</i></span>` : ''}<img src="${escapeHtml(f.img || '')}" alt="" loading="lazy"><i class="fk-stamp">Falsa</i></div>
+              <div class="fk-note"><b>${escapeHtml(f.name)}${f.number ? ` · ${escapeHtml(f.number)}` : ''}${f.kind === 'vg10' ? ' · «VG 10»' : ''}</b>
+                <small>${escapeHtml(f.client || '')} · día ${f.day || '?'}</small>
+                <span>pagaste <em>${money2(f.paid || 0)}</em> · valor $0,00</span>
+                <button type="button" class="fk-del">🗑 tirar a la papelera</button></div>
+            </div>`).join('')}</div>
+          <p class="fk-foot">Lo que te cuelan por teléfono acaba aquí: no se puede vender, gradear, subastar ni poner en la vitrina. Es un recuerdo… y una lección. Para no llevarte sorpresas, tasa con la lupa antes de comprar.</p>
+        </div></div>`;
+    albumGrid.querySelectorAll('.fk-item').forEach(el => {
+        const f = list.find(x => x.id === el.dataset.id);
+        el.querySelector('.fk-sleeve').onclick = () => { const big = f.imgL || f.img; if (big) { const ov = document.createElement('div'); ov.className = 'ship-overlay fk-big'; ov.innerHTML = `<div class="fk-sleeve is-big"><img src="${escapeHtml(big)}" alt=""><i class="fk-stamp">Falsa</i></div>`; ov.onclick = () => ov.remove(); document.body.appendChild(ov); } };
+        el.querySelector('.fk-del').onclick = async () => {
+            if (!(await pvAsk({ k: 'Falsificaciones', title: `¿Tirar ${f.name}?`, text: `Se tira a la papelera y desaparece del sobre. No te dan nada por ella (pagaste ${money2(f.paid || 0)}).`, ok: 'Tirar', cancel: 'Mejor la guardo', danger: true }))) return;
+            const d2 = getInventoryData(); d2.fakes = (d2.fakes || []).filter(x => x.id !== f.id); saveInventoryData(d2);
+            try { sfx.play('flip'); } catch (_) {}
+            if (!d2.fakes.length) activeAlbum = 'normal';
+            renderAlbum();
+        };
+    });
+}
 async function renderShelf() {
     albumGrid.innerHTML = '';
     const data = getInventoryData();
@@ -5983,7 +6025,8 @@ function catSupplier(ov, close, focusId) {
 // Los clientes de js/especiales.js llaman por teléfono de vez en cuando (mínimo 3 días de juego
 // entre una llamada y otra) y ofrecen, por debajo del mercado, un sobre que «dicen» que es God Pack,
 // un slab VG 10, una caja o una carta rara. Se regatea igual que en el mostrador.
-// Hasta la 1.93 todo lo que traen es auténtico (el «God Pack» puede resultar un sobre normal).
+// 1.93: lo que traen puede ser falso según lo honrado que sea cada uno («honrado» = probabilidad de
+// que sea auténtico). Antes de comprar se puede tasar con lupa (5 %, gasta un intento).
 var ESPECIALES_LIST = [], ESPECIALES_ERR = null;
 import('./especiales.js').then(m => { ESPECIALES_LIST = Array.isArray(m.ESPECIALES) ? m.ESPECIALES : []; })
     .catch(e => { ESPECIALES_ERR = e; console.warn('especiales.js no se pudo leer:', e); try { showToast('⚠️ No se pudo leer js/especiales.js (¿falta una coma o una comilla?). Los clientes especiales no llamarán hasta arreglarlo.', 'warning', 8000); } catch (_) {} });
@@ -6057,11 +6100,13 @@ function callMake(day) {
                 const top = all.filter(x => shopSetOf(x.c) === st.id).map(x => x.p).sort((a, z) => z - a).slice(0, size);
                 if (top.length < 3) continue;
                 const gp = top.reduce((a, v) => a + v, 0), pp = getPackPrice(st);
-                o = { ...base, setId: st.id, setName: st.name, set: callSetSnap(st), market: gp, packPrice: pp, god: Math.random() < 0.15 + 0.5 * hon };
+                o = { ...base, setId: st.id, setName: st.name, set: callSetSnap(st), market: gp, packPrice: pp, god: Math.random() < hon };
                 o.price = Math.round((pp + gp * (0.35 + Math.random() * 0.15)) * 100) / 100;
             }
         }
         if (!o) continue;
+        // ¿Es de verdad? «honrado» es la probabilidad de que lo sea (el God Pack ya lo decide «god»)
+        if (kind !== 'godpack') o.fake = Math.random() >= hon;
         o.say = callFill(clPick(callSaludos(e, kind)) || '¿Te interesa? Te lo dejo bien.', { coleccion: o.setName || 'esta colección', carta: o.card?.name || 'carta' });
         return o;
     }
@@ -6075,7 +6120,7 @@ function catCall(ov, close) {
     const left = ov.querySelector('.cat-l'), right = ov.querySelector('.cat-r');
     const draw = () => {
         const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1, o = sh.calls?.cur;
-        if (!o || o.day !== day || o.done) {
+        if (!o || o.day !== day || (o.done && !o.caught)) {
             left.innerHTML = `<div class="cat-k">LLAMADAS ENTRANTES</div><h2 class="cat-h">Nadie al teléfono</h2><p class="cat-wait">${o?.done ? 'Esta llamada ya terminó.' : 'Ahora mismo no llama nadie.'} Los clientes especiales llaman de vez en cuando (como mínimo cada ${CALL_GAP} días): cuando suene, el teléfono vibra.</p>${ESPECIALES_ERR ? '<p class="cat-wait" style="color:#B3322A">No se pudo leer js/especiales.js: revisa comas y comillas.</p>' : ''}`;
             right.innerHTML = '';
             return;
@@ -6107,6 +6152,8 @@ function catCall(ov, close) {
               ${o.kind !== 'godpack' && pct > 0 ? `<div class="cat-deal">${pct} % por debajo del mercado</div>` : ''}
               ${o.kind === 'godpack' ? '<div class="call-doubt">¿Es de verdad? Nadie lo sabe hasta abrirlo.</div>' : ''}
             </div></div>
+          ${callTasaHtml(o)}
+          ${o.caught ? `<div class="call-deal is-caught"><p class="at-help"><b>${escapeHtml(e.nombre || o.nombre)} ha colgado.</b> La lupa le ha pillado: no has pagado nada (solo la tasación). Volverá a llamar otro día… y tú decides si te fías.</p><div class="at-acts"><button type="button" class="at-no">cerrar el teléfono</button></div></div>` : `
           <div class="call-deal">
             <div class="at-slip"><span class="at-slip-k">tu oferta</span>
               <label class="at-slip-v">$<input type="number" inputmode="decimal" min="0.01" step="0.01" value="${o.offer.toFixed(2)}" aria-label="Tu oferta en dólares"></label>
@@ -6115,16 +6162,18 @@ function catCall(ov, close) {
             <div class="at-acts">
               <button type="button" class="at-offer" ${left3 > 0 && wallet >= o.offer ? '' : 'disabled'}>${left3 > 0 ? `Ofrecer ${money2(o.offer)}` : 'sin intentos'}</button>
               <button type="button" class="at-take" ${wallet >= theirs ? '' : 'disabled'}>${wallet >= theirs ? `aceptar sus ${money2(theirs)}` : 'no te llega la caja'}</button>
+              ${o.kind !== 'godpack' && !o.tasa ? `<button type="button" class="at-tasar" ${left3 > 0 && wallet >= callTasaCost(o) ? '' : 'disabled'}>🔍 tasar con lupa · ${money2(callTasaCost(o))} <small>gasta 1 intento</small></button>` : ''}
               <button type="button" class="at-no">no me interesa (colgar)</button>
-              <p class="at-help">${o.kind === 'caja' ? 'La caja va a tus cajas: la abres en el tapete cuando quieras.' : o.kind === 'godpack' ? 'Si lo compras, lo abres ahora mismo en el tapete.' : o.kind === 'vg10' ? 'El slab va a tu Cámara de gradeos.' : 'La carta va a tu álbum.'} Al tercer «no» cuelga enfadado.</p>
+              <p class="at-help">${o.kind === 'caja' ? 'La caja va a tus cajas: la abres en el tapete cuando quieras.' : o.kind === 'godpack' ? 'Si lo compras, lo abres ahora mismo en el tapete.' : o.kind === 'vg10' ? 'El slab va a tu Cámara de gradeos.' : 'La carta va a tu álbum.'} Al tercer «no» cuelga enfadado.${o.kind === 'godpack' ? '' : ' Si no lo tasas y es falso, lo sabrás al comprarlo.'}</p>
             </div>
-          </div>`;
+          </div>`}`;
         const item = right.querySelector('.call-item');
         if (o.kind === 'carta') item.innerHTML = `<img class="call-card" src="${escapeHtml(o.card.images?.large || o.card.images?.small || '')}" alt="">`;
         else if (o.kind === 'vg10') item.innerHTML = `<div class="call-slab"><span class="call-slab-l"><b>${escapeHtml(o.card.name)}</b><i>10</i></span><img src="${escapeHtml(o.card.images?.small || '')}" alt=""></div>`;
         else if (o.kind === 'caja') { item.innerHTML = `<div class="call-box">${o.set?.images?.logo ? `<img src="${escapeHtml(o.set.images.logo)}" alt="">` : `<b>${escapeHtml(o.setName)}</b>`}<small>${BOX_PACKS} sobres</small></div>`; }
         else { item.innerHTML = `<div class="call-pack cat-pack">${o.set?.images?.logo ? `<img class="cat-logo" src="${escapeHtml(o.set.images.logo)}" alt="">` : ''}</div><span class="call-gp">«¿God Pack?»</span>`; addPackArt(item.querySelector('.call-pack'), o.setId); }
         const $ = q => right.querySelector(q);
+        if (o.caught) { $('.at-no').onclick = close; return; }
         const inp = $('.at-slip input');
         const setOffer = v => { const sh2 = shopData(); const c2 = sh2.calls.cur; c2.offer = Math.max(0.01, Math.round(v * 100) / 100); inp.value = c2.offer.toFixed(2); const bt = $('.at-offer'); if (left3 > 0) { bt.textContent = `Ofrecer ${money2(c2.offer)}`; bt.disabled = getInventoryData().wallet < c2.offer; } o.offer = c2.offer; };
         right.querySelectorAll('.at-slip-b button').forEach(bt => bt.onclick = () => setOffer((+inp.value || 0) + (+bt.dataset.d) * atStep(theirs)));
@@ -6133,9 +6182,59 @@ function catCall(ov, close) {
         $('.at-offer').onclick = () => callTry(+inp.value || o.offer, draw, close);
         $('.at-take').onclick = () => callBuy(theirs, false, close);
         $('.at-no').onclick = () => callEnd('rechazar', frEsp(e, 'despedida'), close);
+        $('.at-tasar')?.addEventListener('click', () => callTasar(draw));
     };
     draw();
 }
+// ── 1.93 · Tasación con lupa ──
+var TASA_PCT = 0.05, TASA_MIN = 2;
+function callTasaCost(o) { return Math.max(TASA_MIN, Math.round(o.price * TASA_PCT * 100) / 100); }
+var TASA_NOTES = {
+    falsa: { carta: ['La tinta del reverso está apagada', 'El holo no tiene relieve', 'El corte de los bordes es irregular', 'La letra no es la oficial', 'El cartón es fino y demasiado brillante'],
+             vg10: ['El holograma de la etiqueta está impreso', 'El nº de certificado no está en el registro de VaultGrade', 'La carcasa tiene marcas de haberse abierto', 'La carta de dentro no tiene relieve'],
+             caja: ['El plástico del precinto no es el de fábrica', 'La caja pesa menos de lo que debería', 'Las esquinas del precinto están pegadas con calor'] },
+    dudosa: { carta: ['Hay algo raro, pero no lo puedo asegurar', 'Con la lupa no se ve claro', 'El color está un pelín apagado… o es la luz'],
+              vg10: ['La etiqueta parece buena, pero no lo puedo asegurar', 'No encuentro nada claro, pero algo no me cuadra'],
+              caja: ['El precinto parece bueno, pero no lo puedo asegurar', 'Sin abrirla no se puede saber del todo'] },
+    autentica: { carta: ['Tinta, relieve y corte correctos', 'Todo coincide con el original'],
+                 vg10: ['Etiqueta y certificado correctos', 'Carcasa de VaultGrade sin abrir'],
+                 caja: ['Precinto de fábrica intacto', 'Peso y medidas correctos'] },
+};
+var TASA_TXT = { autentica: 'AUTÉNTICA', dudosa: 'DUDOSA', falsa: 'FALSIFICACIÓN' };
+function callTasaHtml(o) {
+    const r = o.tasa;
+    if (!r) return '';
+    return `<div class="call-tasa is-${r.res}"><span class="call-tasa-k">🔍 Informe de tasación · ${money2(r.cost)}</span><b class="call-tasa-st">${TASA_TXT[r.res]}</b><ul>${r.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul></div>`;
+}
+function callTasar(redraw) {
+    const d = getInventoryData(), sh = shopData(d), o = sh.calls?.cur;
+    if (!o || o.done || o.tasa || o.kind === 'godpack') return;
+    const cost = callTasaCost(o);
+    if ((d.wallet || 0) < cost) { showToast(`Te faltan ${money2(cost - (d.wallet || 0))} para la tasación`, 'warning'); return; }
+    if ((o.tries || 0) >= 3) return;
+    const e = espById(o.esp) || {};
+    const day = (d.shopclock || {}).day || 1;
+    d.wallet -= cost;
+    o.tries = (o.tries || 0) + 1;
+    // No es infalible: lo falso a veces sale «dudosa», y lo auténtico también (pero nunca sale falso)
+    const res = o.fake ? (Math.random() < 0.75 ? 'falsa' : 'dudosa') : (Math.random() < 0.8 ? 'autentica' : 'dudosa');
+    const pool = (TASA_NOTES[res][o.kind] || TASA_NOTES[res].carta).slice().sort(() => Math.random() - 0.5);
+    o.tasa = { res, cost, notes: pool.slice(0, 2) };
+    sh.log.push({ t: 'tasar', day, name: callLabel(o), price: -cost, res });
+    try { sfx.play('flip'); } catch (_) {}
+    if (res === 'falsa') {
+        // Le has pillado: cuelga y se va (la fama no cambia; volverá a llamar otro día)
+        o.caught = true; o.done = true; sh.calls.next = day + CALL_GAP;
+        o.say = frEsp(e, 'pillado');
+        sh.log.push({ t: 'callcaught', day, name: o.nombre });
+    } else {
+        o.say = frEsp(e, 'tasar_ok');
+    }
+    saveInventoryData(d);
+    try { refreshUI(); } catch (_) {}
+    redraw();
+}
+function callLabel(o) { return o.kind === 'carta' ? o.card.name : o.kind === 'vg10' ? `${o.card.name} · VG 10` : o.kind === 'caja' ? `Caja de ${o.setName}` : `Sobre «God Pack» de ${o.setName}`; }
 // Le haces una oferta por teléfono
 function callTry(offer, redraw, close) {
     const d = getInventoryData(), sh = shopData(d), o = sh.calls?.cur;
@@ -6190,18 +6289,24 @@ async function callBuy(price, haggled, close, sayOk = null) {
     }
     const day = (d.shopclock || {}).day || 1;
     d.wallet -= price;
-    const label = o.kind === 'carta' ? o.card.name : o.kind === 'vg10' ? `${o.card.name} · VG 10` : o.kind === 'caja' ? `Caja de ${o.setName}` : `Sobre «God Pack» de ${o.setName}`;
-    sh.log.push({ t: 'callbuy', day, name: label, price: -price, client: o.nombre });
+    const label = callLabel(o);
+    sh.log.push({ t: 'callbuy', day, name: label, price: -price, client: o.nombre, fake: !!o.fake });
     sh.calls.cur.done = true; sh.calls.next = day + CALL_GAP;
-    if (o.kind === 'vg10') {
+    // Falso: la carta o el slab van al sobre de «Falsificaciones» (no al álbum ni a la Cámara)
+    if (o.fake && (o.kind === 'carta' || o.kind === 'vg10')) {
+        d.fakes = d.fakes || [];
+        d.fakes.push({ id: shopUid(), kind: o.kind, cardId: o.cardId, name: o.card.name, number: o.card.number || '', setName: o.card.set?.name || o.setName || '', img: o.card.images?.small || '', imgL: o.card.images?.large || '', paid: price, day, client: o.nombre });
+    } else if (o.kind === 'vg10') {
         d.psa_cards = d.psa_cards || [];
         d.psa_cards.push({ cardId: o.cardId, grade: 10, certNumber: Math.floor(Math.random() * 90000000) + 10000000, basePrice: o.base || (o.market / psaMult(10)), attempts: 1, from: o.nombre,
             cardDetails: { name: o.card.name, setName: o.card.set?.name || o.setName || '', images: { small: o.card.images?.small, large: o.card.images?.large } } });
     }
     saveInventoryData(d);
-    if (o.kind === 'carta') addCardToInventory(o.cardId, o.market);
+    if (o.kind === 'carta' && !o.fake) addCardToInventory(o.cardId, o.market);
     try { sfx.play('epic'); } catch (_) {}
     showToast(`🤝 ${o.nombre}: «${sayOk || frEsp(e, 'gracias_vende')}» · ${label} por ${money2(price)}`, 'gold', 5000);
+    // Lo sabes al momento: ¿era de verdad?
+    const fakeBox = o.fake && o.kind === 'caja' ? Math.max(6, Math.round(BOX_PACKS * (0.45 + Math.random() * 0.3))) : 0;
     shopXp(haggled ? 6 : 4, '.cat-book');
     try { refreshUI(); } catch (_) {}
     setTimeout(async () => {
@@ -6209,14 +6314,45 @@ async function callBuy(price, haggled, close, sayOk = null) {
         if (o.kind === 'caja') {
             const cards = getCardsArr();
             const { packs, guarantees } = generateBoosterBox(cards, o.setId);
-            const box = { id: `${o.setId}-${Date.now()}`, setId: o.setId, setName: o.setName, logo: o.set?.images?.logo || '', cost: price, packCost: price / BOX_PACKS, createdAt: Date.now(), guarantees, from: o.nombre,
-                packs: packs.map(p => ({ ids: p.map(c => c.id), god: !!p.isGodPack, opened: false, value: 0, best: null, tiers: [] })) };
+            // Caja reprecintada: faltan sobres (se quitan al azar; los que quedan son de verdad)
+            const keep = fakeBox ? packs.map((p, i) => i).sort(() => Math.random() - 0.5).slice(0, fakeBox).sort((a, z) => a - z).map(i => packs[i]) : packs;
+            const box = { id: `${o.setId}-${Date.now()}`, setId: o.setId, setName: o.setName, logo: o.set?.images?.logo || '', cost: price, packCost: price / keep.length, createdAt: Date.now(), guarantees, from: o.nombre, resealed: !!fakeBox,
+                packs: keep.map(p => ({ ids: p.map(c => c.id), god: !!p.isGodPack, opened: false, value: 0, best: null, tiers: [] })) };
             updateBox(box);
+            if (fakeBox) await callReveal(o, price, `Al quitar el precinto… la caja estaba reprecintada: solo hay ${fakeBox} sobres de ${BOX_PACKS}. Los que quedan son de verdad.`);
+            else await callReveal(o, price);
             showBoxView(box.id, { intro: true });
         } else if (o.kind === 'godpack') {
             openCallPack(o, price);
-        } else if (homeVisible()) renderHome();
+        } else {
+            await callReveal(o, price);
+            if (homeVisible()) renderHome();
+        }
     }, 500);
+}
+// Al comprar por teléfono te enteras al momento de si era de verdad
+function callReveal(o, price, txt = null) {
+    return new Promise(resolve => {
+        const fake = !!o.fake;
+        const ov = document.createElement('div');
+        ov.className = 'ship-overlay fk-rev';
+        const img = o.kind === 'carta' || o.kind === 'vg10' ? (o.card?.images?.large || o.card?.images?.small || '') : '';
+        const what = o.kind === 'caja' ? `<div class="fk-rev-box">${o.set?.images?.logo ? `<img src="${escapeHtml(o.set.images.logo)}" alt="">` : `<b>${escapeHtml(o.setName)}</b>`}</div>`
+            : `<div class="fk-rev-card${o.kind === 'vg10' ? ' is-slab' : ''}">${o.kind === 'vg10' ? `<span class="fk-rev-lab"><b>${escapeHtml(o.card.name)}</b><i>10</i></span>` : ''}<img src="${escapeHtml(img)}" alt=""></div>`;
+        ov.innerHTML = `<div class="fk-rev-sheet ${fake ? 'is-fake' : 'is-ok'}" role="dialog" aria-modal="true">
+            <span class="game-tape" aria-hidden="true"></span>
+            <div class="fk-rev-k">Lo miras con calma…</div>
+            <div class="fk-rev-what">${what}<i class="fk-rev-stamp">${fake ? (o.kind === 'caja' ? 'Reprecintada' : 'Falsa') : 'Auténtica'}</i></div>
+            <h2>${fake ? (o.kind === 'caja' ? '¡Te la han colado!' : '¡Era una falsificación!') : '¡Es de verdad!'}</h2>
+            <p>${txt ? escapeHtml(txt) : fake ? `Pagaste ${money2(price)} a ${escapeHtml(o.nombre)} por ${escapeHtml(callLabel(o))}. Va al sobre de <b>Falsificaciones</b> de tu álbum: no se puede vender, gradear ni poner en la vitrina.` : `${escapeHtml(callLabel(o))} es ${o.kind === 'vg10' ? 'un slab auténtico' : 'auténtica'}. ${o.kind === 'vg10' ? 'Ya está en tu Cámara de gradeos.' : o.kind === 'carta' ? 'Ya está en tu álbum.' : ''}`}</p>
+            <button type="button" class="game-close fk-rev-ok">${fake ? 'Vaya…' : '¡Bien!'}</button>
+          </div>`;
+        document.body.appendChild(ov);
+        try { sfx.play(fake ? 'hit' : 'rare'); } catch (_) {}
+        const done = () => { ov.remove(); resolve(); };
+        ov.querySelector('.fk-rev-ok').onclick = done;
+        ov.addEventListener('click', ev => { if (ev.target === ov) done(); });
+    });
 }
 // Abre en el tapete el sobre que te han vendido por teléfono
 async function openCallPack(o, cost) {
@@ -10460,7 +10596,9 @@ function openLedger() {
         : e.t === 'order' ? `<div class="lg2-l"><span>Encargo de ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-pos">+${money2(e.price)}</b></div>`
         : e.t === 'supbuy' ? `<div class="lg2-l"><span>📞 Pedido al proveedor · ${escapeHtml(e.name)}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
         : e.t === 'parcel' ? `<div class="lg2-l"><span>📦 Llegó del proveedor · ${escapeHtml(e.name)}</span><b></b></div>`
-        : e.t === 'callbuy' ? `<div class="lg2-l"><span>📞 Compra por teléfono a ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
+        : e.t === 'callbuy' ? `<div class="lg2-l"><span>📞 Compra por teléfono a ${escapeHtml(e.client || '')} · ${escapeHtml(e.name)}${e.fake ? ' <em class="lg2-fake">falsa</em>' : ''}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
+        : e.t === 'tasar' ? `<div class="lg2-l"><span>🔍 Tasación · ${escapeHtml(e.name)} → ${TASA_TXT[e.res] || ''}</span><b class="is-neg">−${money2(Math.abs(e.price))}</b></div>`
+        : e.t === 'callcaught' ? `<div class="lg2-l is-x"><span>🔍 Pillaste a ${escapeHtml(e.name)} con una falsificación</span><b></b></div>`
         : e.t === 'callmiss' ? `<div class="lg2-l is-x"><span>📞 No cogiste la llamada de ${escapeHtml(e.name)}</span><b></b></div>`
         : e.t === 'callend' ? `<div class="lg2-l is-x"><span>📞 ${escapeHtml(e.name)} colgó sin trato</span><b></b></div>`
         : e.t === 'auctin' ? `<div class="lg2-l"><span>🔨 Entregado a la casa de subastas · ${escapeHtml(e.name)}</span><b></b></div>`
