@@ -1,12 +1,13 @@
 {
-  "version": "1.93.0",
+  "version": "1.93.1",
   "date": "2026-12-18",
   "notes": [
-    "Nuevo: falsificaciones. Lo que te ofrecen por teléfono los clientes especiales puede ser falso. Cada uno tiene su «honrado» en js/especiales.js: es la probabilidad de que lo que trae sea de verdad (Guille 0,85 → auténtico el 85 % de las veces; Toni 0,35 → solo el 35 %). En la ventanilla, el proveedor, los sobres y las cajas de la tienda todo sigue siendo siempre auténtico",
-    "Tasación con lupa: en la llamada, antes de comprar, puedes pulsar «🔍 tasar con lupa». Cuesta el 5 % de lo que pide (mínimo $2) y gasta 1 intento de regateo, porque al cliente no le gusta que desconfíes. Sale un informe con su sello: AUTÉNTICA, DUDOSA o FALSIFICACIÓN. Lo auténtico nunca sale falso, pero no es infalible: un falso bueno puede salir como «DUDOSA». Si le pillas con una falsificación, cuelga y no pagas nada más que la tasación. Volverá a llamar otro día y tú decides si te fías. El «God Pack» no se puede tasar, porque es un sobre cerrado",
-    "Si compras sin tasar, lo sabes al momento: al terminar la compra lo miras con calma y sale el sello «AUTÉNTICA» o «FALSA». La carta o el slab falsos no van al álbum ni a la Cámara; van al sobre de Falsificaciones. Una caja falsa viene reprecintada: faltan sobres, pero los que quedan son de verdad. Un «God Pack» falso es un sobre normal",
-    "Álbum: nueva pestaña roja «Falsificaciones», que solo aparece cuando te han colado alguna. Es un sobre de papel kraft con cada falsificación en su funda y su nota: de quién, qué día y cuánto pagaste. No se pueden vender, gradear, subastar ni poner en la vitrina, y no cuentan para tus colecciones. Puedes tirarlas a la papelera",
-    "Las falsificaciones no cambian la fama. La tasación y lo que te cuelan se apuntan en el libro de cuentas",
-    "js/especiales.js y js/frases.js: dos grupos de frases nuevos para el teléfono, «pillado» (cuando la lupa le pilla) y «tasar_ok» (cuando tasas y no le pillas nada), con un par de frases de ejemplo para cada cliente"
+    "Llamadas: el precio que piden los clientes especiales ahora depende de lo honrado que sea cada uno, y no de si esta vez lo que trae es falso. El honrado pide casi lo que vale (compra segura, poco margen); el poco honrado pide un chollo sospechoso (si sale bien ganas mucho; si no, lo pierdes). Ojo: si un honrado te trae algo falso, lo cobra igual de caro. De media, comprar sale un 10–20 % a favor",
+    "Ejemplo con una carta de $100: Doña Pura pide unos $76–85, Guille unos $68–77 y Toni unos $28–32. El «God Pack» se paga según lo honrado que sea el cliente (ya no es dinero regalado con Guille), y la caja según lo que vale de media",
+    "Proveedor: ahora puedes pedir varias copias de una carta a la vez con los botones − / +, hasta llenar los 3 pedidos que el Sr. Anselmo lleva a la vez. La confirmación dice el precio de cada una y el total",
+    "Proveedor: al elegir una carta te dice si ya la tienes («tienes 2 copias · slab: VG 9 · 1 en la vitrina») o si sería nueva («★ no la tienes · sería nueva»)",
+    "Promos: las cartas promo (Black Star Promos y demás) no salen en ningún sobre ni caja, igual que en la vida real. En la búsqueda global ahora llevan la etiqueta roja «PROMO · NO SALE EN SOBRES», y si pasas el ratón por encima te dice cómo conseguirlas: con el Sr. Anselmo (teléfono › Cartas sueltas, eligiendo su colección), por teléfono o en encargos",
+    "Los clientes especiales a veces te ofrecen una promo por teléfono («Carta promo · no sale en sobres»). También se puede falsificar y tasar como cualquier otra carta",
+    "Encargos de promos: de vez en cuando un cliente te pide una promo concreta. Pagan algo más que las normales, porque no salen en sobres: se consiguen con el proveedor o por teléfono"
   ]
 }

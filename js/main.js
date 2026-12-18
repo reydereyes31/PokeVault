@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.0';
+var APP_VERSION = '1.93.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -1003,6 +1003,13 @@ function renderAlbum() {
                 strip.textContent = card.set.name;
                 strip.title = card.set.name;
                 (slot.querySelector('.album-card-img') || slot).appendChild(strip);
+                if (isPromoCard(card)) {
+                    const pt = document.createElement('span');
+                    pt.className = 'alb-promo-tag';
+                    pt.textContent = 'Promo · no sale en sobres';
+                    pt.title = 'Las promos no salen en ningún sobre ni caja. Se consiguen con el Sr. Anselmo (teléfono › Cartas sueltas: elige su colección), cuando un cliente especial te la ofrece por teléfono o en algún encargo.';
+                    slot.appendChild(pt);
+                }
             }
             if (inBinder) { binderSlots.push({ slot, card }); return; }
             albumGrid.appendChild(slot);
@@ -5870,29 +5877,31 @@ function supArrive(sh, day) {
     got.forEach(x => { sh.parcels.push(x); sh.log.push({ t: 'parcel', day: x.arrive, name: x.name }); });
     return true;
 }
-async function supOrder(c, forOrder = null) {
+async function supOrder(c, forOrder = null, qty = 1) {
     if (!c._supChecked) await supCheck([c]);
     const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1;
     const market = supMarket(c) || 0;
     if (market <= 0) { showToast('El proveedor no encuentra precio para esa carta ahora mismo', 'warning'); return false; }
     if (sh.sup.length >= SUP_MAX) { showToast(`El Sr. Anselmo solo lleva ${SUP_MAX} pedidos a la vez: espera a que llegue alguno`, 'warning', 3500); return false; }
     const price = supPrice(market);
-    if ((d.wallet || 0) < price) { showToast(`Te faltan ${money2(price - (d.wallet || 0))} para pedirla`, 'warning'); return false; }
+    qty = Math.max(1, Math.min(qty | 0 || 1, SUP_MAX - sh.sup.length));
+    const total = Math.round(price * qty * 100) / 100;
+    if ((d.wallet || 0) < total) { showToast(`Te faltan ${money2(total - (d.wallet || 0))} para pedir${qty > 1 ? ` ${qty} copias` : 'la'}`, 'warning'); return false; }
     const arrive = day + supDelay(market);
     // Siempre se confirma: un clic sin querer puede costar mucho dinero
     const ord = forOrder && (sh.orders || []).find(x => x.id === forOrder);
-    const ok = await pvAsk({ k: 'Proveedor', title: `¿Pedir ${c.name}?`,
-        text: `El Sr. Anselmo te la consigue por ${money2(price)} (mercado ${money2(market)} + su ${Math.round(SUP_FEE * 100)} %). Se paga ahora y llega ${supDayTxt(arrive, day)}.${ord && !shopFlexOrder(ord) ? ` El encargo de ${ord.client} te paga ${money2(ord.reward)}.` : ''} Te quedarían ${money2((d.wallet || 0) - price)} en caja.`,
-        ok: `Pedir por ${money2(price)}`, cancel: 'No, déjalo' });
+    const ok = await pvAsk({ k: 'Proveedor', title: qty > 1 ? `¿Pedir ${qty} copias de ${c.name}?` : `¿Pedir ${c.name}?`,
+        text: `El Sr. Anselmo te ${qty > 1 ? `las consigue por ${money2(price)} cada una (${money2(total)} en total)` : `la consigue por ${money2(price)}`} (mercado ${money2(market)} + su ${Math.round(SUP_FEE * 100)} %). Se paga ahora y llega${qty > 1 ? 'n' : ''} ${supDayTxt(arrive, day)}.${qty > 1 ? ` Ocupa ${qty} de tus ${SUP_MAX} pedidos a la vez.` : ''}${ord && !shopFlexOrder(ord) ? ` El encargo de ${ord.client} te paga ${money2(ord.reward)}.` : ''} Te quedarían ${money2((d.wallet || 0) - total)} en caja.`,
+        ok: `Pedir por ${money2(total)}`, cancel: 'No, déjalo' });
     if (!ok) return false;
-    { const d2 = getInventoryData(); if ((d2.wallet || 0) < price || shopData(d2).sup.length >= SUP_MAX) { showToast('Ya no se puede hacer ese pedido', 'warning'); return false; } }
+    { const d2 = getInventoryData(); if ((d2.wallet || 0) < total || shopData(d2).sup.length + qty > SUP_MAX) { showToast('Ya no se puede hacer ese pedido', 'warning'); return false; } }
     const d3 = getInventoryData(), sh3 = shopData(d3);
-    d3.wallet -= price;
-    sh3.sup.push({ id: shopUid(), cardId: c.id, name: c.name, set: c.set?.name || '', img: c.images?.small || '', market, price, day, arrive, forOrder });
-    sh3.log.push({ t: 'supbuy', day, name: c.name, price: -price });
+    d3.wallet -= total;
+    for (let k = 0; k < qty; k++) sh3.sup.push({ id: shopUid(), cardId: c.id, name: c.name, set: c.set?.name || '', img: c.images?.small || '', market, price, day, arrive, forOrder: k === 0 ? forOrder : null });
+    sh3.log.push({ t: 'supbuy', day, name: qty > 1 ? `${c.name} ×${qty}` : c.name, price: -total });
     saveInventoryData(d3);
     try { sfx.play('hit'); } catch (_) {}
-    showToast(`📞 Pedido al Sr. Anselmo: ${c.name} · llega ${supDayTxt(arrive, day)}`, 'gold', 3500);
+    showToast(`📞 Pedido al Sr. Anselmo: ${qty > 1 ? `${qty} × ` : ''}${c.name} · llega${qty > 1 ? 'n' : ''} ${supDayTxt(arrive, day)}`, 'gold', 3500);
     try { refreshUI(); } catch (_) {}
     return true;
 }
@@ -5923,7 +5932,7 @@ function supWanted(d = getInventoryData()) {
 }
 function catSupplier(ov, close, focusId) {
     const left = ov.querySelector('.cat-l'), right = ov.querySelector('.cat-r');
-    let onlyWanted = true, asc = false, term = '', sel = null;
+    let onlyWanted = true, asc = false, term = '', sel = null, qty = 1, qtyFor = null;
     left.innerHTML = `<div class="cat-k">Sr. Anselmo · «lo que busques, te lo consigo»</div>
       <h2 class="cat-h">Cartas sueltas</h2>
       <label class="cat-q"><span>🔍</span><input type="search" placeholder="buscar carta (nombre, colección o número)…" aria-label="Buscar carta"></label>
@@ -5988,6 +5997,13 @@ function catSupplier(ov, close, focusId) {
         const late = w && w.o.due < arrive;
         const dots = (a, b, cls = '') => `<div class="cat-line ${cls}"><span>${a}</span><i></i><b>${b}</b></div>`;
         const full = sh.sup.length >= SUP_MAX, poor = (d.wallet || 0) < price;
+        // Cuántas copias: hasta llenar los pedidos a la vez (y lo que te llegue la caja)
+        if (qtyFor !== c.id) { qty = 1; qtyFor = c.id; }
+        const qMax = Math.max(1, Math.min(SUP_MAX - sh.sup.length, price > 0 ? Math.floor((d.wallet || 0) / price) : 1));
+        qty = Math.max(1, Math.min(qty, qMax));
+        // ¿La tienes ya?
+        const nRaw = clOwned(c.id), slabs = (d.psa_cards || []).filter(s => s.cardId === c.id), nVit = (sh.vit || []).filter(x => x.cardId === c.id).length;
+        const ownTxt = nRaw || slabs.length || nVit ? [nRaw ? `tienes ${nRaw} ${nRaw === 1 ? 'copia' : 'copias'}` : 'no tienes copias sueltas', slabs.length ? `${slabs.length === 1 ? 'slab' : 'slabs'}: ${slabs.map(s => `VG ${s.black && s.grade >= 10 ? '10 Black' : s.grade}`).join(', ')}` : '', nVit ? `${nVit} en la vitrina` : ''].filter(Boolean).join(' · ') : '';
         right.innerHTML = `<button type="button" class="cat-back">← cartas</button>
           <h3 class="cat-name">${escapeHtml(c.name)}</h3>
           <div class="cat-sub">${escapeHtml([c.set?.name, c.number, c.rarity].filter(Boolean).join(' · '))}</div>
@@ -5996,13 +6012,15 @@ function catSupplier(ov, close, focusId) {
             <div class="cat-lines">
               ${dots('MERCADO', money2(p))}
               ${dots('RECARGO', `+${Math.round(SUP_FEE * 100)} %`)}
-              ${dots('TE CUESTA', money2(price), 'is-big')}
+              ${dots('TE CUESTA', money2(price) + (qty > 1 ? ` × ${qty} = ${money2(price * qty)}` : ''), 'is-big')}
+              <div class="call-own sup-own ${ownTxt ? 'is-have' : 'is-new'}">${ownTxt || '★ no la tienes · sería nueva'}</div>
               ${dots('LLEGA', `${dl === 1 ? 'en 1 día' : 'en 2 días'}`)}
               ${w ? `<div class="cat-deal">${escapeHtml(w.o.client || 'Tu cliente')} te paga ${money2(w.pay)} por ella → ${w.pay - price >= 0 ? `ganas ${money2(w.pay - price)}` : `pierdes ${money2(price - w.pay)}`} y +15 de fama</div>` : ''}
               ${late ? `<div class="cat-nobox" style="color:#B3322A">Ojo: llega tarde, el encargo caduca antes (día ${w.o.due}).</div>` : ''}
               <div class="cat-acts">
-                ${inT ? `<span class="cat-flag is-box">📦 ya pedida · llega ${supDayTxt(inT.arrive, day)}</span>` : ''}
-                <button type="button" class="cat-put sup-buy" ${full || poor || checking ? 'disabled' : ''} ${inT ? 'hidden' : ''}>${checking ? 'comprobando el precio…' : full ? `${SUP_MAX} pedidos en camino` : poor ? 'no te llega la caja' : `Pedirla · ${money2(price)}`}</button>
+                ${inT ? `<span class="cat-flag is-box">📦 ${sh.sup.filter(x => x.cardId === c.id).length > 1 ? `${sh.sup.filter(x => x.cardId === c.id).length} pedidas` : 'ya pedida'} · llega ${supDayTxt(inT.arrive, day)}</span>` : ''}
+                ${!full && !poor && !checking && qMax > 1 ? `<span class="sup-qty" title="Copias (máx. ${SUP_MAX} pedidos a la vez)"><button type="button" data-q="-1" ${qty <= 1 ? 'disabled' : ''}>−</button><b>${qty}</b><button type="button" data-q="1" ${qty >= qMax ? 'disabled' : ''}>+</button><small>copias</small></span>` : ''}
+                <button type="button" class="cat-put sup-buy" ${full || poor || checking ? 'disabled' : ''}>${checking ? 'comprobando el precio…' : full ? `${SUP_MAX} pedidos en camino` : poor ? 'no te llega la caja' : qty > 1 ? `Pedir ${qty} · ${money2(price * qty)}` : `Pedirla · ${money2(price)}`}</button>
               </div>
             </div>
           </div>
@@ -6010,7 +6028,8 @@ function catSupplier(ov, close, focusId) {
           <p class="cat-note">El Sr. Anselmo <b>no vende slabs</b>: el VG y el Black Label los consigues tú gradeando.</p>`;
         right.querySelector('.cat-back').onclick = () => ov.querySelector('.cat-book').classList.remove('is-detail');
         right.querySelector('.sup-card').onclick = () => openZoom(c, p, false);
-        right.querySelector('.sup-buy').onclick = async e => { e.currentTarget.disabled = true; if (await supOrder(c, w?.o?.id || null)) draw(); else drawRight(); };
+        right.querySelectorAll('.sup-qty [data-q]').forEach(b => b.onclick = () => { qty += +b.dataset.q; drawRight(); });
+        right.querySelector('.sup-buy').onclick = async e => { e.currentTarget.disabled = true; if (await supOrder(c, w?.o?.id || null, qty)) { qty = 1; draw(); } else drawRight(); };
     };
     left.querySelector('.sup-f').onclick = e => { onlyWanted = !onlyWanted; e.currentTarget.classList.toggle('is-on', onlyWanted); sel = null; draw(); };
     left.querySelector('.sup-sort').onclick = e => { asc = !asc; e.currentTarget.textContent = asc ? 'más baratas primero' : 'más caras primero'; draw(); };
@@ -6069,21 +6088,26 @@ function callMake(day) {
     for (let tries = 0; tries < 6; tries++) {
         const e = clPick(who), kind = clPick(callKindsOf(e));
         const hon = Math.max(0, Math.min(1, Number(e.honrado ?? 0.8)));
-        const disc = (lo, hi) => lo + Math.random() * (hi - lo) + (1 - hon) * 0.1;
+        // 1.93.1 · El precio lo pone lo honrado que es (no si esta vez es falso): el honrado pide casi
+        // lo que vale; el tramposo, un chollo sospechoso. De media, comprar sale un 10–20 % a favor
+        const honF = () => hon * (0.8 + Math.random() * 0.1);
         const base = { id: shopUid(), day, esp: e.id, nombre: e.nombre || e.id, oficio: e.oficio || '', kind, cede: e.cede || 'normal', tries: 0 };
         let o = null;
         if (kind === 'carta') {
             const pool = all.filter(x => x.p >= Math.max(8, b[0] * 0.3) && (b[1] == null || x.p <= b[1] * 2.5));
-            if (!pool.length) continue;
-            const x = shopPickW(pool, y => Math.sqrt(y.p));
-            o = { ...base, cardId: x.c.id, card: callSnap(x.c), market: x.p, setName: x.c.set?.name || '' };
-            o.price = Math.max(0.5, Math.round(x.p * (1 - Math.min(0.5, disc(0.25, 0.4))) * 100) / 100);
+            // A veces trae una promo: no sale en sobres, así que solo se consigue así (o con el proveedor)
+            const promos = all.filter(x => isPromoCard(x.c) && x.p >= 3);
+            const usePromo = promos.length && Math.random() < 0.3;
+            if (!pool.length && !usePromo) continue;
+            const x = shopPickW(usePromo ? promos : pool, y => Math.sqrt(y.p));
+            o = { ...base, cardId: x.c.id, card: callSnap(x.c), market: x.p, setName: x.c.set?.name || '', promo: isPromoCard(x.c) };
+            o.price = Math.max(0.5, Math.round(x.p * honF() * 100) / 100);
         } else if (kind === 'vg10') {
             const pool = all.filter(x => x.p * psaMult(10) >= b[0] * 0.5 && x.p * psaMult(10) <= Math.max(b[0], 100) * 5);
             if (!pool.length) continue;
             const x = shopPickW(pool, y => 1 / Math.sqrt(y.p));
             o = { ...base, cardId: x.c.id, card: callSnap(x.c), base: x.p, market: x.p * psaMult(10), setName: x.c.set?.name || '' };
-            o.price = Math.round(o.market * (1 - Math.min(0.45, disc(0.2, 0.35))) * 100) / 100;
+            o.price = Math.max(0.5, Math.round(o.market * honF() * 100) / 100);
         } else {
             const sets = new Map(); all.forEach(x => { const k = shopSetOf(x.c); if (k && x.c.set && !sets.has(k)) sets.set(k, x.c.set); });
             let list = [...sets.values()];
@@ -6093,7 +6117,8 @@ function callMake(day) {
             if (kind === 'caja') {
                 const bp = getBoxPrice(st);
                 o = { ...base, setId: st.id, setName: st.name, set: callSetSnap(st), market: bp };
-                o.price = Math.round(bp * (1 - Math.min(0.45, disc(0.2, 0.35))) * 100) / 100;
+                // Si es falsa le faltan sobres (vale ~60 %): pide lo que vale de media
+                o.price = Math.max(0.5, Math.round(bp * (hon + (1 - hon) * 0.6) * (0.8 + Math.random() * 0.1) * 100) / 100);
             } else {
                 // «God Pack»: vale lo que las N cartas más caras de la colección… si lo es
                 const size = packSizeOf(st.id) || 10;
@@ -6101,7 +6126,7 @@ function callMake(day) {
                 if (top.length < 3) continue;
                 const gp = top.reduce((a, v) => a + v, 0), pp = getPackPrice(st);
                 o = { ...base, setId: st.id, setName: st.name, set: callSetSnap(st), market: gp, packPrice: pp, god: Math.random() < hon };
-                o.price = Math.round((pp + gp * (0.35 + Math.random() * 0.15)) * 100) / 100;
+                o.price = Math.round((pp + gp * hon * (0.55 + Math.random() * 0.15)) * 100) / 100;
             }
         }
         if (!o) continue;
@@ -6114,7 +6139,7 @@ function callMake(day) {
 }
 function callSnap(c) { return { id: c.id, name: c.name, number: c.number, rarity: c.rarity, images: c.images, set: c.set ? { id: c.set.id, name: c.set.name, images: c.set.images } : null }; }
 function callSetSnap(st) { return { id: st.id, name: st.name, series: st.series, releaseDate: st.releaseDate, total: st.total, printedTotal: st.printedTotal, images: st.images }; }
-var CALL_KIND_TXT = { godpack: 'Sobre sellado · «God Pack»', vg10: 'Slab VG 10', caja: 'Caja precintada', carta: 'Carta suelta' };
+var CALL_KIND_TXT = { godpack: 'Sobre sellado · «God Pack»', vg10: 'Slab VG 10', caja: 'Caja precintada', carta: 'Carta suelta', promo: 'Carta promo · no sale en sobres' };
 // La pestaña «Llamadas entrantes»
 function catCall(ov, close) {
     const left = ov.querySelector('.cat-l'), right = ov.querySelector('.cat-r');
@@ -6144,7 +6169,7 @@ function catCall(ov, close) {
         img.onerror = () => { if (!img.dataset.png) { img.dataset.png = 1; img.src = `assets/clients/especiales/${o.esp}.png`; } else { img.remove(); left.querySelector('.call-photo').textContent = (e.nombre || '?').slice(0, 1); } };
         right.innerHTML = `<div class="call-mat"><div class="call-item"></div>
             <div class="call-ficha">
-              <b class="call-what">${escapeHtml(CALL_KIND_TXT[o.kind] || '')}</b>
+              <b class="call-what">${escapeHtml(CALL_KIND_TXT[o.promo ? 'promo' : o.kind] || '')}</b>
               <span class="call-name">${escapeHtml(o.kind === 'carta' || o.kind === 'vg10' ? `${o.card.name}${o.kind === 'vg10' ? ' · VG 10' : ''}` : o.setName)}</span>
               ${o.kind === 'godpack' ? mk('SI ES GOD PACK, VALE', `~${money2(o.market)}`) + mk('UN SOBRE NORMAL', money2(o.packPrice)) : mk(o.kind === 'caja' ? 'LA CAJA VALE' : 'MERCADO', money2(o.market))}
               ${mk('TE PIDE', money2(theirs), 'is-big')}
@@ -6185,6 +6210,19 @@ function catCall(ov, close) {
         $('.at-tasar')?.addEventListener('click', () => callTasar(draw));
     };
     draw();
+}
+// ── 1.93.1 · Promos: no salen en ningún sobre (eventos, cajas especiales, revistas…) ──
+var PROMO_SET_IDS = new Set(['svp', 'swshp', 'smp', 'xyp', 'bwp', 'hsp', 'dpp', 'np', 'basep']);
+function isPromoSetId(id, name = '') { return PROMO_SET_IDS.has(String(id || '')) || /promo/i.test(String(name || '')); }
+function isPromoCard(c) { const s = c?.set; return !!s && isPromoSetId(s.id || String(c.id || '').split('-')[0], s.name); }
+// Para que haya promos en las llamadas y los encargos, de vez en cuando se trae una colección de promos
+var _promoWarmDay = -1;
+function promoWarm(day) {
+    if (_promoWarmDay === day) return;
+    _promoWarmDay = day;
+    try { if ([...shopIdx().values()].some(isPromoCard)) return; } catch (_) { return; }
+    const ids = ['svp', 'swshp', 'smp', 'xyp'];
+    fetchSetData(ids[Math.floor(Math.random() * ids.length)]).then(() => { _soIdx = null; }).catch(() => {});
 }
 // ── 1.93 · Tasación con lupa ──
 var TASA_PCT = 0.05, TASA_MIN = 2;
@@ -10216,6 +10254,7 @@ function shopRun(hours, when) {
 }
 // Empieza un día nuevo: caducan encargos, llegan encargos nuevos y se prepara el ticket de la mañana
 function shopNewDay(day, why) {
+    try { promoWarm(day); } catch (_) {}
     const d = getInventoryData(), sh = shopData(d);
     supArrive(sh, day);
     aucResolve(sh, d, day);
@@ -10310,6 +10349,15 @@ function shopMakeOrder(day, d, minor = false) {
             const pick = shopPickW(fresh(pool), x => 1 / Math.sqrt(x.p));
             const reward = Math.round(pick.p * psaMult(gg) * (1.25 + Math.random() * 0.15) * 100) / 100;
             return { id: shopUid(), special: true, type: 'card', cardId: pick.c.id, name: pick.c.name, set: pick.c.set?.name || '', img: pick.c.images.small, minGrade: gg, reward, market: pick.p, due, ...shopWho() };
+        }
+    }
+    // Una promo concreta (no sale en sobres: proveedor o teléfono)
+    if (Math.random() < 0.15) {
+        const pp = all.filter(x => isPromoCard(x.c) && x.p >= Math.max(3, b[0] * 0.3) && (b[1] == null || x.p <= b[1] * 2));
+        if (pp.length) {
+            const pick = shopPickW(pp, x => 1 / Math.sqrt(x.p));
+            const reward = Math.round(pick.p * (1.3 + Math.random() * 0.15) * 100) / 100;
+            return { id: shopUid(), special: true, type: 'card', cardId: pick.c.id, name: pick.c.name, set: `${pick.c.set?.name || ''} · promo, no sale en sobres`, img: pick.c.images.small, minGrade: null, reward, market: pick.p, due, promo: true, ...shopWho() };
         }
     }
     // c) Una carta concreta en tu franja (si no hay ninguna conocida, de las más caras que haya)

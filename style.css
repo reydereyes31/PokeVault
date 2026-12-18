@@ -7475,3 +7475,15 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 .fk-rev-sheet p { margin: 0 0 16px; font: 15px/1.4 Archivo, sans-serif; }
 .lg2-fake { font-style: normal; color: #B3322A; font-weight: 700; }
 #album-screen .fk-del, .fk-del { text-transform: none !important; letter-spacing: 0 !important; }
+
+/* 1.93.1 · proveedor: copias y «¿la tienes?» */
+.sup-own { margin: 2px 0 4px; }
+.sup-qty { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; font: 700 15px var(--f-mano, Georgia); color: #2B2118; }
+.sup-qty button { width: 28px; height: 28px; border: 2px solid #6B5B45; border-radius: 50%; background: #FBF3DC; color: #2B2118; font: 700 16px Archivo, sans-serif; cursor: pointer; padding: 0; }
+.sup-qty button:disabled { opacity: .35; cursor: default; }
+.sup-qty b { min-width: 18px; text-align: center; font-size: 19px; }
+.sup-qty small { font: 600 12px Archivo, sans-serif; color: #6B5B45; }
+
+/* 1.93.1 · promos */
+.alb-promo-tag { position: absolute; left: 8%; right: 8%; top: 6px; z-index: 6; box-sizing: border-box; text-align: center; white-space: normal !important; line-height: 1.15; filter: none !important; opacity: 1 !important; transform: rotate(-3deg); padding: 2px 6px; border: 2px solid #B3322A; border-radius: 2px; background: rgba(251,244,226,.95); color: #B3322A; font: 800 9px Archivo, sans-serif; letter-spacing: .3px; text-transform: uppercase; cursor: help; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.binder-pocket .alb-promo-tag { top: 4px; }
