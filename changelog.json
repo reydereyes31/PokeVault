@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.92.1",
+    "date": "2026-12-18",
+    "notes": [
+      "Arreglo: el botón «Ver álbum» (del resumen del sobre, de la caja y de la tienda) te llevaba a la Cámara de gradeos si era lo último que habías mirado. Ahora siempre abre el álbum de cartas"
+    ]
+  },
+  {
     "version": "1.92.0",
     "date": "2026-12-18",
     "notes": [

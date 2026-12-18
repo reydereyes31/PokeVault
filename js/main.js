@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.92.0';
+var APP_VERSION = '1.92.1';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4754,7 +4754,7 @@ function renderIdle(state, info = {}) {
         if (state === 'saved') {
             const album = mk('button', 'idle-btn idle-btn-ghost', 'Ver álbum');
             album.type = 'button';
-            album.onclick = () => viewAlbumBtn.click();
+            album.onclick = () => { activeAlbum = 'normal'; viewAlbumBtn.click(); };
             actions.appendChild(album);
         }
         const buy = mk('button', 'idle-btn',
@@ -6956,7 +6956,7 @@ function renderBoxView(box, opts = {}) {
         again.onclick = withSet(() => buyBox());
         const album = mkEl('button', 'pr-btn-ghost', 'Ver álbum');
         album.type = 'button';
-        album.onclick = () => viewAlbumBtn.click();
+        album.onclick = () => { activeAlbum = 'normal'; viewAlbumBtn.click(); };
         const store = mkEl('button', 'pr-btn-ghost bx-store', '← Cambiar de colección · ir a la Tienda');
         store.type = 'button';
         store.onclick = () => showStore(null);
@@ -7314,7 +7314,7 @@ function renderBoxTicket(box, opts = {}) {
     const row2 = mkEl('div', 'pr-multi');
     const album = mkEl('button', 'pr-btn-ghost', 'Ver álbum');
     album.type = 'button';
-    album.onclick = () => viewAlbumBtn.click();
+    album.onclick = () => { activeAlbum = 'normal'; viewAlbumBtn.click(); };
     const store = mkEl('button', 'pr-btn-ghost bx-store', '← Cambiar de colección');
     store.type = 'button';
     store.onclick = () => showStore(null);
