@@ -7301,3 +7301,5 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 /* 1.91.2 · casa de subastas */
 #psa-auct { margin: 6px 0 10px; padding: 8px 14px; background: var(--tx-papel); color: var(--pv-ink); font: 700 16px/1.3 var(--f-mano); box-shadow: 0 4px 10px rgba(0,0,0,.3); transform: rotate(-.4deg); }
 .mn-auc { display: block; margin: 6px auto 0; padding: 4px 12px; border: 1px dashed #6b5534; background: none; font: 400 12px var(--f-maquina); color: var(--pv-ink); cursor: pointer; text-transform: none !important; letter-spacing: normal !important; }
+.hm-ledger small em { font-style: normal; font-weight: 700; }
+.hm-ledger small em.is-pos { color: #2E7D4F; } .hm-ledger small em.is-neg { color: #B3322A; }

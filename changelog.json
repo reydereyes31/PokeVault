@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.91.3",
+    "date": "2026-12-18",
+    "notes": [
+      "El proveedor comprueba el precio de verdad de cada carta antes de vendértela (igual que al abrir sobres). Antes, si la colección solo tenía una estimación por rareza, podía ofrecerte por $2 una carta que vale $20. Mientras lo comprueba, el botón dice «comprobando el precio…»",
+      "En la ficha de una carta del álbum y en la de un slab, el botón ahora dice «🏷️ Vender en la vitrina», para que quede claro que es para ponerla a la venta",
+      "El libro de cuentas de la tienda enseña siempre el dinero total que tienes, actualizado al momento (antes podía quedarse con una cifra antigua hasta volver a la tienda). Debajo pone lo que llevas hoy: «dinero total · hoy +$45,20 · día 8»"
+    ]
+  },
+  {
     "version": "1.91.2",
     "date": "2026-12-18",
     "notes": [

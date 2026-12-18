@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.91.2';
+var APP_VERSION = '1.91.3';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2010,6 +2010,8 @@ function refreshUI() {
     try { achCheck(); } catch (_) {}
     const data = getInventoryData();
     try { fixOldTens(data); } catch (_) {}
+    // El libro de cuentas de la tienda enseña siempre el dinero total, al día
+    try { const lb = document.querySelector('#home-screen .hm-ledger b'); if (lb) lb.textContent = money2(data.wallet || 0); const ls = document.querySelector('#home-screen .hm-ledger small'); if (ls) ls.innerHTML = ledgerTodayTxt(data); } catch (_) {}
     // Actualizar dinero
     if (balanceDisplay) {
         const prev = parseFloat(balanceDisplay.innerText);
@@ -2887,7 +2889,7 @@ function openZoom(card, price, canSell, opts = {}) {
             vb.id = 'vit-put-btn';
             vb.type = 'button';
             vb.className = 'vit-put-btn';
-            vb.innerHTML = '🏷️ Poner en la vitrina';
+            vb.innerHTML = '🏷️ Vender en la vitrina';
             vb.onclick = e => { e.stopPropagation(); vitPutFrom('card', card.id, () => { modalOverlay.style.display = 'none'; }); };
             sellBtn.after(vb);
         }
@@ -5772,6 +5774,21 @@ async function openCatalog(selId, tab = 'sobres') {
 // Te consigue cualquier carta suelta que conozcas, un 25 % por encima del mercado. Tarda 1 día
 // (2 si vale más de $100), se paga al pedirla y caben 3 pedidos en camino. No vende slabs.
 var SUP_FEE = 0.25, SUP_MAX = 3;
+// Precio de mercado para el proveedor: el comprobado (TCGdex / pokemontcg.io) y, si solo hay
+// una estimación por rareza, el último precio real que conoce tu álbum
+function supMarket(c) {
+    const info = resolveCardPrice(c);
+    if (info.estimated) { try { const lp = getInventoryData().owned_cards?.[c.id]?.lastPrice; if (lp > 0) return lp; } catch (_) {} }
+    return info.price || 0;
+}
+// Comprueba el precio de verdad de unas cartas (una vez cada 30 min) antes de enseñarlas o venderlas
+async function supCheck(cards, ms = 7000) {
+    const list = (cards || []).filter(c => c && !c._supChecked);
+    if (!list.length) return false;
+    try { await Promise.race([Promise.all([ensurePrices(list, { maxMs: ms }), refreshCardPrices(list, { timeoutMs: ms })]), new Promise(r => setTimeout(r, ms + 500))]); } catch (_) {}
+    list.forEach(c => { c._supChecked = Date.now(); });
+    return true;
+}
 function supPrice(market) { return Math.max(0.1, Math.round(market * (1 + SUP_FEE) * 100) / 100); }
 function supDelay(market) { return market > 100 ? 2 : 1; }
 function supCount(sh) { return (sh.sup?.length || 0) + (sh.parcels?.length || 0); }
@@ -5784,9 +5801,10 @@ function supArrive(sh, day) {
     got.forEach(x => { sh.parcels.push(x); sh.log.push({ t: 'parcel', day: x.arrive, name: x.name }); });
     return true;
 }
-function supOrder(c, forOrder = null) {
+async function supOrder(c, forOrder = null) {
+    if (!c._supChecked) await supCheck([c]);
     const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1;
-    const market = getBestPrice(c) || 0;
+    const market = supMarket(c) || 0;
     if (market <= 0) { showToast('El proveedor no encuentra precio para esa carta ahora mismo', 'warning'); return false; }
     if (sh.sup.length >= SUP_MAX) { showToast(`El Sr. Anselmo solo lleva ${SUP_MAX} pedidos a la vez: espera a que llegue alguno`, 'warning', 3500); return false; }
     const price = supPrice(market);
@@ -5857,9 +5875,9 @@ function catSupplier(ov, close, focusId) {
         const t = norm(term.trim()), set = setSel.value;
         let rows;
         const ow = onlyWanted && !t;
-        if (ow && !set) rows = [...want.values()].map(w => ({ c: w.c, p: getBestPrice(w.c) || 0 }));
+        if (ow && !set) rows = [...want.values()].map(w => ({ c: w.c, p: supMarket(w.c) || 0 }));
         else rows = [...shopIdx().values()].filter(c => c.images?.small && (!set || shopSetOf(c) === set) && (!t || norm(`${c.name} ${c.set?.name || ''} ${c.number || ''}`).includes(t)))
-            .map(c => ({ c, p: getBestPrice(c) || 0 })).filter(x => x.p > 0 && (!ow || want.has(x.c.id)));
+            .map(c => ({ c, p: supMarket(c) || 0 })).filter(x => x.p > 0 && (!ow || want.has(x.c.id)));
         rows.sort((a, z) => asc ? a.p - z.p : z.p - a.p);
         rows = rows.slice(0, 80);
         if (!rows.length) {
@@ -5877,13 +5895,18 @@ function catSupplier(ov, close, focusId) {
         });
         if (!sel && rows[0]) { sel = rows[0].c; list.firstChild?.classList?.add('is-sel'); }
         drawRight();
+        // Comprueba en segundo plano el precio real de las primeras filas y repinta si cambia algo
+        const pend = rows.slice(0, 24).map(x => x.c).filter(c => !c._supChecked);
+        if (pend.length && !draw._busy) { draw._busy = true; supCheck(pend).then(() => { draw._busy = false; if (ov.isConnected) draw(); }); }
     };
     const drawRight = () => {
         const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1;
         const sheet = sh.sup.length ? sh.sup.map(x => `<div class="sup-line"><span>${escapeHtml(x.name)}</span><i></i><b>${money2(x.price)}</b></div><div class="sup-eta">📦 llega ${supDayTxt(x.arrive, day)}${x.arrive > day ? ` (día ${x.arrive})` : ''}</div>`).join('') : '<div class="sup-eta is-empty">Nada en camino.</div>';
         const sheetHtml = `<div class="sup-sheet"><b>HOJA DE PEDIDOS</b><div class="sup-sep"></div>${sheet}<div class="sup-sep"></div><small>${sh.sup.length} en camino · máx. ${SUP_MAX} a la vez</small></div>`;
         if (!sel) { right.innerHTML = `<button type="button" class="cat-back">← cartas</button><p class="cat-wait">Elige una carta de la lista.</p>${sheetHtml}<p class="cat-note">El Sr. Anselmo <b>no vende slabs</b>: el VG y el Black Label los consigues tú gradeando.</p>`; right.querySelector('.cat-back').onclick = () => ov.querySelector('.cat-book').classList.remove('is-detail'); return; }
-        const c = sel, p = getBestPrice(c) || 0, price = supPrice(p), dl = supDelay(p), arrive = day + dl;
+        const c = sel, p = supMarket(c) || 0, price = supPrice(p), dl = supDelay(p), arrive = day + dl;
+        const checking = !c._supChecked;
+        if (checking) supCheck([c]).then(() => { if (ov.isConnected && sel === c) { draw(); } });
         const w = supWanted(d).get(c.id), inT = sh.sup.find(x => x.cardId === c.id);
         const late = w && w.o.due < arrive;
         const dots = (a, b, cls = '') => `<div class="cat-line ${cls}"><span>${a}</span><i></i><b>${b}</b></div>`;
@@ -5902,7 +5925,7 @@ function catSupplier(ov, close, focusId) {
               ${late ? `<div class="cat-nobox" style="color:#B3322A">Ojo: llega tarde, el encargo caduca antes (día ${w.o.due}).</div>` : ''}
               <div class="cat-acts">
                 ${inT ? `<span class="cat-flag is-box">📦 ya pedida · llega ${supDayTxt(inT.arrive, day)}</span>` : ''}
-                <button type="button" class="cat-put sup-buy" ${full || poor ? 'disabled' : ''} ${inT ? 'hidden' : ''}>${full ? `${SUP_MAX} pedidos en camino` : poor ? 'no te llega la caja' : `Pedirla · ${money2(price)}`}</button>
+                <button type="button" class="cat-put sup-buy" ${full || poor || checking ? 'disabled' : ''} ${inT ? 'hidden' : ''}>${checking ? 'comprobando el precio…' : full ? `${SUP_MAX} pedidos en camino` : poor ? 'no te llega la caja' : `Pedirla · ${money2(price)}`}</button>
               </div>
             </div>
           </div>
@@ -5910,7 +5933,7 @@ function catSupplier(ov, close, focusId) {
           <p class="cat-note">El Sr. Anselmo <b>no vende slabs</b>: el VG y el Black Label los consigues tú gradeando.</p>`;
         right.querySelector('.cat-back').onclick = () => ov.querySelector('.cat-book').classList.remove('is-detail');
         right.querySelector('.sup-card').onclick = () => openZoom(c, p, false);
-        right.querySelector('.sup-buy').onclick = () => { if (supOrder(c, w?.o?.id || null)) draw(); };
+        right.querySelector('.sup-buy').onclick = async e => { e.currentTarget.disabled = true; if (await supOrder(c, w?.o?.id || null)) draw(); else drawRight(); };
     };
     left.querySelector('.sup-f').onclick = e => { onlyWanted = !onlyWanted; e.currentTarget.classList.toggle('is-on', onlyWanted); sel = null; draw(); };
     left.querySelector('.sup-sort').onclick = e => { asc = !asc; e.currentTarget.textContent = asc ? 'más baratas primero' : 'más caras primero'; draw(); };
@@ -7834,7 +7857,7 @@ function openSlabSheet(index) {
     vitB.type = 'button';
     vitB.className = 'slab-vitrina';
     vitB.disabled = !!slab.locked;
-    vitB.textContent = slab.locked ? '🔒 Bloqueado · no va a la vitrina' : '🏷️ Poner en la vitrina';
+    vitB.textContent = slab.locked ? '🔒 Bloqueado · no va a la vitrina' : '🏷️ Vender en la vitrina';
     vitB.onclick = () => { if (slab.locked) return; vitPutFrom('slab', slab.certNumber, () => closeSlabSheet()); };
     ov.querySelector('.slab-auction').after(vitB);
     ov.querySelector('.slab-auction').onclick = async () => {
@@ -9551,7 +9574,7 @@ function renderHome() {
         <button type="button" class="hm-ledger">
           <span class="hm-k">Libro de cuentas</span>
           <b>${money2(d.wallet || 0)}</b>
-          <small>en caja · día ${s.day}</small>
+          <small>${ledgerTodayTxt(d)}</small>
         </button>
         <div class="hm-mat">${sh.parcels.length ? `<button type="button" class="hm-parcel" title="Abrir el paquete del proveedor"><span>SR. ANSELMO · SUELTAS<br>PARA: TU TIENDA</span><b>¡frágil!</b>${sh.parcels.length > 1 ? `<em>×${sh.parcels.length}</em>` : ''}</button>` : ''}
           <button type="button" class="hm-pack${ready ? '' : ' is-empty'}" title="Cambiar de sobre"></button>
@@ -9969,7 +9992,7 @@ function vitPutFrom(kind, ref, after) {
     if (!shopPut(kind, ref)) return;
     const it = shopData().vit.slice(-1)[0];
     sfx.play('flip');
-    showToast(`🏷️ En la vitrina por ${money2(it.price)} (+5 %) · cambia el precio desde la vitrina de la tienda`, 'gold', 4000);
+    showToast(`🏷️ A la venta en la vitrina por ${money2(it.price)} (+5 % sobre el mercado) · el precio lo cambias desde la vitrina de la tienda`, 'gold', 4500);
     try { after?.(); } catch (_) {}
     try { refreshUI(); } catch (_) {}
     // El álbum (o la Cámara) deja de contar lo que se ha ido a la vitrina
@@ -10074,7 +10097,7 @@ function openOrder(id) {
             if (inT) return `<div class="or-sup"><span class="or-sup-b is-off">📦 ya pedida al proveedor · llega ${supDayTxt(inT.arrive, day)}</span></div>`;
             if (!isSet && !o.minGrade) {
                 const c = shopIdx().get(o.cardId); if (!c) return '';
-                const p = getBestPrice(c) || o.market || 0, pr = supPrice(p), arr = day + supDelay(p);
+                const p = supMarket(c) || o.market || 0, pr = supPrice(p), arr = day + supDelay(p);
                 if (arr > o.due) return `<div class="or-sup"><span class="or-sup-b is-off">📞 el proveedor llega tarde: caduca antes</span></div>`;
                 return `<div class="or-sup"><button type="button" class="or-sup-b" data-sup="card" ${(d.wallet || 0) < pr || sh.sup.length >= SUP_MAX ? 'disabled' : ''}>📞 pedírsela al proveedor · ${money2(pr)} · ${supDelay(p) === 1 ? '1 día' : '2 días'}</button></div>`;
             }
@@ -10087,12 +10110,18 @@ function openOrder(id) {
     ov.querySelector('.or-close').onclick = close;
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); s2.log.push({ t: 'expired', day, name: o.name, client: o.client, rejected: true }); saveInventoryData(d2); close(); shopXp(famePen('rechazarEncargo'), '#home-screen .hm-cork'); };
-    ov.querySelector('[data-sup="card"]')?.addEventListener('click', () => { const c = shopIdx().get(o.cardId); if (c && supOrder(c, o.id)) { ov.remove(); openOrder(id); } });
+    ov.querySelector('[data-sup="card"]')?.addEventListener('click', async e => { const c = shopIdx().get(o.cardId); e.currentTarget.disabled = true; if (c && await supOrder(c, o.id)) { ov.remove(); openOrder(id); } });
     ov.querySelector('[data-sup="find"]')?.addEventListener('click', () => { ov.remove(); openCatalog(null, 'sueltas'); });
     ov.querySelector('.or-give').onclick = () => { const paid = shopFill(o); if (paid) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(paid)} · +reputación`, 'gold', 4000); } close(); };
     document.body.appendChild(ov);
 }
 // ── El libro de cuentas por dentro ──
+// «dinero total · hoy: +$X» para el libro de cuentas de la tienda
+function ledgerTodayTxt(d = getInventoryData()) {
+    const sh = shopData(d), day = (d.shopclock || {}).day || 1;
+    const t = (sh.log || []).filter(e => (e.day || 0) === day && e.price && e.t !== 'expired').reduce((a, e) => a + e.price, 0);
+    return `dinero total${t ? ` · hoy <em class="${t > 0 ? 'is-pos' : 'is-neg'}">${t > 0 ? '+' : '−'}${money2(Math.abs(t))}</em>` : ''} · día ${day}`;
+}
 function openLedger() {
     const d = getInventoryData(), sh = shopData(d);
     const day = (d.shopclock || {}).day || 1;
@@ -10113,7 +10142,7 @@ function openLedger() {
         <div class="lg2-page">
           <div class="vt-k">Libro de cuentas</div>
           <div class="lg2-sub">día ${day} · ${(() => { const s2 = scGet(); return scHHMM(s2.min); })()}</div>
-          <div class="lg2-cash"><small>EN CAJA</small><b>${money2(d.wallet || 0)}</b></div>
+          <div class="lg2-cash"><small>DINERO TOTAL EN CAJA</small><b>${money2(d.wallet || 0)}</b></div>
           <div class="lg2-stats">
             <span>Vitrina: <b>${sh.vit.length}</b> expuestas</span>
             <span>Encargos: <b>${sh.orders.length}</b> en el corcho</span>

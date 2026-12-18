@@ -1,9 +1,9 @@
 {
-  "version": "1.91.2",
+  "version": "1.91.3",
   "date": "2026-12-18",
   "notes": [
-    "La casa de subastas ya no es al momento: entregas el slab (o un lote) y la puja se celebra esa noche. Por la mañana el ticket te dice cuánto has cobrado, con un botón «ver la liquidación» (puja, comisión y lo que cobras). Mientras tanto, la Cámara de gradeos te recuerda qué tienes en la casa de subastas",
-    "La casa se queda una comisión del 12 % de cada puja. Todas las cifras de la ficha de subasta y del catálogo del lote son ya lo que cobras tú (sin la comisión), para cada resultado posible: normal, por debajo o guerra de pujas (~×2)",
-    "Así cada forma de vender tiene su papel: el mayorista paga ya pero el 60 %; la vitrina paga el precio entero o más, pero con espera; el mostrador, lo que negocies; y la subasta es una apuesta para slabs buenos. Todo se apunta en el libro de cuentas"
+    "El proveedor comprueba el precio de verdad de cada carta antes de vendértela (igual que al abrir sobres). Antes, si la colección solo tenía una estimación por rareza, podía ofrecerte por $2 una carta que vale $20. Mientras lo comprueba, el botón dice «comprobando el precio…»",
+    "En la ficha de una carta del álbum y en la de un slab, el botón ahora dice «🏷️ Vender en la vitrina», para que quede claro que es para ponerla a la venta",
+    "El libro de cuentas de la tienda enseña siempre el dinero total que tienes, actualizado al momento (antes podía quedarse con una cifra antigua hasta volver a la tienda). Debajo pone lo que llevas hoy: «dinero total · hoy +$45,20 · día 8»"
   ]
 }
