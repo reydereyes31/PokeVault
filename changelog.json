@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.92.3",
+    "date": "2026-12-18",
+    "notes": [
+      "Vitrina: si se vende algo mientras la tienes abierta (poniendo o quitando cartas), desaparece de la balda en el momento, sin tener que cerrarla",
+      "Encargos: si tienes varias cartas o slabs que valen para el mismo encargo, ahora eliges cuál le das. Te propone la más barata, pero puedes tocar otra en la lista «¿Qué le das?» y ves cuánto te pagaría con cada una. Así no se lleva una que quieras guardar",
+      "Resúmenes de sobres y cajas: si mandas una carta a la vitrina desde el resumen, se le pone el sello azul «EN LA VITRINA» (como «Vendida» y «Gradeada»). Así sabes que está a la venta, ya no se puede tocar y la venta rápida no la cuenta"
+    ]
+  },
+  {
     "version": "1.92.2",
     "date": "2026-12-18",
     "notes": [

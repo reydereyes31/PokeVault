@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.92.2';
+var APP_VERSION = '1.92.3';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -2727,7 +2727,7 @@ function goneStamp(el, kind) {
     el.querySelector(':scope > .gone-stamp')?.remove();
     const st = document.createElement('i');
     st.className = `gone-stamp is-${kind}`;
-    st.textContent = kind === 'sold' ? 'Vendida' : 'Gradeada';
+    st.textContent = kind === 'sold' ? 'Vendida' : kind === 'vit' ? 'En la vitrina' : 'Gradeada';
     el.appendChild(st);
 }
 function summaryZoom(it, onGone) {
@@ -2780,7 +2780,7 @@ function quickSellBtn(getEntries, { label = 'Venta rápida', cls = '' } = {}) {
         form.setAttribute('aria-label', 'Venta rápida');
         form.innerHTML = `
             <div class="ship-head"><span>VENTA RÁPIDA</span><i>$</i></div>
-            <p class="gd-note">Se las vendes al mayorista, que paga el ${Math.round(WS_PCT * 100)} % del mercado, las cartas de este resumen que sigan siendo tuyas. Las ya vendidas o gradeadas y las bloqueadas no cuentan.</p>
+            <p class="gd-note">Se las vendes al mayorista, que paga el ${Math.round(WS_PCT * 100)} % del mercado, las cartas de este resumen que sigan siendo tuyas. Las ya vendidas, gradeadas o puestas en la vitrina y las bloqueadas no cuentan.</p>
             <label class="qs-keep"><input type="checkbox" checked> Quedarme con las que no tenía (no vender mi última copia)</label>
             <div class="ship-block qs-sum"></div>
             <div class="ship-actions"><button type="button" class="ship-cancel">Cancelar</button><button type="button" class="ship-send">Vender</button></div>`;
@@ -2916,7 +2916,7 @@ function openZoom(card, price, canSell, opts = {}) {
             vb.type = 'button';
             vb.className = 'vit-put-btn';
             vb.innerHTML = '🏷️ Vender en la vitrina';
-            vb.onclick = e => { e.stopPropagation(); vitPutFrom('card', card.id, () => { modalOverlay.style.display = 'none'; }); };
+            vb.onclick = e => { e.stopPropagation(); vitPutFrom('card', card.id, () => { modalOverlay.style.display = 'none'; if (zSrc && zoomSource === zSrc) zoomGoneHook(card.id, 'vit'); }); };
             sellBtn.after(vb);
         }
 
@@ -10065,6 +10065,7 @@ function shopRun(hours, when) {
     if (when === 'día') {
         sfx.play('rare');
         sold.forEach(it => showToast(`🛎️ Vendido en la vitrina: ${it.name} · ${money2(it.price)}`, 'gold', 3500));
+        if (_vtRedraw) try { _vtRedraw(sold.map(it => it.id)); } catch (_) {}
         if (homeVisible()) renderHome();
     }
     return sold;
@@ -10191,33 +10192,42 @@ function shopOrderRule(o) {
     return { stamp: 'solo carta', what: `cualquier carta suelta de ${sn} de más de $${o.min}`, where: `Abre sobres de ${sn}; los slabs no cuentan.` };
 }
 // ¿Tengo con qué cumplir el encargo?
+// Qué le darías al cliente del encargo: lo más barato que vale, salvo que tú elijas otra cosa
+var _orPick = {};
 function shopCanFill(o, d = getInventoryData()) {
+    const list = shopFillOptions(o, d);
+    if (!list.length) return null;
+    return list.find(x => x.key === _orPick[o.id]) || list[0];
+}
+// Todas las cartas o slabs tuyos que cumplen el encargo, de la más barata a la más cara
+function shopFillOptions(o, d = getInventoryData()) {
     if (shopFlexOrder(o)) {
         // Lo más barato que cumpla el encargo (así no regalas lo mejor)
         const idx = shopIdx(); let best = null;
         const mode = o.type === 'anyvg' ? 'vg' : o.type === 'anyraw' ? 'raw' : (o.mode || 'raw');
         const inSet = id => { if (o.type !== 'set') return true; const c = idx.get(id); return c ? shopSetOf(c) === o.setId : String(id).split('-')[0] === o.setId; };
-        const take = x => { if (x.price >= o.min && (!best || x.price < best.price)) best = x; };
+        const all = [];
+        const take = x => { if (x.price >= o.min) all.push(x); };
         if (mode !== 'vg') Object.keys(d.owned_cards || {}).forEach(id => {
             if (freeOf(d, id) <= 0 || !inSet(id)) return;
             const c = idx.get(id); if (!c) return;
-            take({ raw: true, cardId: id, name: c.name, price: getBestPrice(c) || d.owned_cards[id].lastPrice || 0, img: c.images?.small || '' });
+            take({ key: 'r:' + id, raw: true, cardId: id, name: c.name, price: getBestPrice(c) || d.owned_cards[id].lastPrice || 0, img: c.images?.small || '' });
         });
         if (mode !== 'raw') (d.psa_cards || []).forEach((sl, i) => {
             if (sl.locked || !inSet(sl.cardId)) return;
             if (o.minGrade && (sl.grade || 0) < o.minGrade) return;
             const c = idx.get(sl.cardId);
             const base = (c && getBestPrice(c)) || sl.basePrice || 0;
-            take({ raw: false, i, cardId: sl.cardId, name: `${c?.name || sl.cardDetails?.name || 'Slab'} · VG ${sl.black && sl.grade >= 10 ? '10 Black Label' : sl.grade}`, price: base * slabMult(sl), img: c?.images?.small || sl.cardDetails?.images?.small || '' });
+            take({ key: 's:' + sl.certNumber, raw: false, i, cardId: sl.cardId, name: `${c?.name || sl.cardDetails?.name || 'Slab'} · VG ${sl.black && sl.grade >= 10 ? '10 Black Label' : sl.grade}`, price: base * slabMult(sl), img: c?.images?.small || sl.cardDetails?.images?.small || '' });
         });
-        return best;
+        return all.sort((a, b) => a.price - b.price);
     }
     if (o.minGrade) {
         const list = (d.psa_cards || []).map((s, i) => ({ s, i })).filter(x => x.s.cardId === o.cardId && x.s.grade >= o.minGrade && !x.s.locked);
-        list.sort((a, b) => a.s.grade - b.s.grade);
-        return list[0] || null;
+        list.sort((a, b) => a.s.grade - b.s.grade || (a.s.black ? 1 : 0) - (b.s.black ? 1 : 0));
+        return list.map(x => ({ ...x, key: 's:' + x.s.certNumber, name: `${x.s.cardDetails?.name || o.name} · VG ${x.s.black && x.s.grade >= 10 ? '10 Black Label' : x.s.grade}`, img: x.s.cardDetails?.images?.small || o.img, grade: x.s.grade }));
     }
-    return freeCopies(o.cardId) > 0 ? { raw: true } : null;
+    return freeCopies(o.cardId) > 0 ? [{ key: 'r:' + o.cardId, raw: true }] : [];
 }
 function shopFill(o) {
     const d = getInventoryData(), sh = shopData(d);
@@ -10228,6 +10238,7 @@ function shopFill(o) {
     else d.psa_cards.splice(has.i, 1);
     d.wallet = (d.wallet || 0) + pay;
     sh.orders = sh.orders.filter(x => x.id !== o.id);
+    delete _orPick[o.id];
     sh.log.push({ t: 'order', day: (d.shopclock || {}).day || 1, name: has.name || o.name, price: pay, client: o.client });
     saveInventoryData(d);
     shopXp(o.special ? 15 : 10, '#home-screen .hm-cork');
@@ -10235,7 +10246,7 @@ function shopFill(o) {
     return pay;
 }
 // Mientras la vitrina está abierta, el índice de cartas se lee una sola vez (leerlo es lento)
-var _vtIdx = null;
+var _vtIdx = null, _vtRedraw = null;
 function vtIndex() { return _vtIdx || (_vtIdx = slabCardIndex()); }
 function freeOf(d, id) { const it = d.owned_cards?.[id]; return it ? Math.max(0, (it.quantity || 0) - (it.locked ? 1 : 0)) : 0; }
 // Poner y quitar de la vitrina
@@ -10362,7 +10373,15 @@ function openVitrina() {
         });
     };
     // Al cerrar se actualiza lo demás (álbum, caja, logros) una sola vez
-    function closeVt() { ov.remove(); _vtIdx = null; try { refreshUI(); } catch (_) {} if (homeVisible()) renderHome(); }
+    // Si se vende algo mientras la tienes abierta, desaparece de la balda al momento
+    _vtRedraw = soldIds => {
+        if (!ov.isConnected) { _vtRedraw = null; return; }
+        if (sel && soldIds.includes(sel)) sel = null;
+        const a = document.activeElement, typing = a && a.classList?.contains('vt-q'), pos = typing ? a.selectionStart : 0;
+        draw();
+        if (typing) { const n = ov.querySelector('.vt-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } }
+    };
+    function closeVt() { _vtRedraw = null; ov.remove(); _vtIdx = null; try { refreshUI(); } catch (_) {} if (homeVisible()) renderHome(); }
     draw();
     ov.addEventListener('click', e => { if (e.target === ov) closeVt(); });
     document.body.appendChild(ov);
@@ -10375,6 +10394,7 @@ function openOrder(id) {
     const day = (d.shopclock || {}).day || 1;
     const left = o.due - day;
     const can = shopCanFill(o, d), isSet = shopFlexOrder(o), rule = isSet ? shopOrderRule(o) : null;
+    const opts = shopFillOptions(o, d);
     document.querySelector('.vt-ov')?.remove();
     const ov = document.createElement('div');
     ov.className = 'vt-ov or-ov';
@@ -10385,7 +10405,7 @@ function openOrder(id) {
           <span class="or-pay">${isSet ? (can ? `le das <b>${escapeHtml(can.name)}</b> (${money2(can.price)}) y paga <b>${shopOrderPayTxt(o, can)}</b>` : `paga <b>el mercado de la carta +${Math.round((o.mult - 1) * 100)} %</b>`) : `paga <b>${money2(o.reward)}</b> <small>(mercado ${money2(o.minGrade ? o.market * psaMult(o.minGrade) : o.market)})</small>`}</span>
           <span class="or-due${left <= 0 ? ' is-late' : ''}">${left <= 0 ? '¡es para hoy!' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}</span></div>
           <span class="vt-card or-img" style="background-image:url('${escapeHtml(isSet && can?.img ? can.img : o.img)}')"></span></div>
-        <p class="vt-help">${isSet ? (can ? `¡Tienes ${can.raw ? 'una carta' : 'un slab'} que vale! Le damos lo más barato que llega al mínimo, para que no regales lo mejor.` : rule.where) + (o.special ? ' Si caduca, no pierdes fama.' : '') : (can ? (o.minGrade ? '¡Tienes un slab que vale! Se lo das y te paga al momento.' : '¡La tienes! Se la das y te paga al momento.') : (o.minGrade ? `Necesitas esta carta gradeada con un VG ${o.minGrade} o más. Ábrela en sobres o cómprala en la Ventanilla, y gradéala.` : 'Todavía no la tienes libre. Búscala en sobres o en la Ventanilla (las protegidas no cuentan).')) + (o.special ? ' Si caduca, no pierdes fama.' : '')}</p>
+        <p class="vt-help">${isSet ? (can ? `¡Tienes ${can.raw ? 'una carta' : 'un slab'} que vale! ${opts.length > 1 ? 'Te propongo la más barata que vale; si prefieres darle otra, elígela abajo.' : 'Le das la única que tienes que vale.'}` : rule.where) + (o.special ? ' Si caduca, no pierdes fama.' : '') : (can ? (o.minGrade ? '¡Tienes un slab que vale! Se lo das y te paga al momento.' : '¡La tienes! Se la das y te paga al momento.') : (o.minGrade ? `Necesitas esta carta gradeada con un VG ${o.minGrade} o más. Ábrela en sobres o cómprala en la Ventanilla, y gradéala.` : 'Todavía no la tienes libre. Búscala en sobres o en la Ventanilla (las protegidas no cuentan).')) + (o.special ? ' Si caduca, no pierdes fama.' : '')}</p>
         ${(() => {
             if (can) return '';
             const inT = sh.sup.find(x => x.forOrder === o.id || (!isSet && !o.minGrade && x.cardId === o.cardId));
@@ -10399,6 +10419,7 @@ function openOrder(id) {
             if (isSet && (o.type === 'anyraw' || (o.mode || 'raw') !== 'vg') && o.type !== 'anyvg') return `<div class="or-sup"><button type="button" class="or-sup-b" data-sup="find">📞 buscar una en el proveedor</button></div>`;
             return '';
         })()}
+        ${opts.length > 1 ? `<div class="or-pick"><div class="vt-k">¿Qué le das? · tienes ${opts.length} que valen</div><div class="or-pick-l">${opts.map(x => `<button type="button" class="or-opt${x.key === can.key ? ' is-on' : ''}" data-k="${escapeHtml(x.key)}"><span class="or-opt-i" style="background-image:url('${escapeHtml(x.img || o.img || '')}')"></span><b>${escapeHtml(x.name || o.name)}</b><small>${isSet ? `vale ${money2(x.price)} · te paga ${shopOrderPayTxt(o, x)}` : `te paga ${shopOrderPayTxt(o, x)}`}</small></button>`).join('')}</div></div>` : ''}
         <div class="vt-acts"><button type="button" class="or-no">no me interesa <small class="at-pen">−${Math.abs(famePen('rechazarEncargo'))} fama</small></button><button type="button" class="or-close">cerrar</button><button type="button" class="or-give" ${can ? '' : 'disabled'}>Entregar · ${isSet && !can ? '—' : shopOrderPayTxt(o, can)}</button></div>
       </div>`;
     const close = () => { ov.remove(); if (homeVisible()) renderHome(); };
@@ -10407,6 +10428,7 @@ function openOrder(id) {
     ov.querySelector('.or-no').onclick = () => { const d2 = getInventoryData(), s2 = shopData(d2); s2.orders = s2.orders.filter(x => x.id !== id); s2.log.push({ t: 'expired', day, name: o.name, client: o.client, rejected: true }); saveInventoryData(d2); close(); shopXp(famePen('rechazarEncargo'), '#home-screen .hm-cork'); };
     ov.querySelector('[data-sup="card"]')?.addEventListener('click', async e => { const c = shopIdx().get(o.cardId); e.currentTarget.disabled = true; if (c && await supOrder(c, o.id)) { ov.remove(); openOrder(id); } });
     ov.querySelector('[data-sup="find"]')?.addEventListener('click', () => { ov.remove(); openCatalog(null, 'sueltas'); });
+    ov.querySelectorAll('.or-opt').forEach(b => b.onclick = () => { _orPick[o.id] = b.dataset.k; sfx.play('flip'); openOrder(id); });
     ov.querySelector('.or-give').onclick = () => { const paid = shopFill(o); if (paid) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(paid)} · +reputación`, 'gold', 4000); } close(); };
     document.body.appendChild(ov);
 }

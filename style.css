@@ -7365,3 +7365,17 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 #album-screen .alb-search input::placeholder { color: #8a7556 !important; }
 #album-screen #psa-filters .alb-sort-l select { color: var(--pv-ink, #2B2118) !important; font: 700 15px var(--f-mano) !important; }
 #album-screen #psa-filters .alb-sort-l select option { background: #FBF3DC; color: #2B2118; }
+
+/* 1.92.3 · elegir qué carta le das en un encargo */
+.or-pick { margin: 4px 0 10px; }
+.or-pick-l { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; padding: 2px; }
+.or-opt { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 5px 10px 5px 5px; border: 2px solid rgba(60,40,20,.18); border-radius: 6px; background: rgba(255,250,235,.7); cursor: pointer; color: #2B2118; }
+.or-opt:hover { border-color: rgba(60,40,20,.4); }
+.or-opt.is-on { border-color: #2E7D4F; background: #EAF4E4; box-shadow: 0 0 0 2px rgba(46,125,79,.18); }
+.or-opt-i { grid-row: 1 / 3; width: 34px; height: 47px; border-radius: 3px; background: #ccc center / cover; }
+.or-opt b { font: 700 15px var(--f-mano); line-height: 1.1; }
+.or-opt small { font: 600 12px Archivo, sans-serif; color: #6B5B45; }
+.or-opt.is-on small { color: #2E7D4F; }
+
+/* 1.92.3 · sello «En la vitrina» en los resúmenes */
+.gone-stamp.is-vit{color:#7EC8E3}

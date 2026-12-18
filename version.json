@@ -1,9 +1,9 @@
 {
-  "version": "1.92.2",
+  "version": "1.92.3",
   "date": "2026-12-18",
   "notes": [
-    "Ventanilla: cuando un cliente te vende una carta, la etiqueta ahora dice si ya la tienes («ya tienes 3 copias en el álbum») o si sería nueva («★ no la tienes · sería nueva»)",
-    "Lo mismo en las llamadas entrantes cuando te ofrecen una carta suelta",
-    "Se leen mejor: lo que escribes en el buscador del álbum y los desplegables «Colección» y «Orden» de la Cámara de gradeos ya no salen en blanco sobre el papel, sino en tinta oscura"
+    "Vitrina: si se vende algo mientras la tienes abierta (poniendo o quitando cartas), desaparece de la balda en el momento, sin tener que cerrarla",
+    "Encargos: si tienes varias cartas o slabs que valen para el mismo encargo, ahora eliges cuál le das. Te propone la más barata, pero puedes tocar otra en la lista «¿Qué le das?» y ves cuánto te pagaría con cada una. Así no se lleva una que quieras guardar",
+    "Resúmenes de sobres y cajas: si mandas una carta a la vitrina desde el resumen, se le pone el sello azul «EN LA VITRINA» (como «Vendida» y «Gradeada»). Así sabes que está a la venta, ya no se puede tocar y la venta rápida no la cuenta"
   ]
 }
