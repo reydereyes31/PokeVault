@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.92.3';
+var APP_VERSION = '1.92.4';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -10210,14 +10210,17 @@ function shopFillOptions(o, d = getInventoryData()) {
         const take = x => { if (x.price >= o.min) all.push(x); };
         if (mode !== 'vg') Object.keys(d.owned_cards || {}).forEach(id => {
             if (freeOf(d, id) <= 0 || !inSet(id)) return;
-            const c = idx.get(id); if (!c) return;
-            take({ key: 'r:' + id, raw: true, cardId: id, name: c.name, price: getBestPrice(c) || d.owned_cards[id].lastPrice || 0, img: c.images?.small || '' });
+            const c = idx.get(id), own = d.owned_cards[id];
+            // El mismo precio que ves en el álbum: el último precio real (no el estimado de la caché)
+            const price = (c && supMarket(c)) || own.lastPrice || 0;
+            take({ key: 'r:' + id, raw: true, cardId: id, name: c?.name || own.card?.name || id, price, img: c?.images?.small || own.card?.images?.small || '' });
         });
         if (mode !== 'raw') (d.psa_cards || []).forEach((sl, i) => {
             if (sl.locked || !inSet(sl.cardId)) return;
             if (o.minGrade && (sl.grade || 0) < o.minGrade) return;
             const c = idx.get(sl.cardId);
-            const base = (c && getBestPrice(c)) || sl.basePrice || 0;
+            // El mismo valor que ves en la Cámara de gradeos (precio de la carta al gradearla × nota)
+            const base = sl.basePrice || (c && supMarket(c)) || 0;
             take({ key: 's:' + sl.certNumber, raw: false, i, cardId: sl.cardId, name: `${c?.name || sl.cardDetails?.name || 'Slab'} · VG ${sl.black && sl.grade >= 10 ? '10 Black Label' : sl.grade}`, price: base * slabMult(sl), img: c?.images?.small || sl.cardDetails?.images?.small || '' });
         });
         return all.sort((a, b) => a.price - b.price);

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.92.4",
+    "date": "2026-12-18",
+    "notes": [
+      "Arreglo de encargos: un slab que en la Cámara de gradeos vale lo que pide el encargo (por ejemplo un VG 9 de $238 para un encargo de «más de $200») no se daba por válido, porque el encargo miraba un precio estimado más bajo de la carta. Ahora usa el mismo valor que ves en la Cámara (precio de la carta al gradearla × la nota), y para las cartas sueltas, el mismo precio que ves en el álbum"
+    ]
+  },
+  {
     "version": "1.92.3",
     "date": "2026-12-18",
     "notes": [

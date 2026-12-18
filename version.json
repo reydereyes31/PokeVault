@@ -1,9 +1,7 @@
 {
-  "version": "1.92.3",
+  "version": "1.92.4",
   "date": "2026-12-18",
   "notes": [
-    "Vitrina: si se vende algo mientras la tienes abierta (poniendo o quitando cartas), desaparece de la balda en el momento, sin tener que cerrarla",
-    "Encargos: si tienes varias cartas o slabs que valen para el mismo encargo, ahora eliges cuál le das. Te propone la más barata, pero puedes tocar otra en la lista «¿Qué le das?» y ves cuánto te pagaría con cada una. Así no se lleva una que quieras guardar",
-    "Resúmenes de sobres y cajas: si mandas una carta a la vitrina desde el resumen, se le pone el sello azul «EN LA VITRINA» (como «Vendida» y «Gradeada»). Así sabes que está a la venta, ya no se puede tocar y la venta rápida no la cuenta"
+    "Arreglo de encargos: un slab que en la Cámara de gradeos vale lo que pide el encargo (por ejemplo un VG 9 de $238 para un encargo de «más de $200») no se daba por válido, porque el encargo miraba un precio estimado más bajo de la carta. Ahora usa el mismo valor que ves en la Cámara (precio de la carta al gradearla × la nota), y para las cartas sueltas, el mismo precio que ves en el álbum"
   ]
 }
