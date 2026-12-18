@@ -2,6 +2,9 @@
   "version": "1.93.4",
   "date": "2026-12-18",
   "notes": [
-    "Arreglo de encargos y llamadas: se creaban con el precio que el juego tenía guardado de la colección, que a veces era estimado o viejo (por ejemplo, un encargo decía «mercado $3.28» y el Sr. Anselmo la tenía a $8.13 de verdad). Ahora, al empezar el día y al abrir un encargo o una llamada, se comprueba el precio real (el mismo que usa el Sr. Anselmo) y se ajusta en la misma proporción lo que paga el encargo o lo que pide el cliente. Si una llamada ya está a medio regatear, no se toca"
+    "Arreglo de encargos y llamadas: se creaban con el precio que el juego tenía guardado de la colección, que a veces era estimado o viejo (por ejemplo, un encargo decía «mercado $3.28» y el Sr. Anselmo la tenía a $8.13 de verdad). Ahora, al empezar el día y al abrir un encargo o una llamada, se comprueba el precio real (el mismo que usa el Sr. Anselmo) y se ajusta en la misma proporción lo que paga el encargo o lo que pide el cliente. Si una llamada ya está a medio regatear, no se toca",
+    "Álbum: nuevo botón «Últimas 50 que entraron», debajo de «Top 50 cartas más valiosas». Enseña tus cartas por orden de entrada al álbum, de la más nueva a la más antigua. Desde esta versión el juego apunta la hora a la que entra cada carta; las que ya tenías van por el orden en que entraron por primera vez",
+    "Álbum: nuevo botón «★ Promos (no salen en sobres)». Junta todas las promos de todas las colecciones en un solo apartado, las que tienes y las que te faltan. La primera vez las va trayendo («Trayendo promos… 3 de 9»); después salen al momento",
+    "Teléfono: nueva pestaña «Pedidos en curso» (con el número de pedidos). Enseña lo que le has pedido al Sr. Anselmo, cuánto pagaste, qué día lo pediste, cuándo llega («llega mañana», «llega en 2 días · día 5») y si era para un encargo. También lo que ya ha llegado y te espera en el tapete, y las últimas que llegaron. A la derecha, la hoja de pedidos con los huecos usados, el dinero en camino y la próxima entrega"
   ]
 }

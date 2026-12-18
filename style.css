@@ -7490,3 +7490,24 @@ em.hm-rule { display: inline-block; margin: 2px 0 0 4px; padding: 0 5px; border:
 
 /* 1.93.2 · la etiqueta de promo también en la cuadrícula */
 #album-grid .album-card-slot { position: relative; }
+
+/* 1.93.4 · álbum: últimas que entraron y promos; teléfono: pedidos en curso */
+.album-mode-shelf #view-recent-btn, .album-mode-shelf #view-promos-btn,
+.album-mode-fakes #view-recent-btn, .album-mode-fakes #view-promos-btn { display: none !important; }
+.cat-tab-n.is-grey { background: #6B5B45; }
+.pd-list { display: flex; flex-direction: column; }
+.pd-h { margin: 14px 0 4px; font: 600 12px 'Courier New', monospace; letter-spacing: 2px; text-transform: uppercase; color: #6B5B45; }
+.pd-h:first-child { margin-top: 4px; }
+.pd-row { cursor: default; }
+.pd-row .cat-thumb { background-size: cover; background-position: center; }
+.pd-row.is-done { opacity: .85; }
+.pd-row .cat-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pd-row .cat-info b { font: 400 19px Georgia, serif; color: #2B2118; }
+.pd-row .cat-info small { font: 12px 'Courier New', monospace; color: #6B5B45; }
+.pd-row .pd-for { color: #2E7D4F !important; font-weight: 700; }
+.cat-flag.is-ok { border-color: #2E7D4F; color: #2E7D4F; }
+.pd-past { display: flex; align-items: baseline; gap: 8px; padding: 4px 2px; font: 700 15px var(--f-mano, Georgia); color: #2B2118; }
+.pd-past i { flex: 1; border-bottom: 1px dotted rgba(60,40,20,.4); }
+.pd-past small { font: 12px 'Courier New', monospace; color: #6B5B45; }
+.pd-sheet .sup-line span { font-weight: 700; }
+.pd-go { margin-top: 16px; }

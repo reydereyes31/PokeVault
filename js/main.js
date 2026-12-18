@@ -104,27 +104,44 @@ let albumTop = false;
 let albumShow = 'all';
 let albumSort = 'number';   // orden de la cuadrícula: number | price-desc | price-asc | name | rarity   // filtro de la carpeta: all | owned | missing | dupes
 let albumGlobal = null;   // { term, cards } — resultados de la búsqueda Mundial
+// albumTop: false | 'top' (50 más valiosas) | 'recent' (últimas que entraron) | 'promos' (todas las promos)
 function topValuableCards() {
     const owned = getInventoryData().owned_cards || {};
     const byId = new Map();
+    if (albumTop === 'promos') {
+        const addP = c => { if (c?.id && !byId.has(c.id) && isPromoCard(c)) byId.set(c.id, c); };
+        Object.keys(localStorage).forEach(key => { if (key.startsWith('set_cache_')) try { (JSON.parse(localStorage.getItem(key)) || []).forEach(addP); } catch (_) {} });
+        return [...byId.values()];
+    }
     const add = c => { if (c?.id && (owned[c.id]?.quantity || 0) > 0 && !byId.has(c.id)) byId.set(c.id, c); };
     [currentSetData, albumSetCards].forEach(src => { if (src) (Array.isArray(src) ? src : (src.data || [])).forEach(add); });
     Object.keys(localStorage).forEach(key => {
         if (!key.startsWith('set_cache_')) return;
         try { (JSON.parse(localStorage.getItem(key)) || []).forEach(add); } catch (_) {}
     });
+    if (albumTop === 'recent') {
+        // Por orden de entrada: la hora de la última copia (desde la 1.93.4) y, si no la hay, el orden en que entró
+        const pos = new Map(Object.keys(owned).map((id, i) => [id, i]));
+        return [...byId.values()]
+            .sort((a, b) => ((owned[b.id]?.at || 0) - (owned[a.id]?.at || 0)) || ((pos.get(b.id) || 0) - (pos.get(a.id) || 0)))
+            .slice(0, 50);
+    }
     return [...byId.values()]
         .sort((a, b) => (owned[b.id]?.lastPrice || 0) - (owned[a.id]?.lastPrice || 0))
         .slice(0, 50);
 }
 const getViewCards = () => (albumTop ? topValuableCards() : albumGlobal ? albumGlobal.cards : getAlbumCards());
 const inSpecialView = () => albumTop || !!albumGlobal;
+var ALB_SPECIAL_BTNS = [['view-valuable-btn', 'top', 'Top 50 cartas más valiosas'], ['view-recent-btn', 'recent', 'Últimas 50 que entraron'], ['view-promos-btn', 'promos', '★ Promos (no salen en sobres)']];
 function syncValuableBtn() {
-    const b = document.getElementById('view-valuable-btn');
-    if (!b) return;
-    b.classList.toggle('is-on', inSpecialView());
-    const t = b.querySelector('span') || b;
-    t.textContent = inSpecialView() ? '← Volver a la colección' : 'Top 50 cartas más valiosas';
+    ALB_SPECIAL_BTNS.forEach(([id, mode, label]) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        const on = mode === 'top' ? (albumTop === 'top' || !!albumGlobal) : albumTop === mode;
+        b.classList.toggle('is-on', on);
+        const t = b.querySelector('span') || b;
+        t.textContent = on ? '← Volver a la colección' : label;
+    });
 }
 // ═══════════════════════════════════════════════════════════════════
 //  IMÁGENES SIN «SALTOS»: precarga + espera corta + recuerdo entre sesiones
@@ -646,10 +663,30 @@ viewAlbumBtn.insertAdjacentElement('afterend', shopBtn);
 
 if (viewValuableBtn) {
     viewValuableBtn.addEventListener('click', () => {
-        if (inSpecialView()) { exitTopView(); return; }
-        renderTopValuableCards();
+        if (albumTop === 'top' || albumGlobal) { exitTopView(); return; }
+        renderTopValuableCards('top');
     });
 }
+document.getElementById('view-recent-btn')?.addEventListener('click', () => {
+    if (albumTop === 'recent') { exitTopView(); return; }
+    renderTopValuableCards('recent');
+});
+document.getElementById('view-promos-btn')?.addEventListener('click', async () => {
+    if (albumTop === 'promos') { exitTopView(); return; }
+    renderTopValuableCards('promos');
+    // Se traen las colecciones de promos que falten (una vez; luego quedan guardadas)
+    let ps = [];
+    try { ps = await fetchPromoSets(); } catch (_) {}
+    const have = new Set(Object.keys(localStorage).filter(k => k.startsWith('set_cache_')).map(k => k.slice(10)));
+    const miss = ps.filter(s => !have.has(s.id));
+    for (let i = 0; i < miss.length; i++) {
+        if (albumTop !== 'promos') return;
+        const st = document.getElementById('collection-progress')?.querySelectorAll('span')[1];
+        if (st) st.textContent = `Trayendo promos… ${i + 1} de ${miss.length}`;
+        try { await fetchSetData(miss[i].id); } catch (_) {}
+    }
+    if (miss.length && albumTop === 'promos') { _soIdx = null; renderAlbum(); }
+});
 function exitTopView() {
     if (!inSpecialView()) return;
     albumTop = false;
@@ -969,7 +1006,8 @@ function renderAlbum() {
         const inBinder = albumMode === 'binder';
         let sortMode = albumSort;   // la carpeta también respeta el orden elegido
         // Las más valiosas van siempre de la más cara a la más barata (salvo que elijas otro orden)
-        if (albumTop && sortMode === 'number') sortMode = 'price-desc';
+        if (albumTop === 'top' && sortMode === 'number') sortMode = 'price-desc';
+        if (albumTop === 'promos' && sortMode === 'number') sortMode = 'set';
         const showMode = albumShow;
         const binderSlots = [];
         // Búsqueda Mundial por colección: un rótulo al empezar cada colección
@@ -1032,7 +1070,7 @@ function renderAlbum() {
         let allCardsInSet = [...(getViewCards() || [])];
 
         // ── Ordenar ──────────────────────────────────────────────────────
-        if (!(albumGlobal && sortMode === 'number')) allCardsInSet.sort((a, b) => {
+        if (!((albumGlobal || albumTop === 'recent') && sortMode === 'number')) allCardsInSet.sort((a, b) => {
             const aItem = data.owned_cards[a.id];
             const bItem = data.owned_cards[b.id];
             switch (sortMode) {
@@ -1118,10 +1156,10 @@ function renderAlbum() {
         }, 0);
         const pct = allCardsInSet.length > 0 ? Math.round((ownedCount / allCardsInSet.length) * 100) : 0;
 
-        const albumSet = albumTop ? { name: 'Tus 50 cartas más valiosas' }
+        const albumSet = albumTop === 'recent' ? { name: 'Las últimas 50 que entraron' } : albumTop === 'promos' ? { name: 'Promos · no salen en sobres' } : albumTop ? { name: 'Tus 50 cartas más valiosas' }
             : albumGlobal ? { name: `Mundial: «${albumGlobal.term}»` }
             : (allCardsInSet[0]?.set || {});
-        if (albumTop && !allCardsInSet.length) albumGrid.innerHTML = '<p class="placeholder-text">Aún no tienes cartas valiosas.</p>';
+        if (albumTop && !allCardsInSet.length) albumGrid.innerHTML = `<p class="placeholder-text">${albumTop === 'promos' ? 'Trayendo las colecciones de promos…' : albumTop === 'recent' ? 'Aún no tienes cartas.' : 'Aún no tienes cartas valiosas.'}</p>`;
         if (albumGlobal && !allCardsInSet.length) albumGrid.innerHTML = '<p class="placeholder-text">No se ha encontrado ninguna carta con ese nombre.</p>';
         const statsBox = document.getElementById('collection-stats');
         if (albumTop || albumGlobal) {
@@ -1129,7 +1167,7 @@ function renderAlbum() {
             collectionProgress.innerHTML = `
             <div class="album-set-title"><span></span></div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:12px;flex-wrap:wrap;">
-                <span>${albumTop ? `${allCardsInSet.length} cartas · de todas tus colecciones` : `${allCardsInSet.length} cartas encontradas · tienes ${ownedCount}`}</span>
+                <span>${albumTop === 'promos' ? `${allCardsInSet.length} promos · tienes ${ownedCount} · se consiguen con el Sr. Anselmo, por teléfono o en encargos` : albumTop === 'recent' ? `${allCardsInSet.length} cartas · de la más nueva a la más antigua` : albumTop ? `${allCardsInSet.length} cartas · de todas tus colecciones` : `${allCardsInSet.length} cartas encontradas · tienes ${ownedCount}`}</span>
                 <span style="color:var(--gold);font-weight:bold;">💰 $${setTotalValue.toFixed(2)}</span>
             </div>`;
         } else {
@@ -1458,8 +1496,8 @@ function createNormalSlot(card, item) {
     return slot;
 }
 
-function renderTopValuableCards() {
-    albumTop = true;
+function renderTopValuableCards(mode = 'top') {
+    albumTop = mode;
     albumGlobal = null;
     activeAlbum = 'normal';
     binderSpread = 0;
@@ -5725,8 +5763,8 @@ async function openCatalog(selId, tab = 'sobres') {
     document.querySelector('.cat-ov')?.remove();
     const ov = mkEl('div', 'cat-ov');
     ov.innerHTML = `<div class="cat-book">
-        ${tab === 'sueltas' || tab === 'llamada' ? `<div class="cat-booktabs"><button type="button" data-tab="sueltas"${tab === 'sueltas' ? ' class="is-on"' : ''}>Cartas sueltas</button>${callRinging(shopData(), scGet().day) || tab === 'llamada' ? `<button type="button" data-tab="llamada"${tab === 'llamada' ? ' class="is-on"' : ''}>Llamadas entrantes${callRinging(shopData(), scGet().day) ? '<em class="cat-tab-n">1</em>' : ''}</button>` : ''}</div>` : ''}
-        <button type="button" class="cat-close">${tab === 'sueltas' || tab === 'llamada' ? '✕ colgar' : '✕ cerrar'}</button>
+        ${tab === 'sueltas' || tab === 'llamada' || tab === 'pedidos' ? `<div class="cat-booktabs"><button type="button" data-tab="sueltas"${tab === 'sueltas' ? ' class="is-on"' : ''}>Cartas sueltas</button>${callRinging(shopData(), scGet().day) || tab === 'llamada' ? `<button type="button" data-tab="llamada"${tab === 'llamada' ? ' class="is-on"' : ''}>Llamadas entrantes${callRinging(shopData(), scGet().day) ? '<em class="cat-tab-n">1</em>' : ''}</button>` : ''}<button type="button" data-tab="pedidos"${tab === 'pedidos' ? ' class="is-on"' : ''}>Pedidos en curso${shopData().sup?.length ? `<em class="cat-tab-n is-grey">${shopData().sup.length}</em>` : ''}</button></div>` : ''}
+        <button type="button" class="cat-close">${tab === 'sueltas' || tab === 'llamada' || tab === 'pedidos' ? '✕ colgar' : '✕ cerrar'}</button>
         <section class="cat-l">
           <div class="cat-k">Distribuidora Poké-Papel · catálogo de ${catSeason()}</div>
           <h2 class="cat-h">Sobres y cajas</h2>
@@ -5739,7 +5777,7 @@ async function openCatalog(selId, tab = 'sobres') {
       </div>`;
     document.body.appendChild(ov);
     const book = ov.querySelector('.cat-book'), tabs = ov.querySelector('.cat-tabs'), list = ov.querySelector('.cat-list'), right = ov.querySelector('.cat-r'), q = ov.querySelector('.cat-q input');
-    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if ((tab === 'sueltas' || tab === 'llamada') && homeVisible() && !openCatalog._quiet) renderHome(); };
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); if ((tab === 'sueltas' || tab === 'llamada' || tab === 'pedidos') && homeVisible() && !openCatalog._quiet) renderHome(); };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     ov.querySelector('.cat-close').onclick = close;
@@ -5750,6 +5788,7 @@ async function openCatalog(selId, tab = 'sobres') {
     ov.querySelectorAll('.cat-booktabs button').forEach(b => b.onclick = () => { if (b.dataset.tab === tab) return; close(); openCatalog._quiet = true; openCatalog(null, b.dataset.tab); });
     if (tab === 'sueltas') { catSupplier(ov, close, selId); return; }
     if (tab === 'llamada') { ov.querySelector('.cat-book').classList.add('is-call'); catCall(ov, close); return; }
+    if (tab === 'pedidos') { catPedidos(ov, close); return; }
 
     const sets = (await getSetsList()).slice().sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate)));
     if (!ov.isConnected) return;
@@ -5876,6 +5915,33 @@ function supArrive(sh, day) {
     sh.sup = sh.sup.filter(x => x.arrive > day);
     got.forEach(x => { sh.parcels.push(x); sh.log.push({ t: 'parcel', day: x.arrive, name: x.name }); });
     return true;
+}
+// 1.93.4 · Teléfono › «Pedidos en curso»: lo que has pedido al Sr. Anselmo, cuándo llega y lo último que llegó
+function catPedidos(ov, close) {
+    const d = getInventoryData(), sh = shopData(d), day = (d.shopclock || {}).day || 1;
+    const left = ov.querySelector('.cat-l'), right = ov.querySelector('.cat-r');
+    const ordName = id => { const o = id && (sh.orders || []).find(x => x.id === id); return o ? o.client : ''; };
+    const row = (x, badge, cls = '') => `<div class="cat-row pd-row ${cls}"><span class="cat-thumb" style="background-image:url('${escapeHtml(x.img || '')}')"></span><span class="cat-info"><b>${escapeHtml(x.name)}</b><small>${escapeHtml(x.set || '')}${x.price ? ` · pagaste ${money2(x.price)}` : ''}${x.day ? ` · pedida el día ${x.day}` : ''}</small>${ordName(x.forOrder) ? `<small class="pd-for">📌 para el encargo de ${escapeHtml(ordName(x.forOrder))}</small>` : ''}</span><span class="cat-flag ${badge[1]}">${badge[0]}</span></div>`;
+    const way = (sh.sup || []).slice().sort((a, b) => a.arrive - b.arrive);
+    const parcels = sh.parcels || [];
+    const past = (sh.log || []).filter(e => e.t === 'parcel').slice(-8).reverse();
+    left.innerHTML = `<div class="cat-k">Sr. Anselmo · tus pedidos</div><h2 class="cat-h">Pedidos en curso</h2>
+      <div class="cat-list pd-list">
+        <div class="pd-h">📦 En camino · ${way.length} de ${SUP_MAX}</div>
+        ${way.length ? way.map(x => { const n = x.arrive - day; return row(x, [n <= 0 ? 'llega hoy' : n === 1 ? 'llega mañana' : `llega en ${n} días · día ${x.arrive}`, 'is-box']); }).join('') : '<p class="cat-wait">Nada en camino. Pídele cartas en «Cartas sueltas».</p>'}
+        ${parcels.length ? `<div class="pd-h">✅ Ya han llegado · te esperan en el tapete</div>${parcels.map(x => row(x, ['en el tapete', 'is-ok'], 'is-done')).join('')}` : ''}
+        ${past.length ? `<div class="pd-h">🗒️ Últimas que llegaron</div>${past.map(e => `<div class="pd-past"><span>${escapeHtml(e.name)}</span><i></i><small>día ${e.day}</small></div>`).join('')}` : ''}
+      </div>`;
+    const spent = way.reduce((a, x) => a + (x.price || 0), 0), next = way[0];
+    right.innerHTML = `<div class="sup-sheet pd-sheet"><b>HOJA DE PEDIDOS</b><div class="sup-sep"></div>
+        <div class="sup-line"><span>Pedidos a la vez</span><i></i><b>${way.length} / ${SUP_MAX}</b></div>
+        <div class="sup-line"><span>Pagado y en camino</span><i></i><b>${money2(spent)}</b></div>
+        <div class="sup-line"><span>Próxima entrega</span><i></i><b>${next ? supDayTxt(next.arrive, day) : '—'}</b></div>
+        <div class="sup-line"><span>Hoy es el día</span><i></i><b>${day}</b></div>
+        <div class="sup-sep"></div><small>Llegan al empezar el día: el paquete te espera en el tapete de la tienda. Las de más de $100 tardan 2 días.</small></div>
+      <p class="cat-note">Ya está pagado todo lo que ves aquí. Cuando llega un pedido se libera su hueco y puedes pedir otra.</p>
+      <button type="button" class="cat-put pd-go">Pedir más cartas →</button>`;
+    right.querySelector('.pd-go').onclick = () => { close(); openCatalog._quiet = true; openCatalog(null, 'sueltas'); };
 }
 async function supOrder(c, forOrder = null, qty = 1) {
     if (!c._supChecked) await supCheck([c]);

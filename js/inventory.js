@@ -40,10 +40,12 @@ export function addCardToInventory(cardId, price) {
     if (data.owned_cards[cardId]) {
         data.owned_cards[cardId].quantity += 1;
         data.owned_cards[cardId].lastPrice = safePrice; 
+        data.owned_cards[cardId].at = Date.now(); // 1.93.4 · para «Últimas 50 que entraron»
     } else {
         data.owned_cards[cardId] = {
             quantity: 1,
-            lastPrice: safePrice
+            lastPrice: safePrice,
+            at: Date.now()
         };
     }
     saveInventoryData(data);
