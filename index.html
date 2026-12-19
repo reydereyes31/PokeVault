@@ -18,6 +18,22 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <!-- 1.93.10 · Pantalla de carga: tapa la tienda antigua mientras arranca el juego -->
+    <div id="pv-splash" aria-label="Cargando PokeVault" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(ellipse at 50% 38%,#3E2C1E 0%,#1A120C 70%);color:#F3E4C2;transition:opacity .45s ease">
+        <img src="icons/icon-192.png" alt="" width="132" height="132" style="width:132px;height:132px;border-radius:28px;box-shadow:0 10px 34px rgba(0,0,0,.55);animation:pvSplashBob 2.4s ease-in-out infinite">
+        <div style="font:800 34px/1 'Playfair Display',Georgia,serif;letter-spacing:6px;color:#F7D36B;text-shadow:0 2px 0 #5A3F1C">POKEVAULT</div>
+        <div style="font:600 13px 'Courier New',monospace;letter-spacing:3px;text-transform:uppercase;color:#C9B48E">Abriendo la tienda<span class="pv-splash-dots"></span></div>
+        <style>
+            @keyframes pvSplashBob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+            .pv-splash-dots::after { content: ''; animation: pvSplashDots 1.2s steps(4) infinite; }
+            @keyframes pvSplashDots { 0% { content: '' } 25% { content: '.' } 50% { content: '..' } 75% { content: '...' } }
+            #pv-splash.is-off { opacity: 0; pointer-events: none; }
+        </style>
+        <script>
+            // Por si algo falla: nunca se queda puesta más de 12 s
+            setTimeout(function () { var s = document.getElementById('pv-splash'); if (s) { s.classList.add('is-off'); setTimeout(function () { s.remove(); }, 500); } }, 12000);
+        </script>
+    </div>
 
     <header class="shop-header">
         <div class="hdr-top">
@@ -25,7 +41,7 @@
                 <img class="brand-icon" src="icons/icon-192.png" alt="" width="34" height="34">
                 <span class="brand-name">PokeVault</span>
                 <span class="brand-sub">Tienda de cartas</span>
-                <span id="app-version" class="app-version" data-version="1.93.9" title="Versión de PokeVault">v1.93.9</span>
+                <span id="app-version" class="app-version" data-version="1.93.10" title="Versión de PokeVault">v1.93.10</span>
             </div>
             <nav class="hdr-nav" aria-label="Secciones">
                 <button type="button" id="nav-store" class="nav-link is-active">Tienda</button>

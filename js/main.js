@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.9';
+var APP_VERSION = '1.93.10';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4289,6 +4289,12 @@ makeTiltable(zoomedCard, (rx, ry) => {
 
 setSelector.addEventListener('change', initSet);
 
+function pvSplashOff() {
+    const s = document.getElementById('pv-splash');
+    if (!s || s.classList.contains('is-off')) return;
+    s.classList.add('is-off');
+    setTimeout(() => s.remove(), 500);
+}
 async function startApp() {
     renderIdle('choose');
     showStoreOld();
@@ -4300,6 +4306,8 @@ async function startApp() {
     try { tourDone = !!localStorage.getItem(TOUR_KEY); } catch (e) {}
     if (!tourDone) setTimeout(startTour, 700);
     else if (isStoreVisible() && !packSessionActive) showHome();
+    // Quita la pantalla de carga cuando ya se ve la tienda (o empieza la guía)
+    setTimeout(pvSplashOff, tourDone ? 150 : 750);
 
     // Restaurar el último set usado si existe
     const lastSet = localStorage.getItem('pokesim_last_set');
@@ -4315,7 +4323,7 @@ async function startApp() {
 }
 
 // Se arranca cuando todo el módulo está definido (la Tienda y las cajas van al final del archivo)
-setTimeout(startApp, 0);
+setTimeout(() => { startApp().catch(e => { console.error('startApp', e); pvSplashOff(); }); }, 0);
 
 applyPassiveIncome();
 

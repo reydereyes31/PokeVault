@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.93.10",
+    "date": "2026-12-20",
+    "notes": [
+      "Pantalla de carga: al abrir la página ya no se ve la tienda antigua mientras carga. Sale una pantalla con el logo de PokeVault y «Abriendo la tienda…», y se quita sola (con un fundido) en cuanto la tienda está lista. Si algo falla, nunca se queda puesta más de 12 segundos"
+    ]
+  },
+  {
     "version": "1.93.9",
     "date": "2026-12-19",
     "notes": [
