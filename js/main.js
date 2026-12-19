@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.7';
+var APP_VERSION = '1.93.8';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -5775,6 +5775,8 @@ function catSeason() { const m = new Date().getMonth(); return m < 2 || m === 11
 async function catPutOnMat(set) {
     if (setSelector.value === set.id && currentSetData) return true;
     if (packSessionActive || packOpenInProgress) { blockIfPackPending(); return false; }
+    // Si la colección no está en la lista de la tienda (p. ej. una que viene de una llamada), se añade
+    if (set.id && ![...setSelector.options].some(op => op.value === set.id)) setSelector.add(new Option(cleanSetName(set.name || set.id), set.id));
     setSelector.value = set.id;
     _matLoading = cleanSetName(set.name);
     if (homeVisible()) renderHome();
@@ -6222,7 +6224,9 @@ function callMake(day) {
             o.price = Math.max(0.5, Math.round(o.market * honF() * 100) / 100);
         } else {
             const sets = new Map(); all.forEach(x => { const k = shopSetOf(x.c); if (k && x.c.set && !sets.has(k)) sets.set(k, x.c.set); });
-            let list = [...sets.values()];
+            // Solo colecciones que tienen sobres de verdad (las de la tienda; nunca promos)
+            const store = new Set([...setSelector.options].map(op => op.value).filter(Boolean));
+            let list = [...sets.values()].filter(st => !isPromoSetId(st.id, st.name) && (!store.size || store.has(st.id)));
             if (kind === 'caja') list = list.filter(st => { try { return boxAvailable(st); } catch (_) { return false; } });
             if (!list.length) continue;
             const st = clPick(list);
@@ -6434,6 +6438,15 @@ async function callBuy(price, haggled, close, sayOk = null) {
     const e = espById(o.esp) || {};
     if (o.kind === 'caja' || o.kind === 'godpack') {
         if (packSessionActive || packOpenInProgress) { blockIfPackPending(); return; }
+        // Llamadas de antes de la 1.93.8: podían ofrecer un sobre de una colección de promos, que no existe
+        if (isPromoSetId(o.setId, o.setName)) {
+            o.done = true; sh.calls.next = ((d.shopclock || {}).day || 1) + 1;
+            sh.log.push({ t: 'callend', day: o.day, name: o.nombre });
+            saveInventoryData(d);
+            showToast(`📞 ${o.nombre} se ha equivocado: de ${o.setName} no hay sobres (son promos). Cuelga y no te cobra nada; volverá a llamar pronto.`, 'info', 6500);
+            setTimeout(() => close(), 400);
+            return;
+        }
         showToast('Preparando lo que te trae…', 'info', 2500);
         const ok = await catPutOnMat(o.set || { id: o.setId, name: o.setName });
         if (!ok) return;

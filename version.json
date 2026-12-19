@@ -1,9 +1,8 @@
 {
-  "version": "1.93.7",
+  "version": "1.93.8",
   "date": "2026-12-19",
   "notes": [
-    "Economía · gradeo: gradear una carta ahora cuesta el 50 % de lo que vale en ese momento, con un mínimo de $15 (antes iba por tramos y como mucho costaba $300, y gradear cartas caras era dinero casi gratis). Ejemplos: una carta de $10 cuesta $15; una de $300, $150; una de $4.700, $2.350",
-    "Regradear un slab cuesta el 50 % de lo que vale el slab ahora (precio de la carta × su nota), también con un mínimo de $15. Regradear un VG 9 que vale $7.000 cuesta $3.500; uno con nota baja sale barato. Buscar el Black Label de un VG 10 sigue la misma regla. Las notas y lo que vale cada una (VG 10 ×10, Black Label ×50…) no cambian. Antes de pagar siempre ves lo que cuesta",
-    "Regradeo: ahora las notas salen con las mismas probabilidades que al gradear por primera vez (VG 10 el 5 %, VG 9 el 15 %, VG 8 el 30 %, el resto 7 o menos). Antes el regradeo era más generoso (VG 10 el 10 %). Sigue sin bajar nunca la nota: si sale igual o peor, el slab se queda como está. El Black Label sigue siendo 1 de cada 100.000"
+    "Arreglo de llamadas: un «God Pack» o una caja por teléfono podía ser de una colección de promos (las Black Star Promos y demás), que no tienen sobres ni cajas. Al aceptar salía «No se pudo cargar la colección» y no se podía abrir. Ahora los clientes solo ofrecen sobres y cajas de colecciones que sí los tienen. Si te queda una llamada antigua así, al aceptarla el cliente se da cuenta de que se ha equivocado, cuelga sin cobrarte nada y vuelve a llamar pronto",
+    "Si alguna vez te ofrecen un sobre o una caja de una colección que no está en la lista de la tienda, ahora se carga igualmente en vez de fallar"
   ]
 }

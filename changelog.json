@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.93.8",
+    "date": "2026-12-19",
+    "notes": [
+      "Arreglo de llamadas: un «God Pack» o una caja por teléfono podía ser de una colección de promos (las Black Star Promos y demás), que no tienen sobres ni cajas. Al aceptar salía «No se pudo cargar la colección» y no se podía abrir. Ahora los clientes solo ofrecen sobres y cajas de colecciones que sí los tienen. Si te queda una llamada antigua así, al aceptarla el cliente se da cuenta de que se ha equivocado, cuelga sin cobrarte nada y vuelve a llamar pronto",
+      "Si alguna vez te ofrecen un sobre o una caja de una colección que no está en la lista de la tienda, ahora se carga igualmente en vez de fallar"
+    ]
+  },
+  {
     "version": "1.93.7",
     "date": "2026-12-19",
     "notes": [
