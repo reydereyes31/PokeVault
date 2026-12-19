@@ -135,7 +135,7 @@ export const ESPECIALES = [
                 'Aquí tienes un {carta}. Me lo he encontrado haciendo limpieza entre mis ganas de vivir y unas facturas sin pagar.',
                 'Toma, un {carta}. Me iba a quedar con él, pero para qué, si mañana me puede caer un ladrillo en la cabeza.',
                 'Me lo pagó un arquitecto en vez de hacerme el Bizum. Un {carta}, dame algo que me pague el café y el tabaco.',
-                'Un {carta} bien cuidada, ironías de la vida que cuide mejor un cacho de cartón que a mí mismo. ¿Cuánto?',
+                'Un {carta} bien cuidado, ironías de la vida que cuide mejor un cacho de cartón que a mí mismo. ¿Cuánto?',
                 'Estaba esperando a que terminara de renderizar el programa y me dio por traer este {carta}. Hazme oferta antes de que me duerma.',
                 'No sé ni cuánto vale este {carta} ni me importa mucho, la verdad. Si me da para cenar algo decente, me vale.',
                 'Si te soy sincero, me da pereza hasta guardarlo en el álbum. Toma el {carta} y dime una cifra que no dé vergüenza.',

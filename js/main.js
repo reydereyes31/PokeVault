@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.8';
+var APP_VERSION = '1.93.9';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -10006,8 +10006,25 @@ function scTick() {
     scPut(s);
     return s;
 }
+// 1.93.9 · Al pasar de día, los clientes que esperaban en la puerta se van (cada uno resta la fama
+// de «se cansó de esperar», como si se le hubiera acabado la vela)
+function clSendHome() {
+    const st = clLoad();
+    const n = st.list.length;
+    if (!n) return 0;
+    const b0 = st.xp || 0;
+    st.list.forEach(() => { st.lost++; st.xp = Math.max(0, (st.xp || 0) + famePen('espera')); });
+    st.list = [];
+    st.nextAt = Date.now() + clRand(3, 7) * 60000;
+    clSave(st);
+    try { if (atState.id) atState.id = null; document.querySelector('.at-ov') && closeAttend(); } catch (_) {}
+    try { fameFx(st.xp - b0, b0, st.xp, homeVisible() ? '#home-screen .hm-door' : null); } catch (_) {}
+    showToast(`🚪 Al cerrar, ${n === 1 ? 'el cliente que esperaba se ha ido' : `los ${n} clientes que esperaban se han ido`} sin que los atendieras · −${Math.abs(st.xp - b0)} de fama`, 'warning', 5000);
+    return n;
+}
 function scNextDay() {
     const s = scGet();
+    try { clSendHome(); } catch (e) { console.warn('clSendHome', e); }
     if (s.min < SC_CLOSE) shopRun((SC_CLOSE - s.min) / 60, 'día');   // lo que quedaba de jornada (la noche no cuenta)
     s.day += 1; s.min = SC_OPEN; s.seen = Date.now(); scPut(s);
     shopNewDay(s.day, 'manual');

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.93.9",
+    "date": "2026-12-19",
+    "notes": [
+      "Ventanilla: al pasar de día, los clientes que esperaban en la puerta se van, y cada uno resta la fama de «se cansó de esperar», igual que si se les hubiera acabado la vela. Te sale un aviso con cuántos se han ido y la fama que has perdido. Antes se quedaban esperando al día siguiente"
+    ]
+  },
+  {
     "version": "1.93.8",
     "date": "2026-12-19",
     "notes": [
