@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.93.7",
+    "date": "2026-12-19",
+    "notes": [
+      "Economía · gradeo: gradear una carta ahora cuesta el 50 % de lo que vale en ese momento, con un mínimo de $15 (antes iba por tramos y como mucho costaba $300, y gradear cartas caras era dinero casi gratis). Ejemplos: una carta de $10 cuesta $15; una de $300, $150; una de $4.700, $2.350",
+      "Regradear un slab cuesta el 50 % de lo que vale el slab ahora (precio de la carta × su nota), también con un mínimo de $15. Regradear un VG 9 que vale $7.000 cuesta $3.500; uno con nota baja sale barato. Buscar el Black Label de un VG 10 sigue la misma regla. Las notas y lo que vale cada una (VG 10 ×10, Black Label ×50…) no cambian. Antes de pagar siempre ves lo que cuesta"
+    ]
+  },
+  {
     "version": "1.93.6",
     "date": "2026-12-19",
     "notes": [

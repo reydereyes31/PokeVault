@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.6';
+var APP_VERSION = '1.93.7';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -7636,13 +7636,14 @@ function renderBoxTicket(box, opts = {}) {
 // ═══════════════════════════════════════════════════════════════════
 var GRADE_FEE = 15;   // tarifa mínima (cartas de menos de $100)
 // Tarifa de gradeo según el valor de la carta (como los niveles de servicio reales)
-var GRADE_TIERS = [[100, 15], [500, 30], [1500, 60], [5000, 150], [Infinity, 300]];
-function gradeFeeFor(price) { const v = Number(price) || 0; return GRADE_TIERS.find(t => v < t[0])[1]; }
+// 1.93.7 · Gradear cuesta el 50 % de lo que vale la carta en ese momento (mínimo $15)
+var GRADE_PCT = 0.5;
+function gradeFeeFor(price) { const v = Number(price) || 0; return Math.max(GRADE_FEE, Math.round(v * GRADE_PCT * 100) / 100); }
 function gradeFeeCard(card) { return gradeFeeFor(cardPriceOf(card)); }
 function gradeFeeId(id) { return gradeFeeFor(getInventoryData().owned_cards?.[id]?.lastPrice || 0); }
-// Regradear cuesta lo mismo que gradear; buscar el Black Label (un 10) cuesta el doble
-function regradeFee(s) { if (!s) return GRADE_FEE; const f = gradeFeeFor(s.basePrice || 0); return s.grade >= 10 ? f * 2 : f; }
-function gradeTiersTxt() { return 'menos de $100: $15 · hasta $500: $30 · hasta $1.500: $60 · hasta $5.000: $150 · más: $300'; }
+// Regradear cuesta el 50 % de lo que vale el slab ahora (precio de la carta × su nota), mínimo $15
+function regradeFee(s) { if (!s) return GRADE_FEE; return gradeFeeFor((s.basePrice || 0) * slabMult(s)); }
+function gradeTiersTxt() { return 'el 50 % de lo que vale la carta (mínimo $15). Regradear: el 50 % de lo que vale el slab'; }
 function psaMult(g) {
     if (g >= 10) return 10;
     if (g === 9) return 3;

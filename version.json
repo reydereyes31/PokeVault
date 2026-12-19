@@ -1,8 +1,8 @@
 {
-  "version": "1.93.6",
+  "version": "1.93.7",
   "date": "2026-12-19",
   "notes": [
-    "Arreglo importante: a veces, después de comprar un sobre (por ejemplo el «God Pack» de una llamada), la partida se quedaba diciendo «Tienes un sobre a medio abrir» pero el sobre no aparecía en el tapete, y no dejaba comprar nada más. Era porque al cargar una colección se borraba el tapete aunque hubiera un sobre a medias. Ahora eso ya no pasa, y si alguna vez se queda así, se arregla solo al ir al tapete o a la tienda: si no habías girado ninguna carta, el sobre vuelve entero para abrirlo; si ya habías girado alguna, las que faltaban van directas a tu álbum. Si la partida se te ha quedado así ahora mismo, con recargar la página ya puedes volver a comprar",
-    "Arreglo de encargos: en la lista «¿Qué le das?», las cartas de colecciones que el navegador no tenía guardadas salían con nombres como «pop5-3» y con la foto de otra carta. Ahora el juego pide su nombre y su foto (tarda un segundo la primera vez) y los recuerda para la próxima"
+    "Economía · gradeo: gradear una carta ahora cuesta el 50 % de lo que vale en ese momento, con un mínimo de $15 (antes iba por tramos y como mucho costaba $300, y gradear cartas caras era dinero casi gratis). Ejemplos: una carta de $10 cuesta $15; una de $300, $150; una de $4.700, $2.350",
+    "Regradear un slab cuesta el 50 % de lo que vale el slab ahora (precio de la carta × su nota), también con un mínimo de $15. Regradear un VG 9 que vale $7.000 cuesta $3.500; uno con nota baja sale barato. Buscar el Black Label de un VG 10 sigue la misma regla. Las notas y lo que vale cada una (VG 10 ×10, Black Label ×50…) no cambian. Antes de pagar siempre ves lo que cuesta"
   ]
 }
