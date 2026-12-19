@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.5';
+var APP_VERSION = '1.93.6';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -631,6 +631,7 @@ function setActiveNav(id) {
 }
 const isStoreVisible = () => document.getElementById('store-screen')?.style.display === 'block';
 function showCounter() {
+    pvHeal();
     // 2.0 · O · El Mostrador ya no es un sitio: si no hay nada sobre el tapete, vuelves a la tienda
     if (!packSessionActive && !packOpenInProgress && !packContainer.querySelector('.pv-open, .mo, .bxc-view, .idle-preparing')) { showHome(); return; }
     albumScreen.style.display = 'none';
@@ -1514,7 +1515,27 @@ let packOpenInProgress = false;
 // Hay un sobre en el Mostrador sin terminar de revelar: no se puede cambiar de colección
 // ni comprar otro hasta acabarlo (cambiar de pestaña sí, el sobre se queda esperando)
 var packSessionActive = false;
+// 1.93.6 · Si algo borró el tapete con un sobre a medias (se quedaba «sobre a medio abrir» sin sobre
+// y no dejaba comprar nada), se arregla solo: si no habías girado ninguna carta, el sobre vuelve
+// al tapete entero; si ya habías girado alguna, las que faltaban van directas a tu álbum
+var _pvLast = null;
+function pvHeal() {
+    if (!packSessionActive || packOpenInProgress) return false;
+    if (packContainer.querySelector('.pv-open, .mo')) return false;
+    const last = _pvLast;
+    if (last && !last.left) {
+        try { renderPack(last.pack, last.opts); return 'restored'; } catch (e) { console.warn('pvHeal', e); }
+    }
+    if (last?.left?.length) {
+        last.left.forEach(x => addCardToInventory(x.id, x.price));
+        showToast(`Las ${last.left.length} cartas que faltaban del sobre se han guardado en tu álbum`, 'info', 4500);
+        try { refreshUI(); } catch (_) {}
+    }
+    packSessionActive = false; _pvLast = null;
+    return 'cleared';
+}
 function blockIfPackPending() {
+    if (pvHeal() === 'cleared') return false;
     if (!packSessionActive && !packOpenInProgress) return false;
     showToast('Termina primero el sobre que tienes en el tapete', 'warning', 3500);
     goToMat();
@@ -2139,6 +2160,7 @@ function renderPack(pack, opts = {}) {
     // ═══════════════════════════════════════════════════════════════════
     if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
     packSessionActive = true;
+    _pvLast = { pack, opts, left: null };
 
     // Limpiar estilos que dejaba la versión anterior del tapete
     packContainer.innerHTML = '';
@@ -2487,6 +2509,7 @@ function renderPack(pack, opts = {}) {
         // y el nombre NO se enseñan hasta que termina de girar (commitReveal)
         revealed++;
         addCardToInventory(it.card.id, it.price);
+        if (_pvLast && _pvLast.pack === pack) _pvLast.left = items.slice(revealed).map(x => ({ id: x.card.id, price: x.price }));
         refreshUI();
 
         slots[k].classList.add('pv-pending');
@@ -2513,6 +2536,7 @@ function renderPack(pack, opts = {}) {
         finished = true;
         root.classList.add('pv-can-zoom');
         packSessionActive = false;
+        if (_pvLast && _pvLast.pack === pack) _pvLast = null;
         if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
 
         // Historial y desbloqueo de controles
@@ -4682,6 +4706,8 @@ document.getElementById('auto-reveal-btn')?.remove();
 //  state: 'choose' (sin colección) · 'ready' (colección cargada) · 'saved' (tras guardar)
 // ═══════════════════════════════════════════════════════════════════
 function renderIdle(state, info = {}) {
+    // Nunca se borra un sobre que está a medio abrir (antes, cargar una colección lo pisaba)
+    if (packSessionActive && state !== 'preparing' && packContainer.querySelector('.pv-open, .mo')) return;
     if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
     flipNextCard = null;
 
@@ -6856,6 +6882,7 @@ async function renderProduct(setId) {
 
     // Cargar las cartas de la colección (pasa a ser la colección actual)
     buyBtns.forEach(b => { b.disabled = true; });
+    pvHeal();
     if (packSessionActive || packOpenInProgress) {
         status.textContent = 'Tienes un sobre a medio abrir en el tapete. Termínalo para poder comprar. ';
         const go = mkEl('button', 'pr-link', 'Ir al tapete');
@@ -8988,6 +9015,7 @@ function renderMultiOpen(packs, ctx) {
     if (autoRevealTimeout) { clearTimeout(autoRevealTimeout); autoRevealTimeout = null; }
     flipNextCard = null;
     packSessionActive = true;
+    _pvLast = null;
 
     const { cantidad, totalCost, setName } = ctx;
     const mode = cantidad <= 5 ? 'mesa' : 'bandejas';
@@ -10519,6 +10547,27 @@ function shopOrderRule(o) {
     return { stamp: 'solo carta', what: `cualquier carta suelta de ${sn} de más de $${o.min}`, where: `Abre sobres de ${sn}; los slabs no cuentan.` };
 }
 // ¿Tengo con qué cumplir el encargo?
+// 1.93.6 · Nombre y foto de cartas tuyas cuya colección no está guardada en el navegador
+// (antes salían como «pop5-3» con la foto de otra carta): se piden una vez y se recuerdan
+var CARDINFO_KEY = 'pv_cardinfo', _cardInfo = null;
+function cardInfoGet(id) {
+    if (!_cardInfo) { try { _cardInfo = JSON.parse(localStorage.getItem(CARDINFO_KEY)) || {}; } catch (_) { _cardInfo = {}; } }
+    return _cardInfo[id] || null;
+}
+async function cardInfoFetch(ids) {
+    cardInfoGet('');
+    const miss = [...new Set(ids)].filter(id => id && !_cardInfo[id]).slice(0, 12);
+    if (!miss.length) return false;
+    let got = false;
+    for (const id of miss) {
+        try {
+            const c = await fetchCardById(id);
+            if (c?.name) { _cardInfo[id] = { name: c.name, img: c.images?.small || '', set: c.set?.name || '', number: c.number || '' }; got = true; }
+        } catch (_) {}
+    }
+    if (got) { try { localStorage.setItem(CARDINFO_KEY, JSON.stringify(_cardInfo)); } catch (_) {} }
+    return got;
+}
 // Qué le darías al cliente del encargo: lo más barato que vale, salvo que tú elijas otra cosa
 var _orPick = {};
 function shopCanFill(o, d = getInventoryData()) {
@@ -10537,10 +10586,10 @@ function shopFillOptions(o, d = getInventoryData()) {
         const take = x => { if (x.price >= o.min) all.push(x); };
         if (mode !== 'vg') Object.keys(d.owned_cards || {}).forEach(id => {
             if (freeOf(d, id) <= 0 || !inSet(id)) return;
-            const c = idx.get(id), own = d.owned_cards[id];
+            const c = idx.get(id), own = d.owned_cards[id], ci = cardInfoGet(id);
             // El mismo precio que ves en el álbum: el último precio real (no el estimado de la caché)
             const price = (c && supMarket(c)) || own.lastPrice || 0;
-            take({ key: 'r:' + id, raw: true, cardId: id, name: c?.name || own.card?.name || id, price, img: c?.images?.small || own.card?.images?.small || '' });
+            take({ key: 'r:' + id, raw: true, cardId: id, name: c?.name || own.card?.name || ci?.name || id, price, img: c?.images?.small || own.card?.images?.small || ci?.img || '', noInfo: !c && !ci });
         });
         if (mode !== 'raw') (d.psa_cards || []).forEach((sl, i) => {
             if (sl.locked || !inSet(sl.cardId)) return;
@@ -10752,7 +10801,7 @@ function openOrder(id) {
             if (isSet && (o.type === 'anyraw' || (o.mode || 'raw') !== 'vg') && o.type !== 'anyvg') return `<div class="or-sup"><button type="button" class="or-sup-b" data-sup="find">📞 buscar una en el proveedor</button></div>`;
             return '';
         })()}
-        ${opts.length > 1 ? `<div class="or-pick"><div class="vt-k">¿Qué le das? · tienes ${opts.length} que valen</div><div class="or-pick-l">${opts.map(x => `<button type="button" class="or-opt${x.key === can.key ? ' is-on' : ''}" data-k="${escapeHtml(x.key)}"><span class="or-opt-i" style="background-image:url('${escapeHtml(x.img || o.img || '')}')"></span><b>${escapeHtml(x.name || o.name)}</b><small>${isSet ? `vale ${money2(x.price)} · te paga ${shopOrderPayTxt(o, x)}` : `te paga ${shopOrderPayTxt(o, x)}`}</small></button>`).join('')}</div></div>` : ''}
+        ${opts.length > 1 ? `<div class="or-pick"><div class="vt-k">¿Qué le das? · tienes ${opts.length} que valen</div><div class="or-pick-l">${opts.map(x => `<button type="button" class="or-opt${x.key === can.key ? ' is-on' : ''}" data-k="${escapeHtml(x.key)}"><span class="or-opt-i" style="background-image:url('${escapeHtml(x.img || (x.cardId === o.cardId ? o.img : '') || '')}')"></span><b>${escapeHtml(x.name || o.name)}</b><small>${isSet ? `vale ${money2(x.price)} · te paga ${shopOrderPayTxt(o, x)}` : `te paga ${shopOrderPayTxt(o, x)}`}</small></button>`).join('')}</div></div>` : ''}
         <div class="vt-acts"><button type="button" class="or-no">no me interesa <small class="at-pen">−${Math.abs(famePen('rechazarEncargo'))} fama</small></button><button type="button" class="or-close">cerrar</button><button type="button" class="or-give" ${can ? '' : 'disabled'}>Entregar · ${isSet && !can ? '—' : shopOrderPayTxt(o, can)}</button></div>
       </div>`;
     const close = () => { ov.remove(); if (homeVisible()) renderHome(); };
@@ -10762,6 +10811,9 @@ function openOrder(id) {
     ov.querySelector('[data-sup="card"]')?.addEventListener('click', async e => { const c = shopIdx().get(o.cardId); e.currentTarget.disabled = true; const btn = e.currentTarget; if (c && await supOrder(c, o.id)) { ov.remove(); openOrder(id); } else btn.disabled = false; });
     ov.querySelector('[data-sup="find"]')?.addEventListener('click', () => { ov.remove(); openCatalog(null, 'sueltas'); });
     ov.querySelectorAll('.or-opt').forEach(b => b.onclick = () => { _orPick[o.id] = b.dataset.k; sfx.play('flip'); openOrder(id); });
+    // Cartas sin nombre ni foto guardados: se piden y se vuelve a pintar
+    const noInfo = opts.filter(x => x.noInfo).map(x => x.cardId);
+    if (noInfo.length) cardInfoFetch(noInfo).then(got => { if (got && ov.isConnected) openOrder(id); }).catch(() => {});
     ov.querySelector('.or-give').onclick = () => { const paid = shopFill(o); if (paid) { sfx.play('epic'); showToast(`🤝 Encargo cumplido: ${o.client} te paga ${money2(paid)} · +reputación`, 'gold', 4000); } close(); };
     document.body.appendChild(ov);
 }
