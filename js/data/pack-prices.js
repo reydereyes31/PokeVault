@@ -169,7 +169,7 @@ export const PACK_EV = {
     "ecard2": 246.64,       // Aquapolis (2003) · 9 cartas
     "ecard1": 225.15,       // Expedition Base Set (2002) · 9 cartas
     // Other
-    "base6": 127.22,         // Legendary Collection (2002) · 11 cartas
+    "base6": 42.49,         // Legendary Collection (2002) · 11 cartas · precios fijos 1.93.15
     // Neo
     "neo4": 414.81,         // Neo Destiny (2002) · 11 cartas · 1.ª edición (precios fijos 1.94)
     "neo3": 258.19,          // Neo Revelation (2001) · 11 cartas · 1.ª edición (precios fijos 1.94)
@@ -180,7 +180,7 @@ export const PACK_EV = {
     "gym1": 137.85,          // Gym Heroes (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     // Base
     "base5": 125.88,         // Team Rocket (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
-    "base4": 24.96,         // Base Set 2 (2000) · 11 cartas
+    "base4": 29.15,         // Base Set 2 (2000) · 11 cartas · precios fijos 1.93.15
     "base3": 129.83,         // Fossil (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
     "base2": 125.57,         // Jungle (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
     "base1": 649.17,         // Base (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)

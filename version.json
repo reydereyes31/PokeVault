@@ -1,8 +1,9 @@
 {
-  "version": "1.93.14",
+  "version": "1.93.15",
   "date": "2026-12-20",
   "notes": [
-    "Precios fijos al momento: las cartas con precio fijo (las de las colecciones de Wizards en 1.ª edición) ya salen con su precio en el álbum, la tienda y todas partes sin tener que recargarlas una a una. El juego lee el archivo de precios al arrancar y al abrir la colección; no busca nada en internet, así que es instantáneo",
-    "Arreglo: al recargar el precio de una carta en su ficha y cerrarla, el álbum seguía enseñando el precio viejo hasta recargar la página. Ahora se actualiza en el momento"
+    "Precios fijos: Legendary Collection y Base Set 2 ya tienen sus precios revisados y guardados en el juego (js/data/precios-fijos.js), así que tampoco se buscan en internet. Ninguna de las dos tuvo 1.ª edición, así que son los de su única impresión",
+    "Legendary Collection: los 19 holos con precio de PriceCharting (ventas reales en eBay), porque TCGplayer los tenía muy por encima de Cardmarket; el resto, TCGplayer. Charizard 217, Gengar 145, Dark Dragonite 123. Sobre 57 (antes 170) y caja 1.744",
+    "Base Set 2: precios de TCGplayer (ventas reales), con Cardmarket como comprobación. Charizard 418, Blastoise 171, Venusaur 116. Mewtwo con el precio de PriceCharting (24), porque TCGplayer lo tenía 5 veces más alto que las otras fuentes. Sobre 39 (antes 33) y caja 1.193"
   ]
 }

@@ -13,6 +13,8 @@
 //     ventas, el de los anuncios con tope de 6× la ilimitada; nunca menos que la ilimitada.
 //   · Las marcadas con  // ×3  no tenían precio de 1.ª edición: 3× la ilimitada (la media real).
 //
+// 1.93.15 · Base Set 2 y Legendary Collection (sin 1.ª edición: precio de su única impresión).
+//
 // Para corregir una carta: cambia su número y guarda. Formato:  'colección-número': precio,
 
 export const PRECIOS_FIJOS = {
@@ -157,4 +159,39 @@ export const PRECIOS_FIJOS = {
     'neo4-110': 985, 'neo4-111': 3292.2,
     'neo4-112': 1687.5,   // ×3
     'neo4-113': 1035,   // ×3
+
+    // ═══ 1.93.15 · Colecciones sin 1.ª edición (revisadas el 20/12/2026) ═══
+    // ── Legendary Collection (base6) · sin 1.ª edición. Holos: PriceCharting (ventas en eBay, sin gradear); resto: TCGplayer
+    'base6-1': 40, 'base6-2': 27.99, 'base6-3': 217.36, 'base6-4': 64.15, 'base6-5': 122.5, 'base6-6': 25.23, 'base6-7': 53.05, 'base6-8': 35.51,
+    'base6-9': 48.91, 'base6-10': 45, 'base6-11': 145.32, 'base6-12': 19.47, 'base6-13': 17.02, 'base6-14': 29.59, 'base6-15': 25.31, 'base6-16': 12.55,
+    'base6-17': 31.7, 'base6-18': 59.99, 'base6-19': 29.13, 'base6-20': 5.71, 'base6-21': 5.49, 'base6-22': 3.08, 'base6-23': 4.99, 'base6-24': 5.68,
+    'base6-25': 6.46, 'base6-26': 7.25, 'base6-27': 10.44, 'base6-28': 2.13, 'base6-29': 57.19, 'base6-30': 13.38, 'base6-31': 14.66, 'base6-32': 10.39,
+    'base6-33': 12.77, 'base6-34': 10.81, 'base6-35': 7.47, 'base6-36': 5.78, 'base6-37': 1.71, 'base6-38': 5.28, 'base6-39': 3.76, 'base6-40': 1.46,
+    'base6-41': 1.54, 'base6-42': 1.79, 'base6-43': 2.42, 'base6-44': 1.51, 'base6-45': 4.17, 'base6-46': 6.59, 'base6-47': 4.9, 'base6-48': 1.73,
+    'base6-49': 4.85, 'base6-50': 1.59, 'base6-51': 1.49, 'base6-52': 4, 'base6-53': 28.72, 'base6-54': 2.26, 'base6-55': 1.45, 'base6-56': 3.27,
+    'base6-57': 1.24, 'base6-58': 2.34, 'base6-59': 1.71, 'base6-60': 1.25, 'base6-61': 1.25, 'base6-62': 1.4, 'base6-63': 1.98, 'base6-64': 13.33,
+    'base6-65': 1.48, 'base6-66': 1.61, 'base6-67': 1.04, 'base6-68': 9.78, 'base6-69': 1.08, 'base6-70': 2.11, 'base6-71': 0.82, 'base6-72': 1.15,
+    'base6-73': 0.73, 'base6-74': 4.9, 'base6-75': 0.59, 'base6-76': 1.38, 'base6-77': 0.56, 'base6-78': 0.67, 'base6-79': 0.69, 'base6-80': 0.66,
+    'base6-81': 0.54, 'base6-82': 0.55, 'base6-83': 0.96, 'base6-84': 0.57, 'base6-85': 1.47, 'base6-86': 2.96, 'base6-87': 0.74, 'base6-88': 7.06,
+    'base6-89': 0.53, 'base6-90': 0.63, 'base6-91': 0.75, 'base6-92': 0.69, 'base6-93': 1.01, 'base6-94': 0.63, 'base6-95': 2, 'base6-96': 0.76,
+    'base6-97': 0.82, 'base6-98': 0.86, 'base6-99': 0.73, 'base6-100': 1.5, 'base6-101': 0.94, 'base6-102': 4.85, 'base6-103': 4.18, 'base6-104': 6.36,
+    'base6-105': 0.9, 'base6-106': 1.49, 'base6-107': 0.51, 'base6-108': 0.4, 'base6-109': 0.75, 'base6-110': 0.33,
+    // ── Base Set 2 (base4) · año 2000, sin 1.ª edición. TCGplayer; Mewtwo #10 con PriceCharting (TCGplayer salía 5× más alto)
+    'base4-1': 53.94, 'base4-2': 170.64, 'base4-3': 15, 'base4-4': 417.78, 'base4-5': 36.06, 'base4-6': 27.34, 'base4-7': 33.64, 'base4-8': 25.68,
+    'base4-9': 15.36, 'base4-10': 24.13, 'base4-11': 40.47, 'base4-12': 24.99, 'base4-13': 34.41, 'base4-14': 39.08, 'base4-15': 21.67, 'base4-16': 64.05,
+    'base4-17': 32.75, 'base4-18': 116.4, 'base4-19': 23.38, 'base4-20': 40.83, 'base4-21': 2, 'base4-22': 7.64, 'base4-23': 4.42, 'base4-24': 3.58,
+    'base4-25': 4.02, 'base4-26': 4.52, 'base4-27': 6.83, 'base4-28': 5.03, 'base4-29': 4.47, 'base4-30': 20.37, 'base4-31': 4.7, 'base4-32': 4.91,
+    'base4-33': 1.87, 'base4-34': 2.1, 'base4-35': 1.31, 'base4-36': 1.43, 'base4-37': 1.5, 'base4-38': 0.95, 'base4-39': 1.01, 'base4-40': 0.59,
+    'base4-41': 1.52, 'base4-42': 1.59, 'base4-43': 0.99, 'base4-44': 2.5, 'base4-45': 0.8, 'base4-46': 1.15, 'base4-47': 0.9, 'base4-48': 2.17,
+    'base4-49': 0.88, 'base4-50': 1.01, 'base4-51': 1.07, 'base4-52': 2.54, 'base4-53': 0.97, 'base4-54': 1.74, 'base4-55': 1.21, 'base4-56': 1.55,
+    'base4-57': 0.94, 'base4-58': 1.26, 'base4-59': 1.67, 'base4-60': 1.05, 'base4-61': 0.84, 'base4-62': 3.52, 'base4-63': 1.82, 'base4-64': 0.96,
+    'base4-65': 0.79, 'base4-66': 0.56, 'base4-67': 2.1, 'base4-68': 0.72, 'base4-69': 1.05, 'base4-70': 1.07, 'base4-71': 0.73, 'base4-72': 0.82,
+    'base4-73': 0.74, 'base4-74': 1.01, 'base4-75': 0.77, 'base4-76': 0.5, 'base4-77': 0.83, 'base4-78': 0.61, 'base4-79': 0.54, 'base4-80': 1,
+    'base4-81': 0.87, 'base4-82': 0.62, 'base4-83': 0.77, 'base4-84': 0.93, 'base4-85': 0.65, 'base4-86': 1.05, 'base4-87': 3.17, 'base4-88': 0.51,
+    'base4-89': 0.63, 'base4-90': 0.8, 'base4-91': 0.48, 'base4-92': 0.62, 'base4-93': 1.8, 'base4-94': 0.68, 'base4-95': 0.56, 'base4-96': 0.61,
+    'base4-97': 0.65, 'base4-98': 0.61, 'base4-99': 0.91, 'base4-100': 0.48, 'base4-101': 2.72, 'base4-102': 3.35, 'base4-103': 7.06, 'base4-104': 3.09,
+    'base4-105': 4.68, 'base4-106': 3.48, 'base4-107': 5.13, 'base4-108': 3.13, 'base4-109': 0.49, 'base4-110': 0.4, 'base4-111': 0.44, 'base4-112': 0.7,
+    'base4-113': 0.52, 'base4-114': 1.13, 'base4-115': 0.59, 'base4-116': 1.41, 'base4-117': 0.37, 'base4-118': 0.4, 'base4-119': 0.45, 'base4-120': 0.4,
+    'base4-121': 0.43, 'base4-122': 0.21, 'base4-123': 0.37, 'base4-124': 2.2, 'base4-125': 0.51, 'base4-126': 0.65, 'base4-127': 0.45, 'base4-128': 0.34,
+    'base4-129': 0.34, 'base4-130': 0.42,
 };
