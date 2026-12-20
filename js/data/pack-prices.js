@@ -15,7 +15,7 @@ const PACK_MIN = 1;
 export const PACK_EV = {
     // Mega Evolution
     "me6": 3.53,            // Delta Reign (2026) · 10 cartas
-    "me55": 14.59,           // 30th Celebration (2026) · 10 cartas
+    "me55": 24.61,           // 30th Celebration (2026) · 10 cartas · 1.94.7: PriceCharting (antes 14.59)
     "me5": 3.15,            // Pitch Black (2026) · 10 cartas
     "me4": 2.69,            // Chaos Rising (2026) · 10 cartas
     "me3": 2.78,             // Perfect Order (2026) · 10 cartas
