@@ -17,6 +17,7 @@
 //
 // 1.94.1 · Jungle (base2): precio sin gradear de PriceCharting (ventas en eBay), la misma fuente que
 // sus notas VG (js/data/precios-vg.js), como Base Set.
+// 1.94.2 · Fossil (base3): igual, PriceCharting sin gradear.
 //
 // Para corregir una carta: cambia su número y guarda. Formato:  'colección-número': precio,
 
@@ -45,14 +46,14 @@ export const PRECIOS_FIJOS = {
     'base2-49': 2.41, 'base2-50': 7, 'base2-51': 14.23, 'base2-52': 2.71, 'base2-53': 2.49, 'base2-54': 5.96, 'base2-55': 2.99, 'base2-56': 4.79,
     'base2-57': 2.2, 'base2-58': 2.95, 'base2-59': 2.85, 'base2-60': 19.33, 'base2-61': 2.78, 'base2-62': 2, 'base2-63': 2.05, 'base2-64': 2,
     // ── Fossil (base3)
-    'base3-1': 94.89, 'base3-2': 200.81, 'base3-3': 135.44, 'base3-4': 514.87, 'base3-5': 725, 'base3-6': 175.73, 'base3-7': 99.74, 'base3-8': 105.35,
-    'base3-9': 119.43, 'base3-10': 221.35, 'base3-11': 67.15, 'base3-12': 196.62, 'base3-13': 62.43, 'base3-14': 213.7, 'base3-15': 198.67, 'base3-16': 26.05,
-    'base3-17': 36.67, 'base3-18': 22.93, 'base3-19': 103, 'base3-20': 112.58, 'base3-21': 26.5, 'base3-22': 14.62, 'base3-23': 17.26, 'base3-24': 23.59,
-    'base3-25': 31.2, 'base3-26': 14.03, 'base3-27': 32.48, 'base3-28': 15.6, 'base3-29': 25.78, 'base3-30': 30, 'base3-31': 4.74, 'base3-32': 4.12,
-    'base3-33': 7.15, 'base3-34': 6.78, 'base3-35': 6.45, 'base3-36': 6.78, 'base3-37': 4.49, 'base3-38': 3.16, 'base3-39': 5.93, 'base3-40': 5.52,
-    'base3-41': 6.39, 'base3-42': 4.95, 'base3-43': 9.59, 'base3-44': 5.39, 'base3-45': 4.04, 'base3-46': 1.66, 'base3-47': 3.49, 'base3-48': 2.82,
-    'base3-49': 2.34, 'base3-50': 17.62, 'base3-51': 2, 'base3-52': 2.89, 'base3-53': 14.41, 'base3-54': 1.93, 'base3-55': 6.38, 'base3-56': 1.48,
-    'base3-57': 1.96, 'base3-58': 8.7, 'base3-59': 1.04, 'base3-60': 7.68, 'base3-61': 3.86, 'base3-62': 1.19,
+    'base3-1': 72, 'base3-2': 113.65, 'base3-3': 77.99, 'base3-4': 280, 'base3-5': 347.5, 'base3-6': 93.37, 'base3-7': 65, 'base3-8': 56.99,
+    'base3-9': 87.55, 'base3-10': 109.25, 'base3-11': 46.88, 'base3-12': 135, 'base3-13': 40.38, 'base3-14': 105.26, 'base3-15': 80, 'base3-16': 19.88,
+    'base3-17': 24.36, 'base3-18': 23.02, 'base3-19': 65, 'base3-20': 69, 'base3-21': 16.71, 'base3-22': 12.49, 'base3-23': 15.73, 'base3-24': 17,
+    'base3-25': 18.68, 'base3-26': 13.76, 'base3-27': 22.04, 'base3-28': 13.99, 'base3-29': 20, 'base3-30': 24.68, 'base3-31': 3.99, 'base3-32': 3.72,
+    'base3-33': 6.54, 'base3-34': 4.79, 'base3-35': 4.99, 'base3-36': 6, 'base3-37': 4, 'base3-38': 3.75, 'base3-39': 5.73, 'base3-40': 4.93,
+    'base3-41': 3.77, 'base3-42': 4.15, 'base3-43': 7.83, 'base3-44': 4.31, 'base3-45': 3.67, 'base3-46': 1.97, 'base3-47': 2, 'base3-48': 2.79,
+    'base3-49': 2.04, 'base3-50': 13.5, 'base3-51': 2.21, 'base3-52': 2.49, 'base3-53': 12.1, 'base3-54': 2.17, 'base3-55': 3.75, 'base3-56': 3.36,
+    'base3-57': 2.43, 'base3-58': 5.99, 'base3-59': 1.08, 'base3-60': 5.18, 'base3-61': 2.52, 'base3-62': 1.54,
     // ── Team Rocket (base5)
     'base5-1': 178.88, 'base5-2': 66.77, 'base5-3': 518, 'base5-4': 385.44, 'base5-5': 531.53, 'base5-6': 94.33, 'base5-7': 81.87, 'base5-8': 222.18,
     'base5-9': 96.58, 'base5-10': 146.83, 'base5-11': 98, 'base5-12': 103.62, 'base5-13': 71.1, 'base5-14': 45.18, 'base5-15': 68.24, 'base5-16': 44.16,
