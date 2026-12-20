@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.93.12",
+    "date": "2026-12-20",
+    "notes": [
+      "Arreglo del álbum: si mientras se cargaba una colección cambiabas el orden (por precio, por nombre…), el álbum dejaba de cargarla y volvía a enseñar la que tenías antes. Ahora sigue en «Abriendo la carpeta…» hasta que termina, y la nueva colección sale ya con el orden que hayas elegido. Si eliges otra colección mientras tanto, manda siempre la última que pediste"
+    ]
+  },
+  {
     "version": "1.93.11",
     "date": "2026-12-20",
     "notes": [

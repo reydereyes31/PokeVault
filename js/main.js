@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.11';
+var APP_VERSION = '1.93.12';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -898,6 +898,12 @@ function renderAlbum() {
     syncAlbumTabs();
     if (activeAlbum === 'shelf') { renderShelf(); return; }
     if (activeAlbum === 'fakes') { renderFakes(); return; }
+    // 1.93.12 · Si hay una colección cargándose, no se pinta la anterior (p. ej. al cambiar el orden mientras carga)
+    if (_albumLoading && activeAlbum === 'normal' && !inSpecialView()) {
+        document.getElementById('binder-wrap')?.remove();
+        albumGrid.innerHTML = '<div class="shelf-loading-box"><div class="loader"></div><span>Abriendo la carpeta…</span></div>';
+        return;
+    }
 
     const psaFilters    = document.getElementById('psa-filters');
     const normalFilters = document.getElementById('normal-filters');
@@ -5666,6 +5672,7 @@ function drawShelfGrid(list, holder) {
     holder.appendChild(grid);
 }
 
+var _albumLoading = null;   // colección que se está abriendo en la carpeta (la última pedida manda)
 async function openAlbumSet(setId) {
     albumTop = false;
     albumGlobal = null;
@@ -5673,21 +5680,27 @@ async function openAlbumSet(setId) {
     binderSpread = 0;
     // La colección del Expositor ya está cargada: no hace falta pedirla
     if (setId === setSelector.value && currentSetData) {
+        _albumLoading = null;
         albumSetId = null; albumSetCards = null;
         renderAlbum();
         return;
     }
+    _albumLoading = setId;
     syncAlbumTabs();
     document.getElementById('binder-wrap')?.remove();
     albumGrid.innerHTML = '<div class="shelf-loading-box"><div class="loader"></div><span>Abriendo la carpeta…</span></div>';
     try {
         const res = await fetchSetData(setId);
+        if (_albumLoading !== setId) return;   // mientras tanto se pidió otra colección
+        _albumLoading = null;
         const cards = Array.isArray(res) ? res : (res?.data || []);
         if (!cards.length) throw new Error('La API no devuelve cartas de esta colección');
         albumSetId = setId;
         albumSetCards = cards;
         renderAlbum();
     } catch (err) {
+        if (_albumLoading && _albumLoading !== setId) return;
+        _albumLoading = null;
         console.error(err);
         activeAlbum = 'shelf';
         renderAlbum();
