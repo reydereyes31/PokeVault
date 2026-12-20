@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.94.4",
+    "date": "2026-12-20",
+    "notes": [
+      "Gym Heroes 1.ª edición entra en el nuevo sistema de gradeo VG: las 132 cartas tienen su ficha completa real de PriceCharting en todas las notas. El VG 10 del Sabrina's Gengar vale 62.227 (1 de cada 577) y su Black Label 404.480 (1 de cada 3.753)",
+      "Gym Heroes: el precio sin gradear pasa a ser el de PriceCharting. Algunas holos suben (Sabrina's Gengar de 549,50 a 1.226,02) y otras bajan (Erika's Dragonair de 388,58 a 225)",
+      "El sobre de Gym Heroes baja de 184 a 179 y la caja de 5.630,40 a 5.477,40"
+    ]
+  },
+  {
     "version": "1.94.3",
     "date": "2026-12-20",
     "notes": [

@@ -177,7 +177,7 @@ export const PACK_EV = {
     "neo1": 137.68,          // Neo Genesis (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     // Gym
     "gym2": 204.65,          // Gym Challenge (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
-    "gym1": 137.85,          // Gym Heroes (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "gym1": 133.92, // Gym Heroes (2000) · 11 cartas · 1.ª edición · PriceCharting sin gradear (1.94.4)
     // Base
     "base5": 111.76, // Team Rocket (2000) · 11 cartas · 1.ª edición · PriceCharting sin gradear (1.94.3)
     "base4": 29.15,         // Base Set 2 (2000) · 11 cartas · precios fijos 1.93.15
