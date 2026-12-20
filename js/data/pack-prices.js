@@ -179,11 +179,11 @@ export const PACK_EV = {
     "gym2": 204.65,          // Gym Challenge (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     "gym1": 137.85,          // Gym Heroes (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     // Base
-    "base5": 125.88,         // Team Rocket (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "base5": 111.76, // Team Rocket (2000) · 11 cartas · 1.ª edición · PriceCharting sin gradear (1.94.3)
     "base4": 29.15,         // Base Set 2 (2000) · 11 cartas · precios fijos 1.93.15
-    "base3": 89.33, // 1.ª edición · PriceCharting sin gradear (1.94.2)
-    "base2": 85.15, // 1.ª edición · PriceCharting sin gradear (1.94.1)
-    "base1": 649.17,         // Base (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "base3": 90.23, // 1.ª edición · PriceCharting sin gradear (1.94.2)
+    "base2": 85.68, // 1.ª edición · PriceCharting sin gradear (1.94.1)
+    "base1": 671.63, // Base (1999) · 11 cartas · 1.ª edición · PriceCharting sin gradear (1.94.3)
 };
 
 // ═══════════════════════════════════════════════════════════════════

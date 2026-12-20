@@ -1,9 +1,15 @@
 {
-  "version": "1.94.2",
+  "version": "1.94.3",
   "date": "2026-12-20",
   "notes": [
-    "Fossil 1.ª edición entra en el nuevo sistema de gradeo VG: cada carta tiene su precio real en cada nota (PriceCharting) y sus propias probabilidades. El VG 10 del Gengar sale 1 de cada 1.071 y vale 53.327; su Black Label, 1 de cada 6.963",
-    "Fossil: el precio de las cartas sin gradear pasa a ser el de PriceCharting (ventas reales en eBay), la misma fuente que sus notas VG. Las holos bajan (por ejemplo, Gengar de 725 a 347,50 y Dragonite de 515 a 280)",
-    "Por eso el sobre de Fossil baja de 173 a 119 y la caja de 5.294 a 3.641"
+    "Team Rocket 1.ª edición entra en el nuevo sistema de gradeo VG: cada carta tiene su precio real en cada nota (PriceCharting) y sus propias probabilidades. El VG 10 del Dark Charizard sale 1 de cada 310 y vale 20.200; su Black Label, 1 de cada 2.926 y vale 190.500",
+    "Team Rocket: el precio de las cartas sin gradear pasa a ser el de PriceCharting (ventas reales en eBay), la misma fuente que sus notas VG. Las holos bajan (por ejemplo, Dark Blastoise de 518 a 311,21 y Dark Dragonite de 531,53 a 371,17)",
+    "En Team Rocket ninguna nota baja vale más que la nota de encima: un VG 1 ya no puede valer más que un VG 2",
+    "Por eso el sobre de Team Rocket baja de 168 a 149 y la caja de 5.141 a 4.559",
+    "Base Set: las 102 cartas tienen ahora su ficha completa real de PriceCharting en todas las notas, también las comunes (antes solo las holos y las caras). El VG 10 del Charizard pasa a valer 563.977 (1 de cada 382) y su Black Label 3.665.850 (1 de cada 2.483)",
+    "Base Set: el precio sin gradear se actualiza con PriceCharting (por ejemplo, Charizard de 5.950 a 7.125,25) y ningún VG 1 vale ya más que su VG 2",
+    "Por eso el sobre de Base Set sube de 865 a 895 y la caja de 26.469 a 27.387",
+    "Jungle, Fossil y Team Rocket: igual que Base Set, todas sus cartas tienen ahora la ficha completa real de PriceCharting en todas las notas, también las comunes, y ningún VG 1 vale más que su VG 2",
+    "El sobre de Fossil pasa de 119 a 120 y la caja de 3.641 a 3.672. Jungle se queda igual (sobre 114, caja 3.488)"
   ]
 }
