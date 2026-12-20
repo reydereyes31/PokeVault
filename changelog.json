@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.93.16",
+    "date": "2026-12-20",
+    "notes": [
+      "Modo mantenimiento: mientras preparamos los precios reales y el nuevo sistema de gradeo, el juego muestra una pantalla de «En mantenimiento» y no se puede jugar. Tu partida no se toca: al volver seguirá todo como lo dejaste"
+    ]
+  },
+  {
     "version": "1.93.15",
     "date": "2026-12-20",
     "notes": [

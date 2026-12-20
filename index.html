@@ -41,7 +41,7 @@
                 <img class="brand-icon" src="icons/icon-192.png" alt="" width="34" height="34">
                 <span class="brand-name">PokeVault</span>
                 <span class="brand-sub">Tienda de cartas</span>
-                <span id="app-version" class="app-version" data-version="1.93.15" title="Versión de PokeVault">v1.93.15</span>
+                <span id="app-version" class="app-version" data-version="1.93.16" title="Versión de PokeVault">v1.93.16</span>
             </div>
             <nav class="hdr-nav" aria-label="Secciones">
                 <button type="button" id="nav-store" class="nav-link is-active">Tienda</button>
@@ -156,6 +156,45 @@
         </div>
     </div>
 
-    <script type="module" src="js/main.js"></script>
+    <!-- 1.93.16 · Modo mantenimiento: el juego solo arranca con el acceso de desarrollo.
+         Entrar: añadir ?dev=CLAVE a la dirección (se recuerda en este navegador).
+         Salir del acceso: ?dev=off. Para quitar el mantenimiento: PV_MANTENIMIENTO = false. -->
+    <script>
+        (function () {
+            var PV_MANTENIMIENTO = true;
+            var CLAVE = 'rayo';
+            var dev = false;
+            try {
+                var q = new URLSearchParams(location.search).get('dev');
+                if (q === CLAVE) localStorage.setItem('pv_dev', '1');
+                if (q === 'off') localStorage.removeItem('pv_dev');
+                if (q !== null) history.replaceState(null, '', location.pathname + location.hash);
+                dev = localStorage.getItem('pv_dev') === '1';
+            } catch (e) {}
+            if (!PV_MANTENIMIENTO || dev) {
+                var s = document.createElement('script');
+                s.type = 'module';
+                s.src = 'js/main.js';
+                document.body.appendChild(s);
+                if (PV_MANTENIMIENTO) {
+                    var b = document.createElement('div');
+                    b.textContent = 'Mantenimiento · acceso dev';
+                    b.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:100001;padding:3px 8px;border-radius:6px;background:#8B1E1E;color:#fff;font:600 11px monospace;opacity:.85;pointer-events:none';
+                    document.body.appendChild(b);
+                }
+                return;
+            }
+            document.title = 'PokeVault · En mantenimiento';
+            var sp = document.getElementById('pv-splash');
+            if (sp) sp.remove();
+            var m = document.createElement('div');
+            m.id = 'pv-maint';
+            m.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 38%,#3E2C1E 0%,#1A120C 70%);color:#F3E4C2';
+            m.innerHTML = '<img src="icons/icon-192.png" alt="" width="132" height="132" style="width:132px;height:132px;border-radius:28px;box-shadow:0 10px 34px rgba(0,0,0,.55)">'
+                + '<div style="font:800 34px/1 \'Playfair Display\',Georgia,serif;letter-spacing:6px;color:#F7D36B;text-shadow:0 2px 0 #5A3F1C">POKEVAULT</div>'
+                + '<div style="font:600 18px/1.5 Georgia,serif;max-width:480px">PokeVault está en mantenimiento.<br>Volvemos pronto.</div>';
+            document.body.appendChild(m);
+        })();
+    </script>
 </body>
 </html>
