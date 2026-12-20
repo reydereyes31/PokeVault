@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.94.6",
+    "date": "2026-12-20",
+    "notes": [
+      "PokeVault vuelve a estar abierto. Base Set, Jungle, Fossil, Team Rocket, Gym Heroes y Gym Challenge ya usan el nuevo sistema de gradeo VG con precios reales en cada nota"
+    ]
+  },
+  {
     "version": "1.94.5",
     "date": "2026-12-20",
     "notes": [
