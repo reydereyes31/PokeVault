@@ -7,7 +7,7 @@ window.onerror = function(msg, url, lineNo, columnNo, error) {
 
 import { setGodPriceFn, packSizeOf, setOfCardId, getPackPrice, generatePack, getPackOdds, boxAvailable, getBoxPrice, generateBoosterBox, getBoxGuarantees, packMeets, cardTier, BOX_PACKS, BOX_DISCOUNT } from './data/pack-prices.js';
 import { FRASES } from './frases.js';
-import { fetchSetData, fetchAllSets, fetchPromoSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
+import { fixedPrice, fetchSetData, fetchAllSets, fetchPromoSets, fetchCardById, fetchTcgdexPrice, getCachedExternalPrice, resolveCardPrice, getBestPrice, ensurePrices, refreshCardPrices } from './api.js';
 import { openBooster } from './booster.js';
 import { initCloud, renderCloudBlock } from './cloud.js';
 import { updateWallet, addCardToInventory as invAddCard, getInventoryData, sellCard as invSellCard, saveInventoryData, gradeCard } from './inventory.js';
@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.13';
+var APP_VERSION = '1.93.14';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -865,8 +865,23 @@ albumSearch.addEventListener('input', () => {
 // Precios de la colección del álbum (también las cartas en negro): se recargan si hace más de 7 días
 var SETPRICE_KEY = 'pokesim_setprices_v1', SETPRICE_TTL = 7 * 24 * 3600 * 1000;
 var setPriceBusy = new Set();
+// 1.93.14 · Las cartas con precio fijo (js/data/precios-fijos.js) se ponen al día al momento,
+// sin internet: se lee el archivo y listo
+function syncFixedPrices() {
+    const data = getInventoryData();
+    let ch = false;
+    Object.entries(data.owned_cards || {}).forEach(([id, it]) => {
+        const fx = fixedPrice(id);
+        if (fx && it && Math.abs((it.lastPrice || 0) - fx) > 0.004) { it.lastPrice = fx; ch = true; }
+    });
+    if (ch) saveInventoryData(data);
+    return ch;
+}
 function albumRefreshPrices() {
     if (activeAlbum !== 'normal' || inSpecialView() || albumScreen.style.display !== 'block') return;
+    try { syncFixedPrices(); } catch (_) {}
+    // Colección con precios fijos: no hay que buscar nada en internet
+    { const cs = getAlbumCards(); if (cs && cs.length && cs.every(c => fixedPrice(c.id))) { syncFixedPrices(); return; } }
     const setId = albumSetId || setSelector.value;
     const cards = getAlbumCards();
     if (!setId || !cards || !cards.length || setPriceBusy.has(setId)) return;
@@ -2753,6 +2768,8 @@ async function updatePriceLive(cardId, modalPriceTag, sellBtn, backupPrice, card
             inv.owned_cards[cardId].lastPrice = newPrice;
             saveInventoryData(inv);
         }
+        // El álbum de detrás se pone al día (antes seguía con el precio viejo hasta recargar la página)
+        try { if (albumScreen.style.display === 'block') renderAlbum(); } catch (_) {}
 
         console.log(`Precio actualizado para ${cardId}: $${newPrice.toFixed(2)} (${info.source})`);
         showToast(info.estimated ? `Sin precio de mercado: se queda en $${newPrice.toFixed(2)} (estimado)` : `Precio actualizado: $${newPrice.toFixed(2)}`, info.estimated ? 'info' : 'success', 3000);
@@ -4302,6 +4319,7 @@ function pvSplashOff() {
     setTimeout(() => s.remove(), 500);
 }
 async function startApp() {
+    try { syncFixedPrices(); } catch (_) {}
     renderIdle('choose');
     showStoreOld();
     await loadSetsIntoSelector();
@@ -5270,6 +5288,7 @@ document.getElementById('alb-sort')?.addEventListener('change', e => {
 });
 // Precio de una carta en el álbum: el tuyo si la tienes; si no, el de mercado
 function albumPriceOf(card, item) {
+    { const fx = card?.id ? fixedPrice(card.id) : null; if (fx) return fx; }
     if (item && item.quantity > 0 && item.lastPrice) return item.lastPrice;
     try { return getBestPrice(card) || 0; } catch (_) { return 0; }
 }
@@ -7802,6 +7821,7 @@ function makeSubs(g, opts = {}) {
 }
 
 function cardPriceOf(card) {
+    { const fx = card?.id ? fixedPrice(card.id) : null; if (fx) return fx; }
     const it = getInventoryData().owned_cards[card.id];
     return it?.lastPrice || getBestPrice(card) || 0;
 }

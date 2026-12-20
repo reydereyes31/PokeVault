@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.93.14",
+    "date": "2026-12-20",
+    "notes": [
+      "Precios fijos al momento: las cartas con precio fijo (las de las colecciones de Wizards en 1.ª edición) ya salen con su precio en el álbum, la tienda y todas partes sin tener que recargarlas una a una. El juego lee el archivo de precios al arrancar y al abrir la colección; no busca nada en internet, así que es instantáneo",
+      "Arreglo: al recargar el precio de una carta en su ficha y cerrarla, el álbum seguía enseñando el precio viejo hasta recargar la página. Ahora se actualiza en el momento"
+    ]
+  },
+  {
     "version": "1.93.13",
     "date": "2026-12-20",
     "notes": [
