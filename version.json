@@ -1,7 +1,7 @@
 {
-  "version": "1.93.10",
+  "version": "1.93.11",
   "date": "2026-12-20",
   "notes": [
-    "Pantalla de carga: al abrir la página ya no se ve la tienda antigua mientras carga. Sale una pantalla con el logo de PokeVault y «Abriendo la tienda…», y se quita sola (con un fundido) en cuanto la tienda está lista. Si algo falla, nunca se queda puesta más de 12 segundos"
+    "Gradeo: el VG 10 vuelve a salir el 10 % de las veces (antes el 5 %), tanto al gradear como al regradear. El resto queda así: VG 9 el 15 %, VG 8 el 30 % y 7 o menos el 45 %. Con la tarifa del 50 %, gradear vuelve a salir claramente a cuenta de media. El Black Label sigue siendo 1 de cada 100.000"
   ]
 }

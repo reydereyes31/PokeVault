@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.93.11",
+    "date": "2026-12-20",
+    "notes": [
+      "Gradeo: el VG 10 vuelve a salir el 10 % de las veces (antes el 5 %), tanto al gradear como al regradear. El resto queda así: VG 9 el 15 %, VG 8 el 30 % y 7 o menos el 45 %. Con la tarifa del 50 %, gradear vuelve a salir claramente a cuenta de media. El Black Label sigue siendo 1 de cada 100.000"
+    ]
+  },
+  {
     "version": "1.93.10",
     "date": "2026-12-20",
     "notes": [

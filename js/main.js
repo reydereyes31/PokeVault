@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.10';
+var APP_VERSION = '1.93.11';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;
@@ -4634,8 +4634,8 @@ window._legacyRegradePSA = async function(index) {
         const rand = Math.random() * 100;
         let newGrade;
         if (rand > 90) newGrade = 10;
-        else if (rand > 70) newGrade = 9;
-        else if (rand > 40) newGrade = 8;
+        else if (rand > 75) newGrade = 9;
+        else if (rand > 45) newGrade = 8;
         else newGrade = Math.floor(Math.random() * 7) + 1;
 
         // 3. Solo actualizamos si la nota es igual o mejor (VG nunca baja la nota en re-grade por cortesía aquí)
@@ -7677,13 +7677,13 @@ function psaMult(g) {
 }
 // VG 10 «Black Label»: las cuatro subnotas son 10. Etiqueta negra y vale ×20 en vez de ×10.
 var BLACK_MULT = 50;
-// Súper exclusivo: 1 de cada 100.000 cartas gradeadas. Como un 5 % salen VG 10,
-// dentro de los VG 10 es 1 de cada 5.000.
-var BLACK_CHANCE = 1 / 5000;
+// Súper exclusivo: 1 de cada 100.000 cartas gradeadas. Como un 10 % salen VG 10 (desde la 1.93.11),
+// dentro de los VG 10 es 1 de cada 10.000.
+var BLACK_CHANCE = 1 / 10000;   // 1.93.11 · VG 10 el 10 % → Black Label sigue siendo 1 de cada 100.000
 var BLACK_FROM_REGRADE10 = 1 / 50000;   // regradear un VG 10 normal para buscar el Black Label
 // Regradeo normal (9 o menos), desde la 1.93.7 con las mismas notas que gradear: sube a 10 un 5 %
 // de las veces y, dentro de eso, 1 de cada 5.000 es Black Label → en total 1 de cada 100.000.
-var BLACK_FROM_REGRADE_LOW = 1 / 5000;
+var BLACK_FROM_REGRADE_LOW = 1 / 10000;
 var canRegradeSlab = s => !!s && (s.attempts || 1) < 3 && !(s.grade >= 10 && s.black);
 // Un intento de regradeo sobre el slab (cobro e intento van aparte). Solo cambia si mejora.
 function applyRegrade(s) {
@@ -7697,7 +7697,7 @@ function applyRegrade(s) {
         } else if (!s.subs) s.subs = makeSubs(10, { noBlack: true });
     } else {
         const rand = Math.random() * 100;
-        const rolled = rand > 95 ? 10 : rand > 80 ? 9 : rand > 50 ? 8 : Math.floor(Math.random() * 7) + 1;
+        const rolled = rand > 90 ? 10 : rand > 75 ? 9 : rand > 45 ? 8 : Math.floor(Math.random() * 7) + 1;
         if (rolled > oldGrade) {
             s.grade = rolled; s.subs = makeSubs(rolled, { blackChance: BLACK_FROM_REGRADE_LOW }); s.black = isBlackSubs(rolled, s.subs);
             improved = true;
@@ -7710,8 +7710,8 @@ function gradeOddsBox(kind) {
     const rows = kind === 'regrade10'
         ? [['VG 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 50.000', 'is-black'], ['Se queda en VG 10', 'no baja nunca', 'el resto', '']]
         : kind === 'regrade'
-        ? [['VG 10 · Black Label', '×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['VG 10', '×10', '5 %', 'is-g10'], ['VG 9', '×3', '15 %', ''], ['VG 8', '×1.5', '30 %', ''], ['VG 7 a 1', 'cada una ≈ 7,1 %', '50 %', '']]
-        : [['VG 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['VG 10', '×10', '5 % · 1 de cada 20', 'is-g10'], ['VG 9', '×3', '15 %', ''], ['VG 8', '×1.5', '30 %', ''], ['VG 7 a 1', 'cada una ≈ 7 %', '50 %', '']];
+        ? [['VG 10 · Black Label', '×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['VG 10', '×10', '10 %', 'is-g10'], ['VG 9', '×3', '15 %', ''], ['VG 8', '×1.5', '30 %', ''], ['VG 7 a 1', 'cada una ≈ 6,4 %', '45 %', '']]
+        : [['VG 10 · Black Label', 'las cuatro subnotas en 10 · ×' + BLACK_MULT, '1 de cada 100.000', 'is-black'], ['VG 10', '×10', '10 % · 1 de cada 10', 'is-g10'], ['VG 9', '×3', '15 %', ''], ['VG 8', '×1.5', '30 %', ''], ['VG 7 a 1', 'cada una ≈ 6,4 %', '45 %', '']];
     const note = kind === 'grade' ? '' : `<p class="ship-odds-note">${kind === 'regrade10' ? 'Si no sale, el slab se queda como está: VG 10.' : 'Solo cambia si sube de nota; si sale igual o peor, se queda como está.'}</p>`;
     const d = document.createElement('details');
     d.className = 'idle-odds ship-odds';
@@ -12370,7 +12370,7 @@ function pawnItems(body) {
     });
 }
 // Lupa: la nota se decide al usarla y se guarda para esa carta (no se puede volver a tirar)
-function lupaRoll() { const rand = Math.random() * 100; return rand > 95 ? 10 : rand > 80 ? 9 : rand > 50 ? 8 : Math.floor(Math.random() * 7) + 1; }
+function lupaRoll() { const rand = Math.random() * 100; return rand > 90 ? 10 : rand > 75 ? 9 : rand > 45 ? 8 : Math.floor(Math.random() * 7) + 1; }
 function lupaFor(cardId) { return (getInventoryData().casino || {}).lupa?.[cardId] || null; }
 function useLupa(cardId) {
     const d = getInventoryData();

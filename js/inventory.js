@@ -117,7 +117,7 @@ export function gradeCard(card, fee = 15, forcedGrade = null) { // tarifa según
     // 3. Generar la nota
     const rand = Math.random() * 100;
     // Si se usó la lupa de la Casa de empeños, la nota ya está decidida
-    const resultGrade = forcedGrade >= 1 && forcedGrade <= 10 ? forcedGrade : rand > 95 ? 10 : rand > 80 ? 9 : rand > 50 ? 8 : Math.floor(Math.random() * 7) + 1;
+    const resultGrade = forcedGrade >= 1 && forcedGrade <= 10 ? forcedGrade : rand > 90 ? 10 : rand > 75 ? 9 : rand > 45 ? 8 : Math.floor(Math.random() * 7) + 1   // 1.93.11 · VG 10 el 10 %;
     
     // 4. Guardar en 'psa_cards' con los detalles para que sea GLOBAL
     if (!data.psa_cards) data.psa_cards = [];
