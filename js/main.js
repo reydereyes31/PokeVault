@@ -56,7 +56,7 @@ function sellCard(cardId, price, qty = 1) {
 
 // ── Versión de la app ── súbela en cada cambio publicado, en los 3 sitios a la vez:
 //    aquí, en index.html (#app-version, data-version y texto) y en sw.js (CACHE).
-var APP_VERSION = '1.93.12';
+var APP_VERSION = '1.93.13';
 (function showAppVersion() {
     const el = document.getElementById('app-version');
     if (!el) return;

@@ -1,7 +1,10 @@
 {
-  "version": "1.93.12",
+  "version": "1.93.13",
   "date": "2026-12-20",
   "notes": [
-    "Arreglo del álbum: si mientras se cargaba una colección cambiabas el orden (por precio, por nombre…), el álbum dejaba de cargarla y volvía a enseñar la que tenías antes. Ahora sigue en «Abriendo la carpeta…» hasta que termina, y la nueva colección sale ya con el orden que hayas elegido. Si eliges otra colección mientras tanto, manda siempre la última que pediste"
+    "Precios de 1.ª edición: las 10 colecciones de Wizards (Base Set, Jungle, Fossil, Team Rocket, Gym Heroes, Gym Challenge y las cuatro Neo) son de 1.ª edición en el juego (sus fotos llevan el sello), y ahora sus cartas valen lo que vale de verdad la 1.ª edición. Por ejemplo, Charizard de Base Set 5.950, Blastoise 1.025, Lugia de Neo Genesis 1.300 y Shining Charizard de Neo Destiny 7.583",
+    "Estos precios son fijos: están revisados a mano y guardados en el juego (js/data/precios-fijos.js), no cambian de un día para otro y el botón de recargar precio devuelve ese mismo número. Fuentes: Base Set, PriceCharting (ventas reales en eBay); el resto, TCGplayer (precio de 1.ª edición en ventas reales)",
+    "Los sobres y cajas de esas colecciones se han recalculado con la regla de siempre (4.000 sobres simulados; el sobre vale lo que trae de media ÷ 0,75). Sobres: Base Set 865, Neo Destiny 555, Neo Revelation 345, Gym Challenge 275, Neo Discovery 245, Gym Heroes y Neo Genesis 184, Fossil 173, Team Rocket 168 y Jungle 167. Cajas: Base Set 26.469, Neo Destiny 16.983, Neo Revelation 10.557…",
+    "El resto de colecciones no cambia: siguen cogiendo el precio de internet hasta que las revisemos"
   ]
 }

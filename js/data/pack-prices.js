@@ -6,7 +6,9 @@
 // PACK_EV = valor medio de un sobre ($), simulando 4.000 sobres por colección con el
 // propio generatePack del juego y los precios de mercado (TCGplayer / Cardmarket con
 // control de sentido común). Re-simulado entero el 11/12/2026 esperando a que carguen
-// todos los precios de mercado y con las subcolecciones ya juntas. Precio del sobre = PACK_EV ÷ 0,75:
+// todos los precios de mercado y con las subcolecciones ya juntas. Las 10 colecciones de Wizards en
+// 1.ª edición se re-simularon el 20/12/2026 con sus precios fijos (js/data/precios-fijos.js).
+// Precio del sobre = PACK_EV ÷ 0,75:
 // de media el jugador recupera el 75 % de lo que paga.
 export const PACK_RTP = 0.75;
 const PACK_MIN = 1;
@@ -169,19 +171,19 @@ export const PACK_EV = {
     // Other
     "base6": 127.22,         // Legendary Collection (2002) · 11 cartas
     // Neo
-    "neo4": 102.91,         // Neo Destiny (2002) · 11 cartas
-    "neo3": 93.55,          // Neo Revelation (2001) · 11 cartas
-    "neo2": 42.82,          // Neo Discovery (2001) · 11 cartas
-    "neo1": 25.8,          // Neo Genesis (2000) · 11 cartas
+    "neo4": 414.81,         // Neo Destiny (2002) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "neo3": 258.19,          // Neo Revelation (2001) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "neo2": 185.14,          // Neo Discovery (2001) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "neo1": 137.68,          // Neo Genesis (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     // Gym
-    "gym2": 215.01,          // Gym Challenge (2000) · 11 cartas
-    "gym1": 157.09,          // Gym Heroes (2000) · 11 cartas
+    "gym2": 204.65,          // Gym Challenge (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "gym1": 137.85,          // Gym Heroes (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     // Base
-    "base5": 47.36,         // Team Rocket (2000) · 11 cartas
+    "base5": 125.88,         // Team Rocket (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     "base4": 24.96,         // Base Set 2 (2000) · 11 cartas
-    "base3": 39.41,         // Fossil (1999) · 11 cartas
-    "base2": 27.28,         // Jungle (1999) · 11 cartas
-    "base1": 44.45,         // Base (1999) · 11 cartas
+    "base3": 129.83,         // Fossil (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "base2": 125.57,         // Jungle (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "base1": 649.17,         // Base (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
 };
 
 // ═══════════════════════════════════════════════════════════════════

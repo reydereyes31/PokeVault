@@ -1,4 +1,7 @@
 import { curateSets, subsetsOf } from './data/pack-prices.js';
+import { PRECIOS_FIJOS } from './data/precios-fijos.js';
+// 1.94 · Precio fijo revisado a mano (js/data/precios-fijos.js): manda sobre todo lo demás
+export function fixedPrice(cardId) { const v = PRECIOS_FIJOS[cardId]; return v > 0 ? v : null; }
 // js/api.js
 
 const API_KEY = '87c51e43d0ad030821add2c09bc0768628d9747e94c04ce419eea3d2a4741532'; 
@@ -249,6 +252,7 @@ const TCGDEX_SETS_TTL_MS  = 7 * 24 * 60 * 60 * 1000;
 const isPos = (v) => typeof v === 'number' && v > 0;
 
 export function getCachedExternalPrice(cardId) {
+    const fx = fixedPrice(cardId); if (fx) return fx;
     try {
         const raw = localStorage.getItem(PX_PREFIX + cardId);
         if (!raw) return null;
@@ -424,6 +428,7 @@ export function pickTcgdexPrice(pricing) {
 
 // Devuelve el precio (número) o null. Si lo encuentra lo deja en caché 7 días.
 export async function fetchTcgdexPrice(card, { force = false } = {}) {
+    { const fx = card?.id ? fixedPrice(card.id) : null; if (fx) return fx; }
     if (!card?.id || !card.set) return null;
     if (!force && recentlyMissed(card.id)) return null;
     try {
@@ -492,6 +497,7 @@ const isPlainRare = c => /^(rare|rare holo|double rare|rare holo (ex|gx|v)|commo
 const isSecretNumber = c => { const n = parseInt(c?.number, 10), pt = c?.set?.printedTotal || 0; return pt > 0 && n > pt; };
 
 export function resolveCardPrice(card) {
+    { const fx = card?.id ? fixedPrice(card.id) : null; if (fx) return { price: fx, source: 'fijo', estimated: false }; }
     const ext = card?.id ? getCachedExternalPrice(card.id) : null;
     if (ext) return { price: ext, source: 'tcgdex', estimated: false };
 
