@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.94.1",
+    "date": "2026-12-20",
+    "notes": [
+      "Jungle 1.ª edición entra en el nuevo sistema de gradeo VG: cada carta tiene su precio real en cada nota (PriceCharting) y sus propias probabilidades. El VG 10 del Snorlax sale 1 de cada 1.445 y vale 44.571; su Black Label, 1 de cada 9.394",
+      "Jungle: el precio de las cartas sin gradear pasa a ser el de PriceCharting (ventas reales en eBay), la misma fuente que sus notas VG, como en Base Set. Las holos bajan (por ejemplo, Flareon de 337 a 100 y Snorlax de 369 a 215)",
+      "Por eso el sobre de Jungle baja de 167 a 114 y la caja de 5.110 a 3.488"
+    ]
+  },
+  {
     "version": "1.94.0",
     "date": "2026-12-20",
     "notes": [

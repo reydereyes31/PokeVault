@@ -182,7 +182,7 @@ export const PACK_EV = {
     "base5": 125.88,         // Team Rocket (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
     "base4": 29.15,         // Base Set 2 (2000) · 11 cartas · precios fijos 1.93.15
     "base3": 129.83,         // Fossil (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
-    "base2": 125.57,         // Jungle (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "base2": 85.15, // 1.ª edición · PriceCharting sin gradear (1.94.1)
     "base1": 649.17,         // Base (1999) · 11 cartas · 1.ª edición (precios fijos 1.94)
 };
 

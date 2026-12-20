@@ -1,15 +1,9 @@
 {
-  "version": "1.94.0",
+  "version": "1.94.1",
   "date": "2026-12-20",
   "notes": [
-    "Nuevo sistema de gradeo VG (de momento en Base Set 1.ª edición; el resto de colecciones siguen como antes hasta que les toque): cada carta tiene su precio real en cada nota, sacado de PriceCharting, y sus propias probabilidades: cuanto más vale una nota, más rara es. Por ejemplo, el VG 10 del Charizard sale 1 de cada 525 y vale 814.557",
-    "Nueva nota VG 9.5 (Gem Mint), entre el 9 y el 10, con su balda en la Cámara y su filtro",
-    "El Black Label ya no sale siempre 1 de cada 100.000: depende de cada carta y de lo que vale (el del Blastoise sale 1 de cada 559, el del Charizard 1 de cada 3.412)",
-    "Gradear cuesta ahora el 30 % del precio de la carta sin gradear (antes el 50 %), mínimo 15",
-    "Regradear ya no tiene límite de intentos: el primer regradeo cuesta lo mismo que gradear la carta y cada nuevo regradeo del mismo slab cuesta el doble que el anterior. La nota nunca baja",
-    "En la Cámara, la marca «R2» junto a «VG» indica cuántas veces se ha regradeado ese slab; al pasar el ratón dice cuánto costará el siguiente regradeo",
-    "Al regradear varias a la vez: cada slab paga según sus regradeos, puedes poner un precio máximo («solo las que cuesten menos de…») y, si no te llega el dinero, no se regradea ninguna y te dice cuánto te falta",
-    "El ticket de regradeo paga el precio del primer regradeo; si ese slab ya va más caro, pones tú la diferencia",
-    "La lupa, los encargos de slabs y las llamadas que ofrecen un VG 10 usan también los precios reales de cada nota"
+    "Jungle 1.ª edición entra en el nuevo sistema de gradeo VG: cada carta tiene su precio real en cada nota (PriceCharting) y sus propias probabilidades. El VG 10 del Snorlax sale 1 de cada 1.445 y vale 44.571; su Black Label, 1 de cada 9.394",
+    "Jungle: el precio de las cartas sin gradear pasa a ser el de PriceCharting (ventas reales en eBay), la misma fuente que sus notas VG, como en Base Set. Las holos bajan (por ejemplo, Flareon de 337 a 100 y Snorlax de 369 a 215)",
+    "Por eso el sobre de Jungle baja de 167 a 114 y la caja de 5.110 a 3.488"
   ]
 }

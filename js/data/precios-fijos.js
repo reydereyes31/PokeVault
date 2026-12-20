@@ -15,6 +15,9 @@
 //
 // 1.93.15 · Base Set 2 y Legendary Collection (sin 1.ª edición: precio de su única impresión).
 //
+// 1.94.1 · Jungle (base2): precio sin gradear de PriceCharting (ventas en eBay), la misma fuente que
+// sus notas VG (js/data/precios-vg.js), como Base Set.
+//
 // Para corregir una carta: cambia su número y guarda. Formato:  'colección-número': precio,
 
 export const PRECIOS_FIJOS = {
@@ -33,14 +36,14 @@ export const PRECIOS_FIJOS = {
     'base1-89': 25, 'base1-90': 17.99, 'base1-91': 25.83, 'base1-92': 15.25, 'base1-93': 19.99, 'base1-94': 15.44, 'base1-95': 19.99, 'base1-96': 33.73,
     'base1-97': 6.28, 'base1-98': 7.91, 'base1-99': 18.81, 'base1-100': 9.07, 'base1-101': 9.66, 'base1-102': 12.56,
     // ── Jungle (base2)
-    'base2-1': 119.1, 'base2-2': 69.45, 'base2-3': 337.5, 'base2-4': 272.28, 'base2-5': 85.12, 'base2-6': 162.81, 'base2-7': 121.59, 'base2-8': 169.43,
-    'base2-9': 90.73, 'base2-10': 187.08, 'base2-11': 369.25, 'base2-12': 155.49, 'base2-13': 94.96, 'base2-14': 119.49, 'base2-15': 87.38, 'base2-16': 84.95,
-    'base2-17': 14.76, 'base2-18': 52.68, 'base2-19': 48.62, 'base2-20': 55.07, 'base2-21': 19.97, 'base2-22': 19.38, 'base2-23': 23.77, 'base2-24': 23.2,
-    'base2-25': 17.77, 'base2-26': 30.53, 'base2-27': 78.46, 'base2-28': 41.85, 'base2-29': 13.2, 'base2-30': 16.02, 'base2-31': 16.85, 'base2-32': 20.62,
-    'base2-33': 11.91, 'base2-34': 4.89, 'base2-35': 5.92, 'base2-36': 4.09, 'base2-37': 4.76, 'base2-38': 7.56, 'base2-39': 9.49, 'base2-40': 3.72,
-    'base2-41': 2.9, 'base2-42': 10.23, 'base2-43': 5.54, 'base2-44': 8.77, 'base2-45': 9.85, 'base2-46': 4.84, 'base2-47': 6.25, 'base2-48': 3.58,
-    'base2-49': 2.61, 'base2-50': 10.71, 'base2-51': 15.96, 'base2-52': 2.7, 'base2-53': 2.4, 'base2-54': 7.46, 'base2-55': 1.96, 'base2-56': 5.39,
-    'base2-57': 2.22, 'base2-58': 3.14, 'base2-59': 1.94, 'base2-60': 28.37, 'base2-61': 2.8, 'base2-62': 2.11, 'base2-63': 2.02, 'base2-64': 2.21,
+    'base2-1': 45, 'base2-2': 37, 'base2-3': 99.91, 'base2-4': 121.25, 'base2-5': 60, 'base2-6': 56.52, 'base2-7': 63.28, 'base2-8': 57.46,
+    'base2-9': 48.85, 'base2-10': 96.54, 'base2-11': 214.58, 'base2-12': 116.19, 'base2-13': 39.99, 'base2-14': 59.99, 'base2-15': 55, 'base2-16': 46.67,
+    'base2-17': 14.53, 'base2-18': 19.99, 'base2-19': 36.88, 'base2-20': 47.98, 'base2-21': 10.52, 'base2-22': 17.29, 'base2-23': 22, 'base2-24': 14,
+    'base2-25': 15.04, 'base2-26': 27.6, 'base2-27': 48.99, 'base2-28': 29.5, 'base2-29': 9.21, 'base2-30': 15.63, 'base2-31': 12.99, 'base2-32': 13.1,
+    'base2-33': 8.04, 'base2-34': 2.99, 'base2-35': 4.24, 'base2-36': 3.65, 'base2-37': 3.99, 'base2-38': 5.67, 'base2-39': 6.83, 'base2-40': 3.5,
+    'base2-41': 2.99, 'base2-42': 5.5, 'base2-43': 4.89, 'base2-44': 5.53, 'base2-45': 6.83, 'base2-46': 3.74, 'base2-47': 5.53, 'base2-48': 4.35,
+    'base2-49': 2.41, 'base2-50': 7, 'base2-51': 14.23, 'base2-52': 2.71, 'base2-53': 2.49, 'base2-54': 5.96, 'base2-55': 2.99, 'base2-56': 4.79,
+    'base2-57': 2.2, 'base2-58': 2.95, 'base2-59': 2.85, 'base2-60': 19.33, 'base2-61': 2.78, 'base2-62': 2, 'base2-63': 2.05, 'base2-64': 2,
     // ── Fossil (base3)
     'base3-1': 94.89, 'base3-2': 200.81, 'base3-3': 135.44, 'base3-4': 514.87, 'base3-5': 725, 'base3-6': 175.73, 'base3-7': 99.74, 'base3-8': 105.35,
     'base3-9': 119.43, 'base3-10': 221.35, 'base3-11': 67.15, 'base3-12': 196.62, 'base3-13': 62.43, 'base3-14': 213.7, 'base3-15': 198.67, 'base3-16': 26.05,
