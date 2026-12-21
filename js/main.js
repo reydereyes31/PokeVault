@@ -2122,6 +2122,12 @@ function fixOldTens(d) {
             sl.subs[i] = { ...sl.subs[i], value: 9.5 };
             ch = true;
         }
+        // 1.94.7 · Un VG 9,5 no puede tener tres subnotas en 10 (eso es un VG 10): una de ellas pasa a 9,5
+        if (sl && sl.grade === 9.5 && Array.isArray(sl.subs) && sl.subs.filter(x => Number(x.value) >= 10).length >= 3) {
+            const i = sl.subs.findIndex(x => Number(x.value) >= 10);
+            sl.subs[i] = { ...sl.subs[i], value: 9.5 };
+            ch = true;
+        }
     });
     if (ch) saveInventoryData(d);
 }
@@ -7904,9 +7910,12 @@ function vgWearHtml(src) {
 
 
 // Subnotas coherentes con la nota final (la más baja manda)
+// · Black Label: las cuatro en 10 · VG 10: tres en 10 y una en 9,5
+// · VG 9,5 (1.94.7): al menos dos en 9,5, para que nunca se confunda con un VG 10
 function makeSubs(g, opts = {}) {
     let vals;
     if (g >= 10) vals = (!opts.noBlack && Math.random() < (opts.blackChance ?? BLACK_CHANCE)) ? [10, 10, 10, 10] : [10, 10, 10, 9.5];
+    else if (g === 9.5) vals = [9.5, 9.5, ...Array.from({ length: 2 }, () => (Math.random() < 0.5 ? 9.5 : 10))];
     else {
         const opts = [g, g + 0.5, g + 1].map(v => Math.min(10, v));
         vals = [g, ...Array.from({ length: 3 }, () => opts[Math.floor(Math.random() * opts.length)])];
