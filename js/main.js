@@ -7791,8 +7791,21 @@ function slabMultOld(s) { return s && s.black && s.grade >= 10 ? BLACK_MULT : ps
 // están en la tabla siguen con los multiplicadores y probabilidades de siempre.
 var VG_KEYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 9.5, 10, 'B'];
 function vgTable(id) { const t = id && PRECIOS_VG[id]; return Array.isArray(t) && t.length === 12 ? t : null; }
+// 1.94.7 · Colecciones con reparto fijo de notas (las cartas modernas salen casi perfectas del sobre):
+// VG 1–5 0,4 % cada una, VG 6 1 %, VG 7 2 %, VG 8 31,3 %, VG 9 28,5 %, VG 9,5 18,6 %, VG 10 15,8 %.
+// El Black sigue la regla k = 1 frente al VG 10 (si vale 18 veces más, sale 18 veces menos) y el resto
+// de notas se ajusta en proporción para que todo sume 100 %.
+var VG_REPARTO_FIJO = { me55: [0.004, 0.004, 0.004, 0.004, 0.004, 0.01, 0.02, 0.313, 0.285, 0.186, 0.158] };
+VG_REPARTO_FIJO.me55c = VG_REPARTO_FIJO.me55;
+var vgSetOf = id => String(id || '').replace(/-[^-]*$/, '');
 function vgOdds(id) {
     const t = vgTable(id); if (!t) return null;
+    const fx = VG_REPARTO_FIJO[vgSetOf(id)];
+    if (fx) {
+        const pB = Math.min(0.5, fx[10] * (Number(t[10]) || 0) / Math.max(0.01, Number(t[11]) || 0.01));
+        const tot = fx.reduce((a, b) => a + b, 0), k = (1 - pB) / tot;
+        return VG_KEYS.map((g, i) => ({ g, v: t[i], p: g === 'B' ? pB : fx[i] * k }));
+    }
     const w = t.map(v => 1 / Math.max(0.01, Number(v) || 0.01)), sum = w.reduce((a, b) => a + b, 0);
     return VG_KEYS.map((g, i) => ({ g, v: t[i], p: w[i] / sum }));
 }
@@ -7821,7 +7834,7 @@ function vgOddsBox(kind, ref) {
         const low = o.filter(x => x.g !== 'B' && x.g <= 6), lp = low.reduce((a, x) => a + x.p, 0);
         rows = [...o.filter(x => x.g === 'B' || x.g > 6).reverse().map(x => [vgGradeName(x.g), m(x.v), vgPct(x.p), x.g === 'B' ? 'is-black' : x.g === 10 ? 'is-g10' : '']),
             ['VG 1 a 6', `${m(Math.min(...low.map(x => x.v)))} – ${m(Math.max(...low.map(x => x.v)))}`, vgPct(lp), '']];
-        note = '<p class="ship-odds-note">Probabilidades de esta carta: cuanto más vale una nota, más rara es.</p>';
+        note = VG_REPARTO_FIJO[vgSetOf(id)] ? '<p class="ship-odds-note">Probabilidades de esta carta: las cartas de esta colección salen casi perfectas del sobre, así que lo normal es un VG 8 o más. El Black es más raro cuanto más vale.</p>' : '<p class="ship-odds-note">Probabilidades de esta carta: cuanto más vale una nota, más rara es.</p>';
     } else {
         const cur = vgRank(ref.grade, ref.black);
         const up = o.filter(x => vgRank(x.g === 'B' ? 10 : x.g, x.g === 'B') > cur), upP = up.reduce((a, x) => a + x.p, 0);
