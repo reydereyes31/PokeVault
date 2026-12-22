@@ -1,9 +1,8 @@
 {
-  "version": "1.94.7",
-  "date": "2026-12-20",
+  "version": "1.94.8",
+  "date": "2026-12-22",
   "notes": [
-    "30th Celebration y su Classic Collection (las 191 cartas, Mew R/G/B incluidos) entran en el nuevo sistema de gradeo VG con precios reales de PriceCharting en cada nota. Su precio sin gradear también se actualiza, y el sobre pasa a costar 33 $ (antes 19,50 $)",
-    "30th Celebration: las notas ahora salen como en la realidad. Las cartas modernas salen casi perfectas del sobre, así que al gradear lo normal es un VG 8 (31,3 %), VG 9 (28,5 %), VG 9,5 (18,6 %) o VG 10 (15,8 %); del VG 1 al 7 solo sale un 5 % entre todas. El Black depende de lo que vale cada carta: por ejemplo, el Mew R (Black a 124.550 $) sale 1 de cada 118 veces",
-    "Arreglado: un VG 9,5 podía salir con las mismas subnotas que un VG 10 (tres en 10 y una en 9,5). Ahora un VG 10 son tres subnotas en 10 y una en 9,5; un VG 9,5 lleva al menos dos en 9,5; y el Black Label, las cuatro en 10. Los slabs que ya tenías se corrigen solos y valen lo mismo"
+    "14 colecciones más entran en el nuevo sistema de gradeo VG con precios reales de PriceCharting en cada nota: Neo Genesis, Neo Discovery, Neo Revelation y Neo Destiny (1.ª edición), Legendary Collection, Expedition, Skyridge, Emerald, Delta Species, Legend Maker, Holon Phantoms, Crystal Guardians, Dragon Frontiers y Power Keepers",
+    "Sus cartas sin gradear también pasan a precio real de PriceCharting, así que cambia el precio de los sobres: los EX y los e-Card suben (por ejemplo, Emerald 139 $, Skyridge 1.645 $, Expedition 805 $) y los Neo bajan un poco (Neo Genesis 152 $, Neo Destiny 450 $)"
   ]
 }

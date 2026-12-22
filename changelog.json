@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.94.8",
+    "date": "2026-12-22",
+    "notes": [
+      "14 colecciones más entran en el nuevo sistema de gradeo VG con precios reales de PriceCharting en cada nota: Neo Genesis, Neo Discovery, Neo Revelation y Neo Destiny (1.ª edición), Legendary Collection, Expedition, Skyridge, Emerald, Delta Species, Legend Maker, Holon Phantoms, Crystal Guardians, Dragon Frontiers y Power Keepers",
+      "Sus cartas sin gradear también pasan a precio real de PriceCharting, así que cambia el precio de los sobres: los EX y los e-Card suben (por ejemplo, Emerald 139 $, Skyridge 1.645 $, Expedition 805 $) y los Neo bajan un poco (Neo Genesis 152 $, Neo Destiny 450 $)"
+    ]
+  },
+  {
     "version": "1.94.7",
     "date": "2026-12-20",
     "notes": [

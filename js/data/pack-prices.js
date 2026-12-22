@@ -136,23 +136,23 @@ export const PACK_EV = {
     // POP
     "pop5": 938.42,         // POP Series 5 (2007) · 2 cartas
     // EX
-    "ex16": 39.46,          // Power Keepers (2007) · 9 cartas
-    "ex15": 45.51,          // Dragon Frontiers (2006) · 9 cartas
+    "ex16": 88.63,          // Power Keepers (2007) · 9 cartas · 1.94.8: PriceCharting (antes 39.46)
+    "ex15": 140.24,          // Dragon Frontiers (2006) · 9 cartas · 1.94.8: PriceCharting (antes 45.51)
     // POP
     "pop4": 184.14,         // POP Series 4 (2006) · 2 cartas
     // EX
-    "ex14": 40.52,          // Crystal Guardians (2006) · 9 cartas
-    "ex13": 61.87,          // Holon Phantoms (2006) · 9 cartas
+    "ex14": 93.09,          // Crystal Guardians (2006) · 9 cartas · 1.94.8: PriceCharting (antes 40.52)
+    "ex13": 137.91,          // Holon Phantoms (2006) · 9 cartas · 1.94.8: PriceCharting (antes 61.87)
     // POP
     "pop3": 83.63,          // POP Series 3 (2006) · 2 cartas
     // EX
-    "ex12": 52.37,          // Legend Maker (2006) · 9 cartas
-    "ex11": 117.4,         // Delta Species (2005) · 9 cartas
+    "ex12": 134.94,          // Legend Maker (2006) · 9 cartas · 1.94.8: PriceCharting (antes 52.37)
+    "ex11": 189.01,         // Delta Species (2005) · 9 cartas · 1.94.8: PriceCharting (antes 117.4)
     "ex10": 75.54,          // Unseen Forces (2005) · 9 cartas
     // POP
     "pop2": 92.57,          // POP Series 2 (2005) · 2 cartas
     // EX
-    "ex9": 39.51,           // Emerald (2005) · 9 cartas
+    "ex9": 104.41,           // Emerald (2005) · 9 cartas · 1.94.8: PriceCharting (antes 39.51)
     "ex8": 47.33,           // Deoxys (2005) · 9 cartas
     "ex7": 167.19,          // Team Rocket Returns (2004) · 9 cartas
     // POP
@@ -165,16 +165,16 @@ export const PACK_EV = {
     "ex2": 35.94,           // Sandstorm (2003) · 9 cartas
     "ex1": 27.83,           // Ruby & Sapphire (2003) · 9 cartas
     // E-Card
-    "ecard3": 611.94,       // Skyridge (2003) · 9 cartas
+    "ecard3": 1231.96,       // Skyridge (2003) · 9 cartas · 1.94.8: PriceCharting (antes 611.94)
     "ecard2": 246.64,       // Aquapolis (2003) · 9 cartas
-    "ecard1": 225.15,       // Expedition Base Set (2002) · 9 cartas
+    "ecard1": 603.0,       // Expedition Base Set (2002) · 9 cartas · 1.94.8: PriceCharting (antes 225.15)
     // Other
-    "base6": 42.49,         // Legendary Collection (2002) · 11 cartas · precios fijos 1.93.15
+    "base6": 44.26,         // Legendary Collection (2002) · 11 cartas · precios fijos 1.93.15 · 1.94.8: PriceCharting (antes 42.49)
     // Neo
-    "neo4": 414.81,         // Neo Destiny (2002) · 11 cartas · 1.ª edición (precios fijos 1.94)
-    "neo3": 258.19,          // Neo Revelation (2001) · 11 cartas · 1.ª edición (precios fijos 1.94)
-    "neo2": 185.14,          // Neo Discovery (2001) · 11 cartas · 1.ª edición (precios fijos 1.94)
-    "neo1": 137.68,          // Neo Genesis (2000) · 11 cartas · 1.ª edición (precios fijos 1.94)
+    "neo4": 338.86,         // Neo Destiny (2002) · 11 cartas · 1.ª edición (precios fijos 1.94) · 1.94.8: PriceCharting (antes 414.81)
+    "neo3": 210.4,          // Neo Revelation (2001) · 11 cartas · 1.ª edición (precios fijos 1.94) · 1.94.8: PriceCharting (antes 258.19)
+    "neo2": 156.04,          // Neo Discovery (2001) · 11 cartas · 1.ª edición (precios fijos 1.94) · 1.94.8: PriceCharting (antes 185.14)
+    "neo1": 114.07,          // Neo Genesis (2000) · 11 cartas · 1.ª edición (precios fijos 1.94) · 1.94.8: PriceCharting (antes 137.68)
     // Gym
     "gym2": 185.65, // Gym Challenge (2000) · 11 cartas · 1.ª edición · PriceCharting sin gradear (1.94.5)
     "gym1": 133.92, // Gym Heroes (2000) · 11 cartas · 1.ª edición · PriceCharting sin gradear (1.94.4)
