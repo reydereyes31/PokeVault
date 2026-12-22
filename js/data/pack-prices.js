@@ -148,25 +148,25 @@ export const PACK_EV = {
     // EX
     "ex12": 134.94,          // Legend Maker (2006) · 9 cartas · 1.94.8: PriceCharting (antes 52.37)
     "ex11": 189.01,         // Delta Species (2005) · 9 cartas · 1.94.8: PriceCharting (antes 117.4)
-    "ex10": 75.54,          // Unseen Forces (2005) · 9 cartas
+    "ex10": 195.65,          // Unseen Forces (2005) · 9 cartas · 1.94.9: PriceCharting (antes 75.54)
     // POP
     "pop2": 92.57,          // POP Series 2 (2005) · 2 cartas
     // EX
     "ex9": 104.41,           // Emerald (2005) · 9 cartas · 1.94.8: PriceCharting (antes 39.51)
-    "ex8": 47.33,           // Deoxys (2005) · 9 cartas
-    "ex7": 167.19,          // Team Rocket Returns (2004) · 9 cartas
+    "ex8": 92.72,           // Deoxys (2005) · 9 cartas · 1.94.9: PriceCharting (antes 47.33)
+    "ex7": 269.07,          // Team Rocket Returns (2004) · 9 cartas · 1.94.9: PriceCharting (antes 167.19)
     // POP
     "pop1": 95.92,          // POP Series 1 (2004) · 2 cartas
     // EX
-    "ex6": 101.95,           // FireRed & LeafGreen (2004) · 9 cartas
-    "ex5": 66.35,           // Hidden Legends (2004) · 9 cartas
-    "ex4": 46.87,           // Team Magma vs Team Aqua (2004) · 9 cartas
-    "ex3": 55.55,           // Dragon (2003) · 9 cartas
-    "ex2": 35.94,           // Sandstorm (2003) · 9 cartas
-    "ex1": 27.83,           // Ruby & Sapphire (2003) · 9 cartas
+    "ex6": 259.16,           // FireRed & LeafGreen (2004) · 9 cartas · 1.94.9: PriceCharting (antes 101.95)
+    "ex5": 203.8,           // Hidden Legends (2004) · 9 cartas · 1.94.9: PriceCharting (antes 66.35)
+    "ex4": 154.63,           // Team Magma vs Team Aqua (2004) · 9 cartas · 1.94.9: PriceCharting (antes 46.87)
+    "ex3": 115.91,           // Dragon (2003) · 9 cartas · 1.94.9: PriceCharting (antes 55.55)
+    "ex2": 93.88,           // Sandstorm (2003) · 9 cartas · 1.94.9: PriceCharting (antes 35.94)
+    "ex1": 64.43,           // Ruby & Sapphire (2003) · 9 cartas · 1.94.9: PriceCharting (antes 27.83)
     // E-Card
     "ecard3": 1231.96,       // Skyridge (2003) · 9 cartas · 1.94.8: PriceCharting (antes 611.94)
-    "ecard2": 246.64,       // Aquapolis (2003) · 9 cartas
+    "ecard2": 646.39,       // Aquapolis (2003) · 9 cartas · 1.94.9: PriceCharting (antes 246.64)
     "ecard1": 603.0,       // Expedition Base Set (2002) · 9 cartas · 1.94.8: PriceCharting (antes 225.15)
     // Other
     "base6": 44.26,         // Legendary Collection (2002) · 11 cartas · precios fijos 1.93.15 · 1.94.8: PriceCharting (antes 42.49)

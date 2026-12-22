@@ -1,8 +1,11 @@
 {
-  "version": "1.94.8",
+  "version": "1.94.9",
   "date": "2026-12-22",
   "notes": [
-    "14 colecciones más entran en el nuevo sistema de gradeo VG con precios reales de PriceCharting en cada nota: Neo Genesis, Neo Discovery, Neo Revelation y Neo Destiny (1.ª edición), Legendary Collection, Expedition, Skyridge, Emerald, Delta Species, Legend Maker, Holon Phantoms, Crystal Guardians, Dragon Frontiers y Power Keepers",
-    "Sus cartas sin gradear también pasan a precio real de PriceCharting, así que cambia el precio de los sobres: los EX y los e-Card suben (por ejemplo, Emerald 139 $, Skyridge 1.645 $, Expedition 805 $) y los Neo bajan un poco (Neo Genesis 152 $, Neo Destiny 450 $)"
+    "Aquapolis y Unseen Forces entran en el nuevo sistema de gradeo VG con precios reales de PriceCharting en cada nota (incluidas las holo H1–H32 de Aquapolis y los 28 Unown de Unseen Forces)",
+    "Sus cartas sin gradear también pasan a precio real de PriceCharting, así que sus sobres suben: Aquapolis pasa de 330 $ a 860 $ y Unseen Forces de 101 $ a 260 $",
+    "Las 8 primeras colecciones EX (Ruby & Sapphire, Sandstorm, Dragon, Team Magma vs Team Aqua, Hidden Legends, FireRed & LeafGreen, Team Rocket Returns y Deoxys) entran en el sistema de gradeo VG con precios reales de PriceCharting, Gold Star incluidas",
+    "Sus sobres suben con los precios reales: Ruby & Sapphire de 37 $ a 86 $, Sandstorm de 48 $ a 125 $, Dragon de 74 $ a 155 $, Team Magma vs Team Aqua de 62 $ a 205 $, Hidden Legends de 88 $ a 270 $, FireRed & LeafGreen de 136 $ a 345 $, Team Rocket Returns de 225 $ a 360 $ y Deoxys de 63 $ a 124 $",
+    "Todas las cartas de las colecciones del sistema VG usan ya la regla K: las 23 que no tenían ficha válida en PriceCharting (variantes mezcladas o sin VG 9, como Exp. All, el Charizard de Legendary Collection o el Celebi de Neo Revelation) tienen ahora su tabla de notas calculada con las cartas de precio parecido de su colección"
   ]
 }
